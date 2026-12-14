@@ -122,6 +122,8 @@ export const WEAPONS: Record<string, WeaponDef> = {
     knockback: 0,
     crank: false,
     droplet: null,
+    // Ten a second is heard past one Shaker shot, short of the Grinder.
+    noise: 12,
   },
 
   icemelter: {
