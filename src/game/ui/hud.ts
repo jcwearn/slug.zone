@@ -32,6 +32,8 @@ export const HUD_HEIGHT = 46
  */
 export const LABEL_Y = 9
 export const VALUE_Y = 22
+/** The clutch count sits in the gap between the portrait and the weapon. */
+export const CLUTCH_X = 184
 const LIME = '#54e508'
 const DIM = '#2c7a06'
 const RED = '#c8341a'
@@ -82,6 +84,7 @@ export class Hud {
     arsenal: Arsenal,
     keys: Set<string>,
     expression: Expression = 'neutral',
+    clutches: number | null = null,
   ): void {
     const def = definition(arsenal)
     const ammo = def.ammo === null ? -1 : arsenal.ammo[def.ammo]
@@ -93,11 +96,12 @@ export class Hud {
       faceBucket(health),
       expression,
       [...keys].sort().join(''),
+      clutches,
     ].join('|')
 
     if (signature === this.signature) return
     this.signature = signature
-    this.draw(health, arsenal, keys, expression)
+    this.draw(health, arsenal, keys, expression, clutches)
   }
 
   private draw(
@@ -105,6 +109,7 @@ export class Hud {
     arsenal: Arsenal,
     keys: Set<string>,
     expression: Expression,
+    clutches: number | null,
   ): void {
     const ctx = this.ctx
     ctx.clearRect(0, 0, WIDTH, HUD_HEIGHT)
@@ -134,6 +139,12 @@ export class Hud {
       ctx.fillStyle = keys.has(name) ? `#${colour.toString(16).padStart(6, '0')}` : '#1d2a16'
       ctx.fillRect(128, 10 + i * 10, 6, 6)
     })
+
+    // Clutches still to salt, on a level that has them.
+    if (clutches !== null) {
+      drawText(ctx, 'CLUTCHES', CLUTCH_X, LABEL_Y, DIM, 1)
+      drawText(ctx, `${clutches}`, CLUTCH_X, VALUE_Y, clutches > 0 ? BONE : LIME, 2)
+    }
 
     // Weapon and ammo, right-aligned so the numbers do not jump about as they
     // change width.

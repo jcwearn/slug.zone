@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { spawnEnemy, type Enemy } from '../enemies/enemy.ts'
+import { createAmbushes, type Ambush } from '../enemies/spawner.ts'
 import { buildEnemyView, disposeEnemyView, type EnemyView } from '../enemies/render.ts'
 import { createPickups, type Pickup } from '../pickups/pickups.ts'
 import { buildPickupView, type PickupView } from '../pickups/render.ts'
@@ -12,6 +13,7 @@ import { bakeLight, placeLamps } from './lightgrid.ts'
 import { useLightGrid } from './lighting.ts'
 import { buildDecor, type DecorMeshes } from './decor.ts'
 import type { Level } from './level.ts'
+import { rollEntities } from './roll.ts'
 import { worldSpace, type WorldSpace } from './space.ts'
 
 /**
@@ -30,9 +32,6 @@ import { worldSpace, type WorldSpace } from './space.ts'
 export interface Live {
   enemy: Enemy
   view: EnemyView
-  /** Where it started, so a restart can put it back. */
-  spawnX: number
-  spawnZ: number
 }
 
 export interface World {
@@ -56,12 +55,14 @@ export interface World {
   /** Parallel to `pickups` by index, built here so the two cannot drift. */
   pickupViews: PickupView[]
   live: Live[]
+  ambushes: Ambush[]
   explored: Explored
   /** Cells charted so far, so the minimap knows when to repaint. */
   charted: number
 }
 
-export function loadWorld(level: Level, scene: THREE.Scene): World {
+/** `seed` decides where this attempt's creatures stand. */
+export function loadWorld(level: Level, scene: THREE.Scene, seed: number): World {
   const meshes = buildLevelMeshes(level)
   scene.add(meshes.group)
 
@@ -88,16 +89,7 @@ export function loadWorld(level: Level, scene: THREE.Scene): World {
     return view
   })
 
-  const live: Live[] = []
-  for (const entity of level.entities) {
-    if (entity.type === 'pickup') continue
-    const enemy = spawnEnemy(entity.type, entity.x, entity.z)
-    const view = buildEnemyView(enemy.def)
-    scene.add(view.group)
-    live.push({ enemy, view, spawnX: entity.x, spawnZ: entity.z })
-  }
-
-  return {
+  const world: World = {
     level,
     space: worldSpace(level),
     s: level.cellSize,
@@ -109,10 +101,36 @@ export function loadWorld(level: Level, scene: THREE.Scene): World {
     exitViews,
     pickups,
     pickupViews,
-    live,
+    live: [],
+    ambushes: [],
     explored: createExplored(level),
     charted: 0,
   }
+  populate(world, scene, seed)
+  return world
+}
+
+/** Give a creature a body and put it on the roster. */
+export function addCreature(world: World, scene: THREE.Scene, enemy: Enemy): void {
+  const view = buildEnemyView(enemy.def)
+  scene.add(view.group)
+  world.live.push({ enemy, view })
+}
+
+function populate(world: World, scene: THREE.Scene, seed: number): void {
+  for (const entity of rollEntities(world.level, seed)) {
+    if (entity.type === 'pickup') continue
+    addCreature(world, scene, spawnEnemy(entity.type, entity.x, entity.z))
+  }
+  world.ambushes = createAmbushes(world.level)
+}
+
+function clearCreatures(world: World, scene: THREE.Scene): void {
+  for (const entry of world.live) {
+    scene.remove(entry.view.group)
+    disposeEnemyView(entry.view)
+  }
+  world.live.length = 0
 }
 
 /**
@@ -144,15 +162,14 @@ export function unloadWorld(world: World, scene: THREE.Scene): void {
   world.exitViews.dispose()
 
   for (const view of world.pickupViews) scene.remove(view.group)
-  for (const entry of world.live) {
-    scene.remove(entry.view.group)
-    disposeEnemyView(entry.view)
-  }
+  clearCreatures(world, scene)
 }
 
-/** Put every creature back where it started. For a restart, which reuses the World. */
-export function respawnEnemies(world: World): void {
-  for (const entry of world.live) {
-    entry.enemy = spawnEnemy(entry.enemy.def.id, entry.spawnX, entry.spawnZ)
-  }
+/**
+ * A new attempt's creatures, for a restart, which reuses the World. Whatever
+ * arrived during the last one goes with it, and the ambushes are set again.
+ */
+export function respawnEnemies(world: World, scene: THREE.Scene, seed: number): void {
+  clearCreatures(world, scene)
+  populate(world, scene, seed)
 }

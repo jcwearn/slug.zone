@@ -35,6 +35,7 @@ const STEP = 1 / 60
 /** An open hall: nothing for a shot or a shove to meet but the outer wall. */
 const hall = parseLevel({
   ...e1m1,
+  ambushes: [],
   grid: ['#'.repeat(21), ...Array<string>(19).fill(`#${'.'.repeat(19)}#`), '#'.repeat(21)],
   entities: [{ type: 'player', x: 10.5, z: 16.5 }],
 })

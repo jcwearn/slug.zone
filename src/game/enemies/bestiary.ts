@@ -563,7 +563,58 @@ function matriarch(enraged: boolean): Anatomy {
   return b.done()
 }
 
+/**
+ * An egg clutch: a low bed of slime heaped with pale eggs, some with something
+ * lit inside. Wide and squat where every creature is long, and it has no eyes.
+ */
+function clutch(): Creature {
+  const b = new Build(
+    {
+      len: 0.42,
+      w: 0.4,
+      h: 0.12,
+      tail: 0.4,
+      head: 0.4,
+      keel: 0,
+      rear: 0,
+      // Short of 1: a lift starting at the very end divides by zero.
+      rearFrom: 0.5,
+      flare: 0.22,
+      frill: { amp: 0.14, freq: 7 },
+    },
+    {
+      seed: 67,
+      ramp: 'moss',
+      base: 3,
+      back: 1,
+      sole: ['moss', 4],
+      fringe: ['moss', 5],
+      grooves: 0.2,
+      spots: { ramp: 'lime', idx: 4, scale: 3, amount: 0.12 },
+    },
+  )
+  const rng = mulberry32(13)
+  // Rings of eggs, then a few piled on top.
+  for (const [count, spread, height, radius] of [
+    [9, 0.3, 0.11, 0.1],
+    [6, 0.17, 0.22, 0.11],
+    [3, 0.07, 0.34, 0.1],
+  ]) {
+    for (let i = 0; i < count; i++) {
+      const a = ((i + rng() * 0.5) / count) * Math.PI * 2
+      const at = v3(Math.cos(a) * spread, height + rng() * 0.03, Math.sin(a) * spread)
+      const r = radius * (0.85 + rng() * 0.3)
+      b.ball(b.trim, shade('salt', rng() < 0.5 ? 3 : 4), at, r)
+      const out = at.clone().add(v3(Math.cos(a) * r, r * 0.5, Math.sin(a) * r))
+      if (rng() < 0.55) b.ball(b.glow, shade('lime', 6), out, r * 0.28)
+      else b.ball(b.trim, shade('murk', 1), out, r * 0.3)
+    }
+  }
+  return { rim: 0x506040, anatomy: b.done(), enraged: null }
+}
+
 export const BESTIARY: Record<EnemyShape, () => Creature> = {
+  clutch,
   slug: leopard,
   nudibranch,
   bloat: seaHare,

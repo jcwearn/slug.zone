@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { HUD_HEIGHT, LABEL_Y, VALUE_Y } from './hud.ts'
+import { CLUTCH_X, HUD_HEIGHT, LABEL_Y, VALUE_Y } from './hud.ts'
+import { FRAME_WIDTH } from './face.ts'
 import { glyphHeight, measureText } from './font.ts'
 import { WEAPONS } from '../weapons/definitions.ts'
 
@@ -56,5 +57,16 @@ describe('status bar layout', () => {
   it('keeps a three-digit armour figure clear of the keycard pips', () => {
     const armour = WIDTH - WIDTH + 70 + measureText('100%', VALUE_SCALE)
     expect(armour).toBeLessThan(PIPS_X)
+  })
+
+  // The approved plan: a count of the clutches still alive on the status bar.
+  it('fits the clutch count between the portrait and every weapon name', () => {
+    const portraitRight = 142 + FRAME_WIDTH + 2
+    const captionRight = CLUTCH_X + measureText('CLUTCHES', LABEL_SCALE)
+    expect(CLUTCH_X).toBeGreaterThan(portraitRight)
+    for (const weapon of Object.values(WEAPONS)) {
+      const name = weapon.name.toUpperCase()
+      expect(captionRight, name).toBeLessThan(WIDTH - RIGHT_MARGIN - measureText(name, LABEL_SCALE))
+    }
   })
 })

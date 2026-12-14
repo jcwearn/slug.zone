@@ -1,4 +1,5 @@
-import type { CellSpec, EntitySpec, LevelSource } from './types.ts'
+import { NESTS } from '../enemies/definitions.ts'
+import type { AmbushSpec, CellSpec, EntitySpec, LevelSource } from './types.ts'
 
 export interface Cell extends CellSpec {
   x: number
@@ -31,6 +32,8 @@ export interface Level {
   entities: EntitySpec[]
   playerStart: { x: number; z: number; angle: number }
   secretCount: number
+  ambushes: AmbushSpec[]
+  boss: string | null
   par: number
 }
 
@@ -82,7 +85,11 @@ export function parseLevel(src: LevelSource): Level {
   const start = src.entities.find((e) => e.type === 'player')
   if (!start) throw new LevelParseError(`${src.id}: no player entity in the level`)
 
-  const outside = src.entities.filter((e) => e.x < 0 || e.z < 0 || e.x >= width || e.z >= height)
+  const placed = [
+    ...src.entities.flatMap((e) => [e, ...(e.or ?? []).map((spot) => ({ ...spot, type: e.type }))]),
+    ...(src.ambushes ?? []).flatMap((a) => a.vents.map((vent) => ({ ...vent, type: 'vent' }))),
+  ]
+  const outside = placed.filter((e) => e.x < 0 || e.z < 0 || e.x >= width || e.z >= height)
   if (outside.length > 0) {
     throw new LevelParseError(
       `${src.id}: ${outside.length} entit${outside.length === 1 ? 'y is' : 'ies are'} ` +
@@ -106,6 +113,8 @@ export function parseLevel(src: LevelSource): Level {
     entities: src.entities.filter((e) => e.type !== 'player'),
     playerStart: { x: start.x, z: start.z, angle: start.angle ?? 0 },
     secretCount,
+    ambushes: src.ambushes ?? [],
+    boss: src.boss ?? null,
     par: src.par,
   }
 
@@ -156,16 +165,23 @@ function isWalkableForReachability(
   z: number,
   keys: ReadonlySet<string>,
   throughSecrets = false,
+  unsealed = false,
 ): boolean {
   const cell = cellAt(level, x, z)
   if (!cell) return false
   if (cell.floor ?? cell.exit) return true
   if (cell.secretWall) return throughSecrets
+  if (cell.door?.seal) return unsealed
   if (cell.door) return cell.door.key === null || keys.has(cell.door.key)
   return false
 }
 
-function flood(level: Level, keys: ReadonlySet<string>, throughSecrets = false): Set<number> {
+function flood(
+  level: Level,
+  keys: ReadonlySet<string>,
+  throughSecrets = false,
+  unsealed = false,
+): Set<number> {
   const seen = new Set<number>()
   const start = Math.floor(level.playerStart.z) * level.width + Math.floor(level.playerStart.x)
   const queue = [start]
@@ -185,7 +201,7 @@ function flood(level: Level, keys: ReadonlySet<string>, throughSecrets = false):
       const nz = z + dz
       const ni = nz * level.width + nx
       if (seen.has(ni)) continue
-      if (!isWalkableForReachability(level, nx, nz, keys, throughSecrets)) continue
+      if (!isWalkableForReachability(level, nx, nz, keys, throughSecrets, unsealed)) continue
       seen.add(ni)
       queue.push(ni)
     }
@@ -228,10 +244,22 @@ export function reachableThroughSecrets(level: Level): Set<number> {
 
 function fixedPoint(level: Level, throughSecrets: boolean): Set<number> {
   const keys = new Set<string>()
+  // Every spot a target may be rolled into, so no roll can seal itself in.
+  const targets = level.entities
+    .filter((e) => e.type === level.boss || e.type in NESTS)
+    .flatMap((e) => [e, ...(e.or ?? [])])
+  let unsealed = false
 
   for (;;) {
-    const seen = flood(level, keys, throughSecrets)
+    const seen = flood(level, keys, throughSecrets, unsealed)
     let grew = false
+
+    const at = (spot: { x: number; z: number }) =>
+      Math.floor(spot.z) * level.width + Math.floor(spot.x)
+    if (!unsealed && targets.every((spot) => seen.has(at(spot)))) {
+      unsealed = true
+      grew = true
+    }
 
     for (const entity of level.entities) {
       if (entity.type !== 'pickup') continue

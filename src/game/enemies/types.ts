@@ -16,7 +16,8 @@ export type EnemyState =
   | 'dying'
   | 'dead'
 
-export type EnemyShape = 'slug' | 'nudibranch' | 'bloat' | 'brute' | 'shell' | 'matriarch'
+export type EnemyShape =
+  'slug' | 'nudibranch' | 'bloat' | 'brute' | 'shell' | 'matriarch' | 'clutch'
 
 /**
  * The one thing a creature does that no other does. Distances are grid cells,
@@ -203,4 +204,14 @@ export interface EnemyDef {
    * ranged enemy a different problem rather than a melee one with more reach.
    */
   projectile: { speed: number; radius: number } | null
+
+  /** It has no brain to speak of: it never moves, attacks, calls or is pushed. */
+  rooted?: true
+  /**
+   * Creatures it keeps producing while the player is in its sight and no more
+   * than `reach` cells of walking away, and at any time once it has been hurt:
+   * one of `type` every `every` seconds give or take `jitter`, never more than
+   * `cap` of its own alive.
+   */
+  brood?: { type: string; every: number; jitter: number; cap: number; reach: number }
 }

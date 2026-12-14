@@ -21,7 +21,12 @@ import { Globs } from './projectiles.ts'
 const STEP = 1 / 60
 
 const room = (grid: string[]) =>
-  parseLevel({ ...LEVELS[0], grid, entities: [{ type: 'player', x: 1.5, z: 1.5 }] })
+  parseLevel({
+    ...LEVELS[0],
+    grid,
+    ambushes: [],
+    entities: [{ type: 'player', x: 1.5, z: 1.5 }],
+  })
 
 /** An empty walled room of floor `wide` by `deep` cells. */
 const hall = (wide: number, deep: number) => {

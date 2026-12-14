@@ -10,11 +10,13 @@ import {
   reachableThroughSecrets,
   unmarkableExits,
   unreachableWalkableCells,
+  type Level,
 } from './level.ts'
 import type { LevelSource } from './types.ts'
 import { ITEMS } from '../pickups/definitions.ts'
 import { MAX_SPAN, minimapLayout } from '../ui/minimap.ts'
 import { LEVELS } from './levels/index.ts'
+import { ENEMIES, NESTS } from '../enemies/definitions.ts'
 
 const base: LevelSource = {
   id: 'test',
@@ -294,6 +296,63 @@ describe('unmarkableExits', () => {
   })
 })
 
+// The approved plan: reachability passes the sealed door once the objective's
+// targets can all be reached, so a level that could never open it is caught.
+describe('reachability past a sealed door', () => {
+  const sealed = (spots: { x: number; z: number }[], extra: Partial<LevelSource> = {}) => {
+    const [first, ...or] = spots
+    return parseLevel(
+      withGrid(['#######', '#..|.X#', '#.#####', '#.#.###', '#######'], {
+        legend: { ...base.legend, '|': { door: { key: null, seal: true } } },
+        entities: [
+          { type: 'player', x: 1.5, z: 1.5 },
+          { type: 'clutch', ...first, or },
+        ],
+        ...extra,
+      }),
+    )
+  }
+  const exit = (level: ReturnType<typeof sealed>) => reachableFromStart(level).has(7 + 5)
+
+  it('gets through when every clutch can be got at', () => {
+    expect(exit(sealed([{ x: 1.5, z: 3.5 }]))).toBe(true)
+  })
+
+  it('stays shut when a roll could put a clutch out of reach', () => {
+    expect(exit(sealed([{ x: 3.5, z: 3.5 }]))).toBe(false)
+    expect(
+      exit(
+        sealed([
+          { x: 1.5, z: 3.5 },
+          { x: 3.5, z: 3.5 },
+        ]),
+      ),
+    ).toBe(false)
+  })
+
+  it('waits on a named boss in the same way', () => {
+    const boss = sealed([{ x: 1.5, z: 3.5 }], {
+      boss: 'grub',
+      entities: [
+        { type: 'player', x: 1.5, z: 1.5 },
+        { type: 'grub', x: 3.5, z: 3.5 },
+      ],
+    })
+    expect(exit(boss)).toBe(false)
+  })
+})
+
+/**
+ * Everywhere a level can put something: each entity, each other spot a creature
+ * may be rolled onto, and each vent an ambush may use.
+ */
+function placements(level: Level): { type: string; item?: string; x: number; z: number }[] {
+  return [
+    ...level.entities.flatMap((e) => [e, ...(e.or ?? []).map((spot) => ({ ...e, ...spot }))]),
+    ...level.ambushes.flatMap((a) => a.vents.map((vent) => ({ type: 'vent', ...vent }))),
+  ]
+}
+
 /** How close two creatures must be to be part of the same fight, in cells. */
 const COMPANION_RANGE = 8
 
@@ -352,7 +411,7 @@ describe('shipped levels', () => {
     '%s places every entity on open ground',
     (_id, src) => {
       const level = parseLevel(src)
-      const embedded = [level.playerStart, ...level.entities].filter((e) =>
+      const embedded = [level.playerStart, ...placements(level)].filter((e) =>
         isSolid(level, Math.floor(e.x), Math.floor(e.z)),
       )
       expect(embedded, 'entities stuck inside walls').toEqual([])
@@ -375,6 +434,47 @@ describe('shipped levels', () => {
       expect(unknown, 'pickup items with no definition').toEqual([])
     },
   )
+
+  it.each(levels.map((l) => [l.id, l] as const))(
+    '%s names a real creature wherever one can appear',
+    (_id, src) => {
+      // An unknown type in an ambush or a brood only throws once it arrives,
+      // part way through the level.
+      const level = parseLevel(src)
+      const placed = [
+        ...level.entities.filter((e) => e.type !== 'pickup').map((e) => e.type),
+        ...level.ambushes.flatMap((a) => a.creatures),
+      ]
+      const hatched = placed.flatMap((type) => NESTS[type]?.brood?.type ?? [])
+      const unknown = [...placed, ...hatched].filter((t) => !(t in ENEMIES || t in NESTS))
+      expect(unknown, 'creature types with no definition').toEqual([])
+      // A boss the level never fields leaves the exit nothing to wait for.
+      if (level.boss !== null) expect(placed).toContain(level.boss)
+    },
+  )
+
+  it.each(levels.map((l) => [l.id, l] as const))('%s can set off every ambush', (_id, src) => {
+    // What an ambush holds is in the kill total from the start, so one that
+    // never fires puts 100% out of reach.
+    const level = parseLevel(src)
+    const seen = reachableThroughSecrets(level)
+    const dead = level.ambushes.filter(({ on }) => {
+      if ('key' in on) return !level.entities.some((e) => e.item === `${on.key}key`)
+      if ('door' in on) {
+        const cell = cellAt(level, Math.floor(on.door.x), Math.floor(on.door.z))
+        return !(cell?.door ?? cell?.secretWall)
+      }
+      const { x0, z0, x1, z1 } = on.room
+      return !level.cells.some(
+        (c) =>
+          c.x >= x0 && c.x <= x1 && c.z >= z0 && c.z <= z1 && seen.has(c.z * level.width + c.x),
+      )
+    })
+    expect(
+      dead.map((a) => a.on),
+      'ambushes nothing can trip',
+    ).toEqual([])
+  })
 
   it.each(levels.map((l) => [l.id, l] as const))(
     '%s authors no door two cells wide',
@@ -439,7 +539,8 @@ describe('shipped levels', () => {
       // which FOUR -- the Spitter, the Slimebloat, the Shellback and the Brute,
       // every one that is interesting -- had no companion at all.
       const level = parseLevel(src)
-      const foes = level.entities.filter((e) => e.type !== 'pickup')
+      // A nest is not fought the way a creature is, so it is nobody's company.
+      const foes = level.entities.filter((e) => e.type !== 'pickup' && !(e.type in NESTS))
       const withCompany = foes.filter((a) =>
         foes.some(
           (b) =>
@@ -479,7 +580,7 @@ describe('shipped levels', () => {
       // opens and "%s is completable" fails.
       const level = parseLevel(src)
       const seen = reachableThroughSecrets(level)
-      const marooned = level.entities
+      const marooned = placements(level)
         .filter((e) => !seen.has(Math.floor(e.z) * level.width + Math.floor(e.x)))
         .map((e) => `${e.type}${e.item ? `:${e.item}` : ''}@${e.x},${e.z}`)
       expect(marooned, 'entities the player can never get to').toEqual([])

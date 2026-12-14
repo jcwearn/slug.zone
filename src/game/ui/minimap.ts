@@ -6,9 +6,11 @@ import type { Level } from '../world/level.ts'
 /**
  * The automap in the corner, drawn only where the player has been.
  *
- * Deliberately not a radar. Enemies and items are never plotted: knowing the
+ * Deliberately not a radar. Creatures and items are never plotted: knowing the
  * shape of a room you have walked through is a memory aid, but knowing what is
- * standing in the next one is a different game.
+ * standing in the next one is a different game. An egg clutch is the exception,
+ * marked once its cell has been seen, because the way out waits for it and it
+ * never moves.
  *
  * Secret walls are drawn as the wall they are pretending to be, for the same
  * reason the use prompt says nothing about them.
@@ -27,6 +29,8 @@ const WALL = '#2c7a06'
 const FLOOR = '#0e2405'
 const EXIT = '#54e508'
 const DOOR = '#a8783c'
+/** Gold for what stands between the player and the way out. */
+const OBJECTIVE = '#d0b23a'
 const PLAYER = '#e8e4d8'
 
 export interface MinimapLayout {
@@ -148,17 +152,26 @@ export class Minimap {
    * cell would make the arrow jump a whole room's width at a time while the
    * player walked smoothly.
    */
-  update(level: Level, explored: Explored, x: number, z: number, yaw: number, charted: number) {
+  update(
+    level: Level,
+    explored: Explored,
+    x: number,
+    z: number,
+    yaw: number,
+    charted: number,
+    clutches: readonly { x: number; z: number }[] = [],
+  ) {
     const signature = [
       charted,
       Math.round(x * this.scale),
       Math.round(z * this.scale),
       // Sixteen headings is finer than the arrow can actually draw.
       Math.round((yaw / (Math.PI * 2)) * 16),
+      clutches.length,
     ].join('|')
     if (signature === this.signature) return
     this.signature = signature
-    this.draw(level, explored, x, z, yaw)
+    this.draw(level, explored, x, z, yaw, clutches)
   }
 
   /** Forget what was painted, so a restart repaints an empty map. */
@@ -166,7 +179,14 @@ export class Minimap {
     this.signature = ''
   }
 
-  private draw(level: Level, explored: Explored, x: number, z: number, yaw: number): void {
+  private draw(
+    level: Level,
+    explored: Explored,
+    x: number,
+    z: number,
+    yaw: number,
+    clutches: readonly { x: number; z: number }[],
+  ): void {
     const ctx = this.ctx
     const s = this.scale
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height)
@@ -177,6 +197,7 @@ export class Minimap {
 
       let colour = UNSEEN
       if (cell.exit) colour = EXIT
+      else if (cell.door?.seal && !cell.open) colour = OBJECTIVE
       else if (cell.door) {
         // Keyed doors wear their card's colour, the same tint the leaf itself
         // is drawn in -- so a red block on the map is the red door.
@@ -186,6 +207,12 @@ export class Minimap {
 
       ctx.fillStyle = colour
       ctx.fillRect(cell.x * s, cell.z * s, s, s)
+    }
+
+    ctx.fillStyle = OBJECTIVE
+    for (const clutch of clutches) {
+      if (!isExplored(explored, Math.floor(clutch.x), Math.floor(clutch.z))) continue
+      ctx.fillRect(Math.round(clutch.x * s) - 2, Math.round(clutch.z * s) - 2, 4, 4)
     }
 
     this.drawPlayer(x * s, z * s, yaw)

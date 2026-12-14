@@ -19,7 +19,7 @@ import { createArsenal, damageAtRange, definition, fire, tickArsenal } from '../
 import { aimDirection } from '../player/aim.ts'
 import { mulberry32 } from '../engine/math.ts'
 import { EYE_HEIGHT } from '../player/controller.ts'
-import e1m1 from '../world/levels/e1m1.ts'
+import { CELLAR } from '../world/cellar.fixture.ts'
 
 /**
  * End-to-end combat, without a browser.
@@ -31,7 +31,7 @@ import e1m1 from '../world/levels/e1m1.ts'
  * test green and the game unplayable -- which has already happened twice here.
  */
 
-const level = parseLevel(e1m1)
+const level = parseLevel(CELLAR)
 const space = worldSpace(level)
 const s = level.cellSize
 const STEP = 1 / 60
@@ -311,7 +311,8 @@ describe('a lunge', () => {
    * have proved only that corridors are narrow.
    */
   const arena = parseLevel({
-    ...e1m1,
+    ...CELLAR,
+    ambushes: [],
     grid: [
       '###########',
       '#.........#',

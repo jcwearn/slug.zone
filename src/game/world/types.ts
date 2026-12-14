@@ -5,13 +5,34 @@ export interface CellSpec {
   /** Open, walkable floor. */
   floor?: true
   /** Looks like a wall, opens when used. `key` gates it on a keycard. */
-  door?: { key: string | null }
+  /** `seal` marks the way out: no key or hand opens it, only the level's objective. */
+  door?: { key: string | null; seal?: true }
   /** Looks like a wall; counts toward the level's secret total when opened. */
   secretWall?: string
   /** Walkable, and touching it ends the level. */
   exit?: true
   /** Nothing -- outside the map. Solid, never drawn. */
   void?: true
+}
+
+export interface Spot {
+  x: number
+  z: number
+}
+
+/** What sets an ambush off, once. */
+export type Trigger =
+  | { key: string }
+  /** The cell of a door or secret panel. */
+  | { door: Spot }
+  /** A rectangle of cells, both corners included. */
+  | { room: { x0: number; z0: number; x1: number; z1: number } }
+
+export interface AmbushSpec {
+  on: Trigger
+  /** Creature types released, one per vent at a time. */
+  creatures: string[]
+  vents: Spot[]
 }
 
 export interface EntitySpec {
@@ -22,6 +43,8 @@ export interface EntitySpec {
   angle?: number
   /** For `type: 'pickup'`. */
   item?: string
+  /** A creature's other posts: each attempt picks one of these or (x, z). */
+  or?: Spot[]
 }
 
 export interface LevelSource {
@@ -39,6 +62,9 @@ export interface LevelSource {
   /** Rows of legend characters. Row 0 is z = 0. */
   grid: string[]
   entities: EntitySpec[]
+  ambushes?: AmbushSpec[]
+  /** A creature type the sealed exit also waits for. */
+  boss?: string
   /** Par time in milliseconds. */
   par: number
 }

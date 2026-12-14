@@ -56,6 +56,21 @@ describe('createTally', () => {
   })
 })
 
+// The approved plan: a level with egg clutches counts them on the tally.
+describe('the clutch row', () => {
+  it('leads the tally on a level with clutches, as a count of the total', () => {
+    const session = createSession({ ...level, par: PAR_MS }, 4, 8, 3)
+    session.nests = 2
+    const [first] = createTally(session, null, false).rows
+    expect(first).toMatchObject({ label: 'CLUTCHES', target: 2, suffix: '/3' })
+    expect(createTally(session, null, false).rows).toHaveLength(4)
+  })
+
+  it('is left off a level with none', () => {
+    expect(createTally(run(), null, false).rows.map((r) => r.label)).not.toContain('CLUTCHES')
+  })
+})
+
 describe('stepTally', () => {
   it('fills one row at a time', () => {
     // The sequential reveal is the whole character of the screen. Advancing

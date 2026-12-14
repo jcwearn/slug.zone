@@ -4,9 +4,9 @@ import { damage } from './fsm.ts'
 import { parseLevel } from '../world/level.ts'
 import { isSolid } from '../world/level.ts'
 import { circleFits, PLAYER_RADIUS } from '../engine/collision.ts'
-import e1m1 from '../world/levels/e1m1.ts'
+import { CELLAR } from '../world/cellar.fixture.ts'
 
-const level = parseLevel(e1m1)
+const level = parseLevel(CELLAR)
 const STEP = 1 / 60
 
 const gap = (a: Enemy, b: Enemy) => Math.hypot(a.x - b.x, a.z - b.z)

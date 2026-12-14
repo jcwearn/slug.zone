@@ -96,8 +96,8 @@ in `enemies/bestiary.ts`, grown from three forms in `enemies/anatomy.ts`: a body
 lofted along a spine, a tapered tube and a coiled shell. A type that reuses
 another's shape is a reskin however different its numbers are, because at
 320x200 through fog the silhouette is nearly all the player gets;
-`render.test.ts` holds that no two outlines match. It also iterates `ENEMIES`,
-so every new type inherits the floor-clearance property. `render.ts` scales each
+`render.test.ts` holds that no two outlines match. It also iterates `ENEMIES`
+and `NESTS`, so every new type inherits the floor-clearance property. `render.ts` scales each
 model to one unit high and centres it, so `def.height` is its size; a tall part
 such as a spine or a tentacle shrinks everything under it.
 
@@ -305,8 +305,8 @@ A shot is heard `WeaponDef.noise` cells of walking away, through anything open,
 and sends whoever hears it to the SHOT, not to you. A creature calls on spotting
 you -- once, and again only after losing you, three seconds apart at least -- and
 the call reaches six cells and does give your position. Closed doors stop both, so **an undivided space is
-still one encounter**: E1M3's bulkhead and the door at the foot of E1M1's long
-corridor exist to split fights, and removing either joins them.
+still one encounter**: E1M3's bulkhead and E1M1's wing doors exist to split
+fights, and removing either joins them.
 
 **Creatures walk distance maps.** `enemies/paths.ts` floods the cells from the
 target and steers straight only when the line is clear at both shoulders. A body
@@ -319,7 +319,8 @@ on every shipped level.
 exit through the real collision, doors, keys and creatures, with no renderer. It
 answers questions a flood fill cannot: whether a body with a radius fits, whether
 a corridor is corked by something standing in it, whether a key can actually be
-reached and picked up. It found the bug above on its first run. It calls the same
+reached and picked up, and while a level is sealed it hunts the clutches. It
+found the bug above on its first run. It calls the same
 `updateCreatures` as main.ts, but writes out the order around it a second time,
 so it cannot catch main.ts being reordered.
 
@@ -334,8 +335,8 @@ one -- were each fought alone.
 
 **Chargers need a room, not a corridor.** The Brute's lunge travels a fixed
 line, so it is dodged by stepping sideways; putting one in a one-cell channel
-designs the dodge out of it. There are exactly two places on E1M1 with the
-lateral room for it.
+designs the dodge out of it. E1M1's one Brute is in the north wing's east
+room.
 
 **Levels are a registry, and the world is rebuilt per level.**
 `world/levels/index.ts` holds the episode in order and position in that array
@@ -455,6 +456,45 @@ checks found an exit sealed behind 43 cells, a keyed door on the wrong side of
 the vault it gated, and three entities buried in rock — all on the first level
 written. `visibility.test.ts` additionally holds that the starting encounter is
 visible from spawn, because reachable is not the same as findable.
+
+**E1M1 is built to the level rules; the other four are not yet.**
+`world/rebuilt.ts` lists the rebuilt levels, each with the number of Salt Shaker
+starts in forty it failed before its rebuild. `rules.test.ts` holds each to them
+over sixteen rolls -- no dead end without a purpose, no finishing without passing
+three quarters of the floor, two thirds of creature spots on the way -- and
+`playthrough.test.ts` plays each over sixteen rolls and forty Salt starts. Add a
+level to the list when rebuilding it. `world/routes.ts` measures these and is
+imported by tests only.
+
+**The bot's Salt Shaker runs are decided by small things on a rebuilt level.**
+Moving one health pickup, or a Shellback that walks into a doorway, can turn a
+level it always finishes into one it does not. Re-run the playthrough after any
+edit to E1M1, however small.
+
+**Creature spots are rolled per attempt.** A creature with `or` spots stands on
+one of them: `rollEntities(level, seed)` picks through `mulberry32`, and the
+picked spot is its post. `level.entities` alone shows only the first spot, so a
+check on where creatures can be has to visit `or` too. Pickups never move.
+
+**A clutch is a creature that is not in `ENEMIES`.** It is in `NESTS`, which
+keeps it out of the duel matrix and the companion rule. `def.rooted` means it
+is never moved, pushed, knocked back or heard to growl, though a lone Grub does
+count it as company. Neither it nor what it hatches counts toward kills, and
+`countsAsKill` is the one place that says so. Ambushers do count, from the
+start of the level.
+
+**Creatures arrive mid-level.** Hatching and ambushes come out of
+`updateCreatures` as `spawn` events, and the caller has to add the newcomer. An
+ambush skips a vent the player can see within `VENT_SIGHT` cells, and waits while
+all of its vents are seen. A restart removes arrivals and rolls the spots again.
+
+**The exit seal is not a door the player can open.** Its legend entry has
+`seal`, `tryOpen` refuses it, and only `unseal` opens it, once `sealHolds` says
+the clutches -- and the level's `boss`, if it names one -- are dead.
+Reachability passes it only when every spot of every one of those is reachable.
+
+**`world/cellar.fixture.ts` is E1M1's first layout, kept for tests.** Collision
+and combat tests stand on it, so rebuilding a level does not move them.
 
 ## Deploying
 

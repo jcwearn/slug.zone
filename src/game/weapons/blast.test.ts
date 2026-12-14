@@ -23,6 +23,7 @@ const STEP = 1 / 60
 /** An open hall with one pillar at (15, 5). */
 const hall = parseLevel({
   ...e1m1,
+  ambushes: [],
   grid: Array.from({ length: 21 }, (_, z) => {
     if (z === 0 || z === 20) return '#'.repeat(21)
     const row = `#${'.'.repeat(19)}#`

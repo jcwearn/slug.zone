@@ -106,8 +106,11 @@ export class Intermission {
     // numbers do not shuffle sideways as they climb.
     const labelX = 78
     const valueRight = 242
+    // A fourth row starts higher and closes up, so the times below keep their
+    // place and the big numbers keep air between them.
+    const [top, pitch] = tally.rows.length > 3 ? [70, 19] : [76, 20]
     tally.rows.forEach((row, i) => {
-      const y = 76 + i * 20
+      const y = top + i * pitch
       drawText(ctx, row.label, labelX, y, DIM, 1)
       const text = `${Math.floor(row.value)}${row.suffix}`
       drawText(ctx, text, valueRight - measureText(text, 2), y - 5, BONE, 2)

@@ -7,10 +7,12 @@ import {
   resetDoors,
   tickDoors,
   tryOpen,
+  unseal,
   USE_RANGE,
   useHint,
   useTarget,
 } from './doors.ts'
+import { cellIndex } from './routes.ts'
 import { isSolid, parseLevel, type Level } from './level.ts'
 import { hasLineOfSight, moveWithCollision } from '../engine/collision.ts'
 import type { LevelSource } from './types.ts'
@@ -271,7 +273,7 @@ describe('e1m1', () => {
 
     const walkable = level.cells.filter((c) => c.floor ?? c.exit ?? c.door ?? c.secretWall)
     const reach = (): number => {
-      const seen = new Set<number>([Math.floor(1.5) * level.width + Math.floor(1.5)])
+      const seen = new Set<number>([cellIndex(level, level.playerStart)])
       const queue = [...seen]
       while (queue.length > 0) {
         const index = queue.pop() as number
@@ -295,15 +297,58 @@ describe('e1m1', () => {
     const shut = reach()
     expect(shut).toBeLessThan(walkable.length)
 
-    // The red door needs its card; the flood is only claiming what a player
+    // The red door needs its card and the way out its objective; the flood is only claiming what a player
     // holding everything can walk to.
     for (const door of doors) tryOpen(doors, door.x, door.z, new Set(['red']))
+    unseal(doors)
     openFully(level, doors)
 
     expect(reach()).toBe(walkable.length)
     expect(walkable.length - shut, 'cells that were unreachable with doors shut').toBeGreaterThan(
       40,
     )
+  })
+})
+
+// The approved plan: a door before the exit that only the level's objective
+// opens.
+describe('the sealed door', () => {
+  const sealed: LevelSource = {
+    ...base,
+    legend: { ...base.legend, '|': { door: { key: null, seal: true } } },
+    grid: ['#####', '#.|.#', '#####'],
+  }
+  const make = () => {
+    const level = parseLevel(sealed)
+    return { level, doors: buildDoors(level) }
+  }
+  const everyCard = new Set(['red', 'blue', 'yellow'])
+
+  it('looks like a seal and does not open to the use key, whatever is held', () => {
+    const { level, doors } = make()
+    expect(doors[0].texture).toBe('seal')
+    expect(tryOpen(doors, 2, 1, everyCard).outcome).toBe('sealed')
+    openFully(level, doors)
+    expect(isSolid(level, 2, 1)).toBe(true)
+    expect(useHint(level, doors, 1.5, 1.5, -Math.PI / 2, everyCard)).toEqual({ kind: 'sealed' })
+  })
+
+  it('opens when unsealed, and says so only the once', () => {
+    const { level, doors } = make()
+    expect(unseal(doors)).toBe(true)
+    expect(unseal(doors)).toBe(false)
+    openFully(level, doors)
+    expect(isSolid(level, 2, 1)).toBe(false)
+    expect(unseal(doors)).toBe(false)
+  })
+
+  it('shuts again on a restart', () => {
+    const { level, doors } = make()
+    unseal(doors)
+    openFully(level, doors)
+    resetDoors(doors, level)
+    expect(isSolid(level, 2, 1)).toBe(true)
+    expect(unseal(doors)).toBe(true)
   })
 })
 
