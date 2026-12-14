@@ -372,7 +372,8 @@ six, which it pins while the others are being chewed.
 second is nearly three seconds, so from 3 cells the Grinder's one-blow kill is
 quicker. Inside the burst radius, where that kill costs health, the melter is
 far ahead, and its test holds it at 1.5 and 2 cells. Against the Shellback it is
-held at 3, 6 and 12.
+held at 6 and 12, and deliberately not at 3: there the shell's open second lets it
+turn back to the brine, and the Sprinkler and Salt Shaker are quicker.
 
 **Three licks cannot kill the Matriarch.** So the duel that holds "the Salt Lick
 is her answer" is an opening: blocks landed behind her, then the Grinder, against

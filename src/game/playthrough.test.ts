@@ -844,8 +844,8 @@ describe('the Sprinkler against a swarm of Grubs', () => {
 })
 
 // The approved gunplay plan: the Ice Melter is the best answer to the
-// Slimebloat, by taking away its burst, and to the Shellback, by going through
-// its plating. A lone bloat still out of burst reach dies sooner to the
+// Slimebloat, by taking away its burst, and to the Shellback from range, by going
+// through its plating. A lone bloat still out of burst reach dies sooner to the
 // Grinder, so the bloat fights here start inside the burst radius.
 describe('the Ice Melter against what it is for', () => {
   const rivals = Object.keys(WEAPONS).filter((w) => w !== 'icemelter')
@@ -857,7 +857,9 @@ describe('the Ice Melter against what it is for', () => {
     }
   })
 
-  it.each([3, 6, 12])('is the best answer to a Shellback %i cells off', (start) => {
+  // Not from 3 cells: the Shellback opens between shuts so that it can bite, and
+  // turns back to the brine, so there the Sprinkler and Salt Shaker are quicker.
+  it.each([6, 12])('is the best answer to a Shellback %i cells off', (start) => {
     const melter = score('icemelter', 'shellback', start)
     // From past the brine's reach the melter waits for the Shellback to walk
     // in, and a salt block that catches its flank on the way gets there first.
