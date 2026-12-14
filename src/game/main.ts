@@ -824,7 +824,7 @@ new Loop({
           playSecret()
         }
       } else if (result.outcome === 'sealed') {
-        say(sealedMessage(), LOCKED_TEXT)
+        // No notice: the line under the crosshair is already saying why.
         playLocked()
       } else if (result.outcome === 'locked' && result.door?.key) {
         // Counted at the moment of use rather than when the leaf finishes, so
