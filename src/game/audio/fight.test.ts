@@ -5,11 +5,15 @@ import {
   barLine,
   createFight,
   FIGHT_RADIUS,
+  layerVoices,
+  restingBars,
   rewind,
   sense,
   threatNear,
   type Fight,
 } from './fight.ts'
+import { cellar } from './songs/cellar.ts'
+import { cold } from './songs/cold.ts'
 
 /**
  * Asked for: the drums and chords join at the next bar when a provoked, living
@@ -115,5 +119,34 @@ describe('the fight layer', () => {
     const fight = justCleared()
     rewind(fight)
     expect(quietBars(fight, 2)).toEqual([false, false])
+  })
+})
+
+/** Asked for: the chords stay in where the melody rests, and the drums still wait. */
+describe('a bar where the tune rests', () => {
+  it('is one with no melody note, so a pickup is not', () => {
+    // The Damp Cellar holds its tune back until a pickup in its fourth bar.
+    expect([...restingBars(cellar())]).toEqual([0, 1, 2])
+  })
+
+  it('is found wherever it falls, not only at the start', () => {
+    // The Cold Store's four bar intro, and the last two bars before it loops.
+    expect([...restingBars(cold())]).toEqual([0, 1, 2, 3, 30, 31])
+  })
+
+  it('keeps the chords and leaves the drums out while calm', () => {
+    expect(layerVoices(createFight(), true)).toEqual({ drums: false, chords: true })
+  })
+
+  it('leaves a bar with a tune to the tune and bass while calm', () => {
+    expect(layerVoices(createFight(), false)).toEqual({ drums: false, chords: false })
+  })
+
+  it('takes both voices in a fight, tune or no tune', () => {
+    const fight = createFight()
+    sense(fight, true)
+    barLine(fight)
+    expect(layerVoices(fight, false)).toEqual({ drums: true, chords: true })
+    expect(layerVoices(fight, true)).toEqual({ drums: true, chords: true })
   })
 })

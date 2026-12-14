@@ -1,6 +1,6 @@
 import * as Tone from 'tone'
 import { createBand, type Band } from './chip.ts'
-import { barLine, createFight, rewind, sense } from './fight.ts'
+import { barLine, createFight, layerVoices, restingBars, rewind, sense } from './fight.ts'
 import type { Song } from './song.ts'
 import { songFor } from './songs/index.ts'
 import { DEFAULT_MUSIC_VOLUME, MUSIC_MAX_GAIN } from '../save/settings.ts'
@@ -128,8 +128,9 @@ function begin(song: Song): void {
     parts = playing.schedule(song)
     // Set either way: the band is shared, and the last song may have left the
     // layer out.
-    playing.setFight(!layered, Tone.now(), 0)
-    if (layered) followFight(playing, 60 / song.bpm)
+    playing.setDrums(!layered, Tone.now(), 0)
+    playing.setChords(!layered, Tone.now(), 0)
+    if (layered) followFight(playing, song)
     transport.start('+0.1')
   } catch (error) {
     fail(error)
@@ -137,13 +138,19 @@ function begin(song: Song): void {
 }
 
 /** Bring the drums and chords in and out on the bar lines, leaving over a beat. */
-function followFight(playing: Band, beat: number): void {
+function followFight(playing: Band, song: Song): void {
   rewind(fight)
+  const resting = restingBars(song)
+  const beat = 60 / song.bpm
+  // The transport calls once for every bar line, in order, from the top.
+  let bar = 0
   Tone.getTransport().scheduleRepeat(
     (time) => {
       try {
         barLine(fight)
-        playing.setFight(fight.joined, time, beat)
+        const { drums, chords } = layerVoices(fight, resting.has(bar++ % song.bars))
+        playing.setDrums(drums, time, beat)
+        playing.setChords(chords, time, beat)
       } catch (error) {
         fail(error)
       }

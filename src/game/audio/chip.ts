@@ -55,11 +55,12 @@ export interface Band {
   /** Cut any drum hit still sounding or queued. */
   silence(): void
   /**
-   * Bring the drums and the chord voice in or out. A join is a 10 ms ramp that
+   * Bring the drums or the chord voice in or out. A join is a 10 ms ramp that
    * ends at `time`, whatever `fade` says; a departure starts at `time` and takes
    * `fade` seconds. Until called they play.
    */
-  setFight(on: boolean, time: number, fade: number): void
+  setDrums(on: boolean, time: number, fade: number): void
+  setChords(on: boolean, time: number, fade: number): void
 }
 
 /** Short enough that the downbeat lands whole, long enough not to click. */
@@ -121,7 +122,7 @@ export function createBand(startLevel: number): Band {
   vibratoDepth.connect(lead.detune)
 
   const harmony = pulse(0.125, { attack: 0.004, decay: 0.16, sustain: 0.28, release: 0.08 }, 0)
-  // The fight layer's two voices each pass through one of these on the way out.
+  // The fight layer's two voices each pass through one of these, to be switched.
   const chords = new Tone.Gain(1)
   chords.connect(soften)
   const percussion = new Tone.Gain(1)
@@ -263,20 +264,27 @@ export function createBand(startLevel: number): Band {
     volume.gain.value = next
   }
 
-  let fighting = true
-  const setFight = (on: boolean, time: number, fade: number) => {
-    // Asked on every bar line, so an unchanged answer must not restart a ramp.
-    if (on === fighting) return
-    fighting = on
-    const length = on ? JOIN_SECONDS : fade
-    // A join ends on the bar line and a departure starts from it.
-    const from = on ? time - length : time
-    for (const { gain } of [chords, percussion]) {
+  const switchFor = ({ gain }: Tone.Gain) => {
+    let playing = true
+    return (on: boolean, time: number, fade: number) => {
+      // Asked on every bar line, so an unchanged answer must not restart a ramp.
+      if (on === playing) return
+      playing = on
+      const length = on ? JOIN_SECONDS : fade
+      // A join ends on the bar line and a departure starts from it.
+      const from = on ? time - length : time
       gain.cancelScheduledValues(from)
       gain.setValueAtTime(on ? 0 : 1, from)
       gain.linearRampToValueAtTime(on ? 1 : 0, from + length)
     }
   }
 
-  return { setLevel, ready: room.ready, schedule, silence, setFight }
+  return {
+    setLevel,
+    ready: room.ready,
+    schedule,
+    silence,
+    setDrums: switchFor(percussion),
+    setChords: switchFor(chords),
+  }
 }

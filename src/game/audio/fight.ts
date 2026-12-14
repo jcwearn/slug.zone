@@ -2,11 +2,14 @@
  * When a song's fight layer plays.
  *
  * The tune and the bass always sound. The drums and the chord voice join them
- * while something nearby is after the player. Pure: the player in `music.ts`
- * only says where the bar lines fall.
+ * while something nearby is after the player, and the chord voice also fills
+ * any bar the tune rests in: without it the intros are a bass on its own. Pure:
+ * the player in `music.ts` only says where the bar lines fall.
  */
 
 import { isAlive, type EnemyMind } from '../enemies/fsm.ts'
+import { STEPS_PER_BAR } from './notation.ts'
+import type { Song } from './song.ts'
 
 /** Cells. Past every creature's reach, so the drums arrive before the first blow. */
 export const FIGHT_RADIUS = 10
@@ -74,3 +77,17 @@ export function rewind(fight: Fight): void {
   fight.joined = false
   fight.quietBars = 0
 }
+
+/** The bars of a song, counted from zero, in which no melody note starts. */
+export function restingBars(song: Pick<Song, 'bars' | 'lead'>): Set<number> {
+  const resting = new Set(Array.from({ length: song.bars }, (_, bar) => bar))
+  // A written note cannot cross a bar line, so where it starts is where it is.
+  for (const note of song.lead) resting.delete(Math.floor(note.step / STEPS_PER_BAR))
+  return resting
+}
+
+/** Which of the fight layer's voices play in a bar. */
+export const layerVoices = (fight: Fight, resting: boolean) => ({
+  drums: fight.joined,
+  chords: fight.joined || resting,
+})
