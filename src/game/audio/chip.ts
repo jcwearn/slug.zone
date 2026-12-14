@@ -55,8 +55,8 @@ export interface Band {
   /** Cut any drum hit still sounding or queued. */
   silence(): void
   /**
-   * Bring the drums or the chord voice in or out. A join is a 10 ms ramp that
-   * ends at `time`, whatever `fade` says; a departure starts at `time` and takes
+   * Bring the drums or the chord voice in or out. A join takes 10 ms and ends
+   * at `time`, whatever `fade` says; a departure starts at `time` and takes
    * `fade` seconds. Until called they play.
    */
   setDrums(on: boolean, time: number, fade: number): void
@@ -267,7 +267,7 @@ export function createBand(startLevel: number): Band {
   const switchFor = ({ gain }: Tone.Gain) => {
     let playing = true
     return (on: boolean, time: number, fade: number) => {
-      // Asked on every bar line, so an unchanged answer must not restart a ramp.
+      // Asked on every bar line, so an unchanged answer must not restart a fade.
       if (on === playing) return
       playing = on
       const length = on ? JOIN_SECONDS : fade
@@ -275,7 +275,10 @@ export function createBand(startLevel: number): Band {
       const from = on ? time - length : time
       gain.cancelScheduledValues(from)
       gain.setValueAtTime(on ? 0 : 1, from)
-      gain.linearRampToValueAtTime(on ? 1 : 0, from + length)
+      // Not a ramp: Chrome stops computing a gain that nothing is feeding, and
+      // can leave a finished ramp part-way for good. An approach never ends, so
+      // it is caught up when sound next arrives. Five time constants arrive.
+      gain.setTargetAtTime(on ? 1 : 0, from, Math.max(length, JOIN_SECONDS) / 5)
     }
   }
 
