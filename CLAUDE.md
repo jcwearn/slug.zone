@@ -345,7 +345,8 @@ Songs are written out by hand, one file each in `audio/songs/`, in the notation
 of `audio/notation.ts`: melody strings, chord charts, and bass, arpeggio and
 drum patterns. There is no seed and no randomness. To change how a song sounds,
 change its notes; a level picks its song by the `music` id, which
-`audio/songs/index.ts` maps. An earlier generator picked scale degrees at random
+`audio/songs/index.ts` maps. `/sound-test/` lists everything in that registry
+with play and stop, for listening on a preview link; nothing links to it. An earlier generator picked scale degrees at random
 and passed every test written for it while sounding like nothing, so the tests
 hold structure and catch typos, and only listening says whether a tune is good.
 

@@ -1,0 +1,77 @@
+html,
+body {
+  margin: 0;
+  background: #000;
+  color: #54e508;
+  font-family: 'Press Start 2P', monospace;
+}
+
+main {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 2rem 1rem;
+}
+
+h1 {
+  font-size: 1.25rem;
+  text-align: center;
+}
+
+ul {
+  margin: 2rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+  padding: 1rem;
+  border: 2px solid #54e508;
+}
+
+li.playing {
+  background: #0f2a02;
+}
+
+.name,
+.about {
+  display: block;
+  line-height: 1.6;
+}
+
+.name {
+  font-size: 0.8rem;
+}
+
+.about,
+#volume {
+  font-size: 0.55rem;
+  opacity: 0.65;
+}
+
+#volume {
+  line-height: 1.9;
+  text-align: center;
+}
+
+button {
+  /* Wide enough for either word, so the row does not shift on a press. */
+  min-width: 6.5rem;
+  padding: 0.8rem;
+  border: 2px solid #54e508;
+  background: #000;
+  color: inherit;
+  font: inherit;
+  font-size: 0.7rem;
+  cursor: pointer;
+}
+
+button:hover,
+button:focus-visible {
+  background: #54e508;
+  color: #000;
+}
