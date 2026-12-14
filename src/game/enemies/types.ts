@@ -208,10 +208,10 @@ export interface EnemyDef {
   /** It has no brain to speak of: it never moves, attacks, calls or is pushed. */
   rooted?: true
   /**
-   * Creatures it keeps producing while it has seen the player or been hurt:
+   * Creatures it keeps producing while the player is in its sight and no more
+   * than `reach` cells of walking away, and at any time once it has been hurt:
    * one of `type` every `every` seconds give or take `jitter`, never more than
-   * `cap` of its own alive. `reach` is how near the player must be to be seen,
-   * in cells of walking.
+   * `cap` of its own alive.
    */
   brood?: { type: string; every: number; jitter: number; cap: number; reach: number }
 }

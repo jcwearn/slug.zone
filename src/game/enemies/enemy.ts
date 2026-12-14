@@ -206,7 +206,10 @@ export function spawnEnemy(type: string, x: number, z: number): Enemy {
   }
 }
 
-/** Nests and what they hatch are endless, so neither is part of the kill tally. */
+/**
+ * A nest is tallied on its own row and there is no limit to what it hatches, so
+ * neither is part of the kill tally.
+ */
 export function countsAsKill(enemy: Enemy): boolean {
   return !enemy.def.rooted && !enemy.parent
 }
