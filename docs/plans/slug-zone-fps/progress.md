@@ -42,7 +42,7 @@ Grubs take separate sides and run when alone, Spitters duck into cover and lead
 a walking target, Slimebloats rush and light a fuse, Brutes charge where there
 is room to step aside, and Shellbacks turn slowly, shut under fire and guard
 Spitters.
-1187 tests across 55 test files. The six open PRs on the repo
+1218 tests across 56 test files. The six open PRs on the repo
 are all dependabot
 bumps against the deleted 2019 browserify tree and can be closed unread.
 
@@ -100,9 +100,10 @@ rooms, so E1M1 gained a door on row 8 and E1M3 a second yellow door. No person
 has played this either, and the feel of it is the open question.
 
 The separate behaviours keep health and damage where they were and ask more of
-the player's aim and footwork. The bot, which does neither, mostly pays _less_
-than it did: lone Grubs run from it and Slimebloats now burst on their own. Only
-a person can say which way it feels. Nobody has played it.
+the player's aim and footwork. The bot, which does neither, pays less on E1M1 and
+E1M3 and somewhat more on E1M2, E1M4 and E1M5: lone Grubs run from it and
+Slimebloats now burst on their own. Only a person can say which way it feels.
+Nobody has played it.
 
 ## Next up, in the order I would do it
 
@@ -157,8 +158,8 @@ PLAY_OUT=/tmp/play.txt npx vitest run src/game/playthrough.test.ts && cat /tmp/p
 | E1M1  | 11.1s | 6/15  | 28     | 11.1s             | 6/15  | 28     |
 | E1M2  | 16.4s | 8/16  | 31     | 15.9s             | 7/16  | 22     |
 | E1M3  | 34.2s | 15/19 | 84     | 35.1s             | 15/19 | 165    |
-| E1M4  | 28.0s | 12/18 | 62     | 27.5s             | 12/18 | 116    |
-| E1M5  | 24.8s | 11/21 | 88     | 28.1s             | 10/21 | 118    |
+| E1M4  | 28.5s | 13/18 | 90     | 27.5s             | 12/18 | 116    |
+| E1M5  | 28.0s | 12/21 | 110    | 28.1s             | 10/21 | 118    |
 
 The table is one seed. A pistol start is judged over eight, and since the shared
 brain it can fail: over forty seeds the Shaker-only bot did not get out of E1M4
