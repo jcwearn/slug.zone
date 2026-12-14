@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import { buildEnemyView, poseEnemy } from './render.ts'
+import { buildEnemyView, GOOGLY_LIMIT, poseEnemy, type EnemyView } from './render.ts'
 import { hitEnemy, spawnEnemy, updateEnemy } from './enemy.ts'
 import { damage, step } from './fsm.ts'
 import { ENEMIES } from './definitions.ts'
@@ -26,6 +26,28 @@ function lowestPoint(group: THREE.Object3D): number {
   const box = new THREE.Box3().setFromObject(group)
   return box.min.y
 }
+
+type Ball = THREE.Mesh<THREE.SphereGeometry>
+
+/**
+ * Each pupil paired with its eyeball. Call on a view that has not been posed:
+ * a pupil is built parked over the centre of its eyeball, which is what picks
+ * the eyeball out of the body.
+ */
+function eyes(view: EnemyView): { eye: Ball; pupil: Ball }[] {
+  return view.pupils.map((pupil) => {
+    const eye = view.body.children.find(
+      (part) =>
+        part !== pupil &&
+        part.position.x === pupil.position.x &&
+        part.position.y === pupil.position.y,
+    )
+    if (!eye) throw new Error('pupil has no eyeball')
+    return { eye: eye as Ball, pupil: pupil as Ball }
+  })
+}
+
+const radius = (ball: Ball) => ball.geometry.parameters.radius * ball.scale.x
 
 describe.each(Object.values(ENEMIES).map((d) => [d.id, d] as const))('%s posing', (id, def) => {
   it('never dips below the floor at any point in the death animation', () => {
@@ -74,6 +96,24 @@ describe.each(Object.values(ENEMIES).map((d) => [d.id, d] as const))('%s posing'
     const deadHeight = new THREE.Box3().setFromObject(view.group).max.y
 
     expect(deadHeight).toBeLessThan(aliveHeight * 0.5)
+  })
+
+  it('keeps each pupil inside its eyeball through the full swing', () => {
+    // The bug: every pupil was posed at the Grub's eye position, so on the
+    // other body shapes they floated off their eyeballs.
+    const enemy = spawnEnemy(id, 3.5, 3.5)
+    const view = buildEnemyView(def)
+    const pairs = eyes(view)
+    expect(pairs).toHaveLength(2)
+
+    for (let i = -20; i <= 20; i++) {
+      view.googlyAngle = (i / 20) * GOOGLY_LIMIT
+      poseEnemy(view, enemy, CELL, ROOM)
+      for (const { eye, pupil } of pairs) {
+        const off = Math.hypot(pupil.position.x - eye.position.x, pupil.position.y - eye.position.y)
+        expect(off + radius(pupil), `${id} at swing ${i}/20`).toBeLessThanOrEqual(radius(eye))
+      }
+    }
   })
 
   it('sits at its grid position, scaled into world units', () => {
@@ -153,12 +193,12 @@ describe('googly eyes', () => {
   it('hangs the pupils at the bottom of the eyeballs when still', () => {
     const enemy = spawnEnemy('grub', 3.5, 3.5)
     const view = buildEnemyView(def)
+    const pairs = eyes(view)
     for (let t = 0; t < 3; t += STEP) poseEnemy(view, enemy, CELL, ROOM, STEP)
 
     expect(view.googlyAngle).toBeCloseTo(0, 2)
-    for (const pupil of view.pupils) {
-      // Straight down from the eyeball centre at y = 0.9.
-      expect(pupil.position.y).toBeLessThan(0.9)
+    for (const { eye, pupil } of pairs) {
+      expect(pupil.position.y).toBeLessThan(eye.position.y)
     }
   })
 
@@ -192,9 +232,9 @@ describe('googly eyes', () => {
     // over the top and reads as broken rather than funny.
     const enemy = spawnEnemy('grub', 3.5, 3.5)
     const view = buildEnemyView(def)
-    // Sustained in ONE direction. The first version alternated each frame, so
-    // the impulses cancelled and the pendulum barely moved -- the stress test
-    // was not stressing anything.
+    const pairs = eyes(view)
+    // Sustained in ONE direction: alternating impulses cancel out and leave
+    // the pendulum barely moving.
     for (let i = 0; i < 200; i++) {
       enemy.x += 0.5
       poseEnemy(view, enemy, CELL, ROOM, STEP)
@@ -204,13 +244,12 @@ describe('googly eyes', () => {
       // eyeball. Swing it past horizontal and it starts climbing, and past
       // vertical it is over the top and spinning.
       //
-      // Deliberately not asserted against GOOGLY_LIMIT. Two earlier versions
-      // of this were worthless: pupil distance is bounded by sin/cos whatever
-      // the angle does, and comparing the angle to the very constant that
-      // clamps it is a tautology -- raise the constant and the assertion
-      // raises with it. This compares against the eyeball's own centre.
-      for (const pupil of view.pupils) {
-        expect(pupil.position.y, 'pupil climbed above its eyeball centre').toBeLessThan(0.9)
+      // Not asserted against GOOGLY_LIMIT: comparing the angle with the very
+      // constant that clamps it would still pass with the constant raised.
+      for (const { eye, pupil } of pairs) {
+        expect(pupil.position.y, 'pupil climbed above its eyeball centre').toBeLessThan(
+          eye.position.y,
+        )
       }
     }
   })

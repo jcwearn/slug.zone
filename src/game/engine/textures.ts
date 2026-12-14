@@ -35,11 +35,13 @@ const PAINTERS: Record<string, Painter> = {
     ctx.fillStyle = hex(0x3b3128)
     ctx.fillRect(0, 0, SIZE, SIZE)
     const rowH = 8
+    // Jittered a channel at a time: an offset added to the packed 0xRRGGBB
+    // number carries between channels and repaints the brick another hue.
+    const jitter = (channel: number) => channel + Math.floor(rng() * 16) - 8
     for (let row = 0; row < SIZE / rowH; row++) {
       const offset = row % 2 === 0 ? 0 : 8
       for (let bx = -16; bx < SIZE; bx += 16) {
-        const shade = 0x5a4a3a + Math.floor(rng() * 0x101010) - 0x080808
-        ctx.fillStyle = hex(Math.max(0, shade))
+        ctx.fillStyle = hex((jitter(0x5a) << 16) | (jitter(0x4a) << 8) | jitter(0x3a))
         ctx.fillRect(bx + offset + 1, row * rowH + 1, 14, rowH - 2)
       }
     }
