@@ -30,6 +30,11 @@ must go through it. Scaling Y as well put the muzzle at 8.8 in a room 4 units
 tall, and every salt grain spawned above the ceiling — drawn perfectly, entirely
 invisible.
 
+**Do not do arithmetic on a packed colour.** Adding an offset to `0xRRGGBB`
+carries from each channel into the next: the brick painter did it and every
+level's bricks came out violet, cyan and lime. Split into red, green and blue,
+change each, then pack. `textures.test.ts` holds the brick texture to brown.
+
 **Never re-derive the facing trig.** Forward is `(-sin(yaw), -cos(yaw))` and
 positive pitch is UP, because a three.js camera looks down its own -Z. Use
 `movementDelta()` and `aimDirection()`. Both are tested against three.js's own

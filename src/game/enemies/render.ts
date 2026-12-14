@@ -49,6 +49,8 @@ export interface EnemyView {
   body: THREE.Group
   /** Every part that turns white when hit, with the material it wears otherwise. */
   skin: { mesh: THREE.Mesh; material: THREE.Material | THREE.Material[] }[]
+  /** The two eyeballs, placed by each shape's `Head`; `pupils` pairs by index. */
+  eyes: THREE.Mesh[]
   /** The two pupils, swung by the googly pendulum below. */
   pupils: THREE.Mesh[]
   /** Pendulum state: angle from straight-down, and its velocity. */
@@ -296,6 +298,7 @@ export function buildEnemyView(def: EnemyDef): EnemyView {
   const group = new THREE.Group()
   const body = new THREE.Group()
   group.add(body)
+  const eyes: THREE.Mesh[] = []
   const pupils: THREE.Mesh[] = []
 
   const head = buildBody(def, body, geo, mats)
@@ -318,6 +321,7 @@ export function buildEnemyView(def: EnemyDef): EnemyView {
     eye.position.set(side * head.spread, head.y, head.z)
     eye.scale.setScalar(head.scale)
     body.add(eye)
+    eyes.push(eye)
 
     const iris = new THREE.Mesh(pupilGeo, pupil)
     // Parked at the eyeball's centre; poseEnemy swings it each frame. Slightly
@@ -340,6 +344,7 @@ export function buildEnemyView(def: EnemyDef): EnemyView {
     group,
     body,
     skin,
+    eyes,
     pupils,
     googlyAngle: 0,
     googlyVelocity: 0,
@@ -476,11 +481,13 @@ function swingPupils(view: EnemyView, enemy: Enemy, dt: number): void {
 
   for (let i = 0; i < view.pupils.length; i++) {
     const side = i === 0 ? -1 : 1
+    const eye = view.eyes[i]
     const pupil = view.pupils[i]
     // A touch of phase difference between the two, so they do not move as one
     // rigid unit. Googly eyes never quite agree with each other.
     const skew = 1 + side * 0.12
-    pupil.position.x = side * 0.155 + offsetX * skew
-    pupil.position.y = 0.9 + offsetY
+    // Orbit scales with the eyeball, or a small eye's pupil swings out of it.
+    pupil.position.x = eye.position.x + offsetX * skew * eye.scale.x
+    pupil.position.y = eye.position.y + offsetY * eye.scale.x
   }
 }
