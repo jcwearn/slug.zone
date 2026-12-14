@@ -50,6 +50,13 @@ export interface EnemyMind {
   contact: boolean
   /** Set once it has searched and given up, for the rest of the level. */
   guard: boolean
+  /**
+   * Set the first time it knows where the player is -- by sight, a hit or a
+   * call -- and never cleared. The boss theme starts on it and must not drop
+   * out while she searches for a player she has lost. Hearing a shot is not
+   * noticing: that says where the shot was, not where the player is.
+   */
+  noticed: boolean
   /** Seconds until it may call again. */
   callCooldown: number
   /** True on the tick it calls. */
@@ -95,6 +102,7 @@ export function createMind(def: EnemyDef): EnemyMind {
     attackCooldown: 0,
     contact: false,
     guard: false,
+    noticed: false,
     callCooldown: 0,
     didCall: false,
     didStrike: false,
@@ -139,6 +147,7 @@ export function hear(mind: EnemyMind): void {
 
 /** Told where the player is, by a call or a hit: hunt, with no reaction beat. */
 export function rouse(mind: EnemyMind): void {
+  mind.noticed = true
   if (isUnaware(mind) || mind.state === 'alert') mind.state = 'chase'
 }
 
@@ -316,6 +325,7 @@ function act(
     mind.state === 'attack' ||
     (mind.state === 'pain' && hadContact)
   mind.contact = sees || (fighting && tracks)
+  if (mind.contact) mind.noticed = true
   // Here rather than in any one state: it calls when it spots the player, which
   // is the reaction beat for one that notices and mid-chase for one that was
   // told where to look.
