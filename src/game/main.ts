@@ -5,7 +5,7 @@ import { Input } from './engine/input.ts'
 import { mulberry32 } from './engine/math.ts'
 import { PLAYER_RADIUS, raycast, type Disc } from './engine/collision.ts'
 import { parseLevel } from './world/level.ts'
-import { loadWorld, respawnEnemies, unloadWorld } from './world/scene.ts'
+import { addCreature, loadWorld, respawnEnemies, unloadWorld } from './world/scene.ts'
 import { lightWorld } from './world/lighting.ts'
 import { LEVELS } from './world/levels/index.ts'
 import { carryInto, onward, outroFor, type Onward } from './campaign.ts'
@@ -17,7 +17,7 @@ import type { Expression } from './ui/face.ts'
 import { collect, pickupsTouching, resetPickups } from './pickups/pickups.ts'
 import { posePickup } from './pickups/render.ts'
 import { LIME } from './data/palette.ts'
-import { resetDoors, tickDoors, tryOpen, useHint, useTarget } from './world/doors.ts'
+import { resetDoors, tickDoors, tryOpen, unseal, useHint, useTarget } from './world/doors.ts'
 import { resetExplored, revealFrom } from './world/explored.ts'
 import { atExit, createSession, finishLevel, tickRun } from './session.ts'
 import { createTally, pressTally, snapTally, stepTally, type Tally } from './ui/tally.ts'
@@ -27,6 +27,7 @@ import { aimDirection, shotEndpoint } from './player/aim.ts'
 import {
   armourScale,
   brineEnemy,
+  countsAsKill,
   enemyCylinder,
   hitEnemy,
   makeNoise,
@@ -35,6 +36,7 @@ import {
   type Tell,
 } from './enemies/enemy.ts'
 import { updateCreatures } from './enemies/creatures.ts'
+import { nestsLeft, sealHolds } from './enemies/objective.ts'
 import { poseEnemy } from './enemies/render.ts'
 import { isAlive, shrivelled } from './enemies/fsm.ts'
 import { nearestHit, verticalAutoAim, type HitCandidate } from './enemies/hitscan.ts'
@@ -132,6 +134,14 @@ const globRenderer = new GlobRenderer(globs.items.length)
 view.scene.add(globRenderer.mesh)
 
 /**
+ * A fresh layout for every attempt. Only the seed is left to chance: the draws
+ * it feeds are `mulberry32`'s, so a layout can be had again from its seed.
+ */
+function attemptSeed(): number {
+  return crypto.getRandomValues(new Uint32Array(1))[0]
+}
+
+/**
  * Everything belonging to the level currently being played.
  *
  * A `let`, and the one in the file: a level transition swaps this whole object
@@ -139,7 +149,7 @@ view.scene.add(globRenderer.mesh)
  * rebuild thirteen of fourteen things and ship the fourteenth stale. See
  * `world/scene.ts`.
  */
-let world = loadWorld(parseLevel(LEVELS[0]), view.scene)
+let world = loadWorld(parseLevel(LEVELS[0]), view.scene, attemptSeed())
 applyLevelStyling()
 
 /**
@@ -157,7 +167,8 @@ const arsenal = createArsenal()
 const screen = new ScreenLayer(world.level)
 const keys = new Set<string>()
 
-const session = createSession(world.level, world.live.length, world.pickups.length)
+const session = createSession(world.level, 0, 0)
+resetSession()
 const store = browserStorage()
 
 // Applied before anything can make a sound. `setMusicVolume` remembers the
@@ -174,6 +185,29 @@ let tally: Tally | null = null
  * the caption and the click could disagree.
  */
 let after: Onward | null = null
+
+/**
+ * The level's totals, taken before anything has arrived: what an ambush will
+ * release counts from the start, so springing it never lowers the percentage.
+ */
+function resetSession(): void {
+  const enemies = world.live.map((l) => l.enemy)
+  const ambushed = world.ambushes.reduce((n, a) => n + a.spec.creatures.length, 0)
+  Object.assign(
+    session,
+    createSession(
+      world.level,
+      enemies.filter(countsAsKill).length + ambushed,
+      world.pickups.length,
+      nestsLeft(enemies),
+    ),
+  )
+}
+
+/** Clutches still to salt, or null on a level that never had any. */
+function clutchCount(): number | null {
+  return session.nestsTotal > 0 ? nestsLeft(world.live.map((l) => l.enemy)) : null
+}
 
 /**
  * Which portrait frame to show.
@@ -233,6 +267,7 @@ function promptNow(): Notice {
   }
   const hint = useHint(world.level, world.doors, player.x, player.z, player.yaw, keys)
   if (hint.kind === 'open') return { text: 'PRESS E TO OPEN', colour: LIME_TEXT }
+  if (hint.kind === 'sealed') return { text: sealedMessage(), colour: LOCKED_TEXT }
   if (hint.kind === 'locked') {
     return { text: `${hint.key.toUpperCase()} KEYCARD REQUIRED`, colour: LOCKED_TEXT }
   }
@@ -285,7 +320,7 @@ function beginLevel(): void {
   previousYaw = player.yaw
   lastPhase = arsenal.phase
 
-  Object.assign(session, createSession(world.level, world.live.length, world.pickups.length))
+  resetSession()
   tally = null
   after = null
   screen.hideTally()
@@ -308,7 +343,7 @@ function restart(): void {
   Object.assign(arsenal, createArsenal())
   keys.clear()
 
-  respawnEnemies(world)
+  respawnEnemies(world, view.scene, attemptSeed())
   resetPickups(world.pickups)
   resetExplored(world.explored)
   world.charted = 0
@@ -364,11 +399,16 @@ function advance(next: LevelSource): void {
 function loadLevel(next: LevelSource): void {
   const level = parseLevel(next)
   unloadWorld(world, view.scene)
-  world = loadWorld(level, view.scene)
+  world = loadWorld(level, view.scene, attemptSeed())
   applyLevelStyling()
 
   screen.setLevel(world.level)
   beginLevel()
+}
+
+/** Why the way out is still shut. */
+function sealedMessage(): string {
+  return clutchCount() ? 'SALT THE CLUTCHES FIRST' : 'SOMETHING STILL GUARDS THE WAY'
 }
 
 /** The card a locked door wants, phrased for the message line. */
@@ -671,7 +711,7 @@ new Loop({
         restart()
       }
       tickHealth(health, dt)
-      screen.update(health, arsenal, keys)
+      screen.update(health, arsenal, keys, 'neutral', undefined, undefined, clutchCount())
       return
     }
 
@@ -703,7 +743,15 @@ new Loop({
       }
 
       screen.showTally(world.level.name, tally, outroFor(after))
-      screen.update(health, arsenal, keys, 'neutral', { text: '', colour: '' })
+      screen.update(
+        health,
+        arsenal,
+        keys,
+        'neutral',
+        { text: '', colour: '' },
+        undefined,
+        clutchCount(),
+      )
       // Doors keep moving so a leaf caught mid-rise is not frozen behind the
       // tally, and the enemies are deliberately left where they stood.
       tickDoors(world.doors, world.level, dt)
@@ -775,6 +823,9 @@ new Loop({
           say('A SECRET IS REVEALED', LIME_TEXT)
           playSecret()
         }
+      } else if (result.outcome === 'sealed') {
+        say(sealedMessage(), LOCKED_TEXT)
+        playLocked()
       } else if (result.outcome === 'locked' && result.door?.key) {
         // Counted at the moment of use rather than when the leaf finishes, so
         // the credit lands when the discovery does.
@@ -834,6 +885,7 @@ new Loop({
         health,
         globs,
         rng,
+        ambush: { list: world.ambushes, keys },
       },
       dt,
     )
@@ -855,8 +907,11 @@ new Loop({
         tells.add(event.tell)
       } else if (event.kind === 'spit') {
         playSpit(rng())
+      } else if (event.kind === 'spawn') {
+        addCreature(world, view.scene, event.enemy)
       } else {
-        session.kills++
+        if (countsAsKill(event.enemy)) session.kills++
+        else if (event.enemy.def.rooted) session.nests++
         if (event.enemy.def.deathBurst && !shrivelled(event.enemy.mind)) {
           tracers.emitImpact(
             event.enemy.x * world.s,
@@ -872,6 +927,13 @@ new Loop({
     }
     for (const type of calls) playCall(type)
     for (const tell of tells) playTell(tell)
+
+    const roster = world.live.map((l) => l.enemy)
+    if (!sealHolds(world.level, roster, world.ambushes) && unseal(world.doors)) {
+      say('THE WAY OUT IS OPEN', LIME_TEXT)
+      playDoor()
+      playSecret()
+    }
 
     // A wisp every fourth tick off anything still brined, corpses excepted.
     for (const { enemy } of world.live) {
@@ -942,13 +1004,21 @@ new Loop({
     // After the doors, so a door opened this frame charts what it opened onto
     // rather than waiting for the player to take another step.
     world.charted += revealFrom(world.level, world.explored, player.x, player.z)
-    screen.updateMinimap(world.level, world.explored, player.x, player.z, player.yaw, world.charted)
+    screen.updateMinimap(
+      world.level,
+      world.explored,
+      player.x,
+      player.z,
+      player.yaw,
+      world.charted,
+      targetable(world.live.map((l) => l.enemy)).filter((e) => e.def.rooted),
+    )
 
     tickHealth(health, dt)
     snarlTimer = Math.max(0, snarlTimer - dt)
     noticeTimer = Math.max(0, noticeTimer - dt)
     if (noticeTimer === 0 && notice.text !== '') notice = { text: '', colour: '' }
-    screen.update(health, arsenal, keys, expressionNow(), notice, promptNow())
+    screen.update(health, arsenal, keys, expressionNow(), notice, promptNow(), clutchCount())
     previousYaw = player.yaw
     viewmodel.update(arsenal, dt, player.bobPhase, moving)
     tickFeel(feel, dt)

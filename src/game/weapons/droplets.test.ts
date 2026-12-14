@@ -16,6 +16,7 @@ import e1m1 from '../world/levels/e1m1.ts'
 const STEP = 1 / 60
 const hall = parseLevel({
   ...e1m1,
+  ambushes: [],
   grid: ['#'.repeat(21), ...Array<string>(19).fill(`#${'.'.repeat(19)}#`), '#'.repeat(21)],
   entities: [{ type: 'player', x: 10.5, z: 16.5 }],
 })
@@ -92,6 +93,7 @@ describe('a droplet of brine', () => {
   it('splashes on a wall rather than reaching what is behind it', () => {
     const walled = parseLevel({
       ...e1m1,
+      ambushes: [],
       grid: [
         '#'.repeat(21),
         ...Array.from({ length: 19 }, (_, row) =>

@@ -13,7 +13,7 @@ export interface TallyRow {
   /** What is shown right now. */
   value: number
   target: number
-  /** Rendered as `${value}%`. Times are drawn from the block below instead. */
+  /** Follows the number: `%`, or `/3` for a count. Times are drawn apart. */
   suffix: string
 }
 
@@ -39,6 +39,17 @@ const CLIMB = 55
 export function createTally(session: Session, best: number | null, record: boolean): Tally {
   return {
     rows: [
+      // Only a level with nests has the row.
+      ...(session.nestsTotal > 0
+        ? [
+            {
+              label: 'CLUTCHES',
+              value: 0,
+              target: session.nests,
+              suffix: `/${session.nestsTotal}`,
+            },
+          ]
+        : []),
       { label: 'KILLS', value: 0, target: percent(session.kills, session.killsTotal), suffix: '%' },
       { label: 'ITEMS', value: 0, target: percent(session.items, session.itemsTotal), suffix: '%' },
       {

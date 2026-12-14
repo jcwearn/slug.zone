@@ -329,6 +329,31 @@ const door: Painter = (put) => {
   }
 }
 
+/**
+ * The sealed way out: a riveted steel leaf crossed by a wide band of hazard
+ * stripes, so it never reads as a door the use key will open.
+ */
+const seal: Painter = (put) => {
+  const grain = makeNoise(97, 16)
+  for (let y = 0; y < SIZE; y++) {
+    for (let x = 0; x < SIZE; x++) {
+      const frame = x < 4 || x > 59 || y < 4 || y > 59
+      if (y >= 22 && y < 42 && !frame) {
+        const lit = Math.floor((x + y) / 8) % 2 === 0
+        if (lit) put(x, y, 'banana', 4 + (grain(x, y) - 0.5) * 2)
+        else put(x, y, 'murk', 2)
+        continue
+      }
+      let s = 2.8 + (grain(x, y) - 0.5)
+      if (x === 0 || y === 0 || y === 42) s += 1.6
+      if (x === 63 || y === 63 || y === 21) s -= 1.4
+      if (x === 31) s = 1
+      if ((x % 12 === 7 && (y === 13 || y === 51)) || (frame && x % 9 === 1 && y % 9 === 1)) s = 6.5
+      put(x, y, 'steel', s)
+    }
+  }
+}
+
 /** A plank box with a frame and a diagonal brace. */
 const crate: Painter = (put) => {
   const grain = makeNoise(91, 16)
@@ -363,6 +388,7 @@ const PAINTERS: Record<string, Painter> = {
   concrete,
   frost,
   door,
+  seal,
   crate,
 }
 

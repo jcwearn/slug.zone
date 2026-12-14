@@ -11,7 +11,7 @@ const STEP = 1 / 60
 const PATIENCE = 15
 
 const room = (grid: string[]) =>
-  parseLevel({ ...LEVELS[0], grid, entities: [{ type: 'player', x: 1.5, z: 1.5 }] })
+  parseLevel({ ...LEVELS[0], ambushes: [], grid, entities: [{ type: 'player', x: 1.5, z: 1.5 }] })
 
 /** Every door open, as a level looks to whoever has played through it. */
 const opened = (source: (typeof LEVELS)[number]): Level => {
@@ -45,7 +45,8 @@ describe('a chase round a corner', () => {
       let chases = 0
 
       for (const placed of source.entities) {
-        if (placed.type === 'player' || placed.type === 'pickup') continue
+        // A nest is rooted: it gives no chase.
+        if (!(placed.type in ENEMIES)) continue
         for (const spot of hidingSpots(level, placed.x, placed.z)) {
           chases++
           const enemy = spawnEnemy(placed.type, placed.x, placed.z)

@@ -5,7 +5,9 @@ import { mulberry32 } from './engine/math.ts'
 import type { Action } from './engine/input.ts'
 import { cellAt, parseLevel, type Level } from './world/level.ts'
 import { LEVELS } from './world/levels/index.ts'
-import { buildDoors, tickDoors, tryOpen, useTarget } from './world/doors.ts'
+import { REBUILT } from './world/rebuilt.ts'
+import { buildDoors, tickDoors, tryOpen, unseal, useTarget } from './world/doors.ts'
+import { rollEntities } from './world/roll.ts'
 import { worldSpace } from './world/space.ts'
 import { createPlayer, EYE_HEIGHT, updatePlayer } from './player/controller.ts'
 import { createHealth, damagePlayer, tickHealth } from './player/health.ts'
@@ -27,6 +29,7 @@ import {
   brineEnemy,
   burstChain,
   burstDamage,
+  countsAsKill,
   enemyCylinder,
   hitEnemy,
   makeNoise,
@@ -35,7 +38,9 @@ import {
   type Enemy,
 } from './enemies/enemy.ts'
 import { updateCreatures } from './enemies/creatures.ts'
-import { activeDef } from './enemies/fsm.ts'
+import { activeDef, isAlive } from './enemies/fsm.ts'
+import { nestsLeft, sealHolds } from './enemies/objective.ts'
+import { createAmbushes } from './enemies/spawner.ts'
 import { nearestHit, verticalAutoAim } from './enemies/hitscan.ts'
 import { Globs } from './enemies/projectiles.ts'
 import { Droplets } from './weapons/droplets.ts'
@@ -83,6 +88,8 @@ const CARRIED_LICKS = 2
 const LICK_NEAREST = 3
 /** A lick is worth throwing at a creature with company this close, cells. */
 const LICK_COMPANY = 2
+/** How near the bot walks to a nest before it settles for shooting it. */
+const NEST_REACH = 5
 /** What the bot reaches for the Ice Melter against, and from how near. */
 const BRINE_FOR = new Set(['slimebloat', 'shellback'])
 const MELTER_REACH = 5.5
@@ -124,6 +131,8 @@ function passable(level: Level, index: number, keys: ReadonlySet<string>): boole
   const cell = cellAt(level, x, z)
   if (!cell) return false
   if (cell.floor ?? cell.exit) return true
+  // The seal answers to the objective rather than to anything held.
+  if (cell.door?.seal) return Boolean(cell.open)
   if (cell.door) return cell.door.key === null || keys.has(cell.door.key)
   return false
 }
@@ -205,10 +214,16 @@ function play(source: (typeof LEVELS)[number], { saltOnly = false, seed = BOT_SE
   const pickups: Pickup[] = createPickups(level)
   const globs = new Globs()
 
-  const live: Enemy[] = level.entities
+  const live: Enemy[] = rollEntities(level, seed)
     .filter((e) => e.type !== 'pickup')
     .map((e) => spawnEnemy(e.type, e.x, e.z))
-  const session = createSession(level, live.length, pickups.length)
+  const ambushes = createAmbushes(level)
+  const session = createSession(
+    level,
+    live.filter(countsAsKill).length + level.ambushes.flatMap((a) => a.creatures).length,
+    pickups.length,
+    nestsLeft(live),
+  )
   if (saltOnly) {
     for (const item of pickups) item.taken = item.def.effect.kind === 'weapon'
   } else {
@@ -267,7 +282,27 @@ function play(source: (typeof LEVELS)[number], { saltOnly = false, seed = BOT_SE
         (i) => Boolean(cellAt(level, i % level.width, Math.floor(i / level.width))?.exit),
         keys,
       )
+      // While the way out is sealed, somewhere to shoot a nest from comes first.
+      const nests = live.filter((e) => e.def.rooted && isAlive(e.mind))
+      const toNest =
+        nests.length === 0
+          ? null
+          : route(
+              level,
+              from,
+              (i) =>
+                nests.some((nest) => {
+                  const x = (i % level.width) + 0.5
+                  const z = Math.floor(i / level.width) + 0.5
+                  return (
+                    Math.hypot(nest.x - x, nest.z - z) <= NEST_REACH &&
+                    hasLineOfSight(level, x, z, nest.x, nest.z)
+                  )
+                }),
+              keys,
+            )
       const wanted =
+        toNest ??
         toExit ??
         route(
           level,
@@ -497,10 +532,23 @@ function play(source: (typeof LEVELS)[number], { saltOnly = false, seed = BOT_SE
       damagePlayer(health, self)
     }
     const events = updateCreatures(
-      { level, enemies: live, player, playerRadius: PLAYER_RADIUS, health, globs, rng },
+      {
+        level,
+        enemies: live,
+        player,
+        playerRadius: PLAYER_RADIUS,
+        health,
+        globs,
+        rng,
+        ambush: { list: ambushes, keys },
+      },
       STEP,
     )
-    session.kills += events.filter((e) => e.kind === 'death').length
+    for (const event of events) {
+      if (event.kind === 'spawn') live.push(event.enemy)
+      if (event.kind === 'death' && countsAsKill(event.enemy)) session.kills++
+    }
+    if (!sealHolds(level, live, ambushes) && unseal(doors)) replan = 0
 
     for (const outcome of globs.step(
       level,
@@ -526,7 +574,7 @@ function play(source: (typeof LEVELS)[number], { saltOnly = false, seed = BOT_SE
         finished: true,
         seconds: t,
         kills: session.kills,
-        killsTotal: live.length,
+        killsTotal: session.killsTotal,
         damageTaken,
         died: false,
       }
@@ -537,7 +585,7 @@ function play(source: (typeof LEVELS)[number], { saltOnly = false, seed = BOT_SE
     finished: false,
     seconds: t,
     kills: session.kills,
-    killsTotal: live.length,
+    killsTotal: session.killsTotal,
     damageTaken,
     died: health.dead,
   }
@@ -593,6 +641,7 @@ function duel(
       z === 0 || z === 18 ? '#'.repeat(19) : '#' + '.'.repeat(17) + '#',
     ),
     entities: [{ type: 'player', x: 9.5, z: 15.5 }],
+    ambushes: [],
   })
   const space = worldSpace(arena)
   const s = arena.cellSize
@@ -1017,5 +1066,31 @@ describe('a headless playthrough', () => {
     const first = played[0][1].damageTaken
     const last = played[played.length - 1][1].damageTaken
     expect(last, 'the episode does not escalate').toBeGreaterThan(first)
+  })
+})
+
+const ROLLS = Array.from({ length: 16 }, (_, i) => i + 1)
+const SALT_STARTS = Array.from({ length: 40 }, (_, i) => i + 1)
+
+// Approved level rules: a player carrying weapons in finishes every roll, and
+// dying leaves a rebuilt level no harder to beat from the Shaker than it was.
+describe.each(REBUILT)('$source.id, rebuilt', ({ source, saltFailures }) => {
+  const failed = (seeds: number[], saltOnly: boolean) =>
+    seeds
+      .map((seed) => ({ seed, ...play(source, { saltOnly, seed }) }))
+      .filter((run) => !run.finished || run.died)
+      .map((run) => run.seed)
+
+  // Played while the file loads, like the runs above: fifty-odd whole levels do
+  // not fit a single test's time limit on a busy machine.
+  const rolls = failed(ROLLS, false)
+  const seeds = failed(SALT_STARTS, true)
+
+  it('is finished on every roll', () => {
+    expect(rolls, 'seeds the bot did not get out of').toEqual([])
+  })
+
+  it('fails a Salt Shaker start no more often than it used to', () => {
+    expect(seeds.length, `failed seeds ${seeds.join(' ')}`).toBeLessThanOrEqual(saltFailures)
   })
 })

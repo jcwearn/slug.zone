@@ -21,6 +21,7 @@
 | World repaint                 | Complete    | 2026-12-14 | Palette textures, per-level themes, baked lamp light, banded fog, palette pass, props                           |
 | New creatures                 | Complete    | 2026-12-14 | Six slug and snail models, painted skins, attack tells, salt-crusted deaths                                     |
 | Enemy brain                   | In Progress | 2026-12-14 | Paths, hearing, memory, calls and personalities; the Matriarch's brood follows                                  |
+| Level objectives              | In Progress | 2026-12-14 | Clutches, ambushes, rolled spots, exit seal; E1M1 rebuilt, E1M2–E1M5 follow                                     |
 | G9. Mobile controls           | Not Started | —          | —                                                                                                               |
 | G10. Polish                   | Not Started | —          | —                                                                                                               |
 | Final. DNS cutover            | Not Started | —          | Blocked on the friend who controls DNS                                                                          |
@@ -35,19 +36,22 @@ props nothing collides with. The six creatures are now slugs and snails with a
 body of their own each, in place of stacked spheres and boxes and the googly
 eyes: a leopard slug, a nudibranch, a sea hare, a reared banana slug, a whelk and
 a frilled Matriarch who loses her spined shell when enraged.
-Then every creature got one shared brain: it walks round
+Levels then got an objective: salt every egg clutch or the exit stays sealed.
+Creature spots are rolled on each attempt, and taking a card can let creatures
+out behind you. E1M1 is rebuilt around this; no person has played it.
+Before that, every creature got one shared brain: it walks round
 corners, hears shots, searches where it lost you and calls others nearby.
 On top of it each regular creature now moves, attacks and defends its own way:
 Grubs take separate sides and run when alone, Spitters duck into cover and lead
 a walking target, Slimebloats rush and light a fuse, Brutes charge where there
 is room to step aside, and Shellbacks turn slowly, shut under fire and guard
 Spitters.
-1225 tests across 56 test files. The six open PRs on the repo
+1286 tests across 60 test files. The six open PRs on the repo
 are all dependabot
 bumps against the deleted 2019 browserify tree and can be closed unread.
 
-**The episode is finishable end to end.** Five levels, 89 creatures, a boss, a
-registry that walks from one map to the next carrying your health and weapons,
+**The episode is finishable end to end.** Five levels, 87 creatures and two egg
+clutches, a boss, a registry that walks from one map to the next carrying your health and weapons,
 and an ending screen. `slug.zone` still points at the Cloudflare page over HTTP;
 `https://slug-zone.pages.dev/game/` is the same thing with a certificate.
 
@@ -96,7 +100,7 @@ person has played it.
 
 The shared brain makes the fights harder again, by choice: it left creature
 health and damage unchanged, and the bot pays more on most levels. Calls and hearing join
-rooms, so E1M1 gained a door on row 8 and E1M3 a second yellow door. No person
+rooms, so E1M3 gained a second yellow door. No person
 has played this either, and the feel of it is the open question.
 
 The separate behaviours keep health and damage where they were and ask more of
@@ -155,7 +159,7 @@ PLAY_OUT=/tmp/play.txt npx vitest run src/game/playthrough.test.ts && cat /tmp/p
 
 | level | time  | kills | damage | Shaker only: time | kills | damage |
 | ----- | ----- | ----- | ------ | ----------------- | ----- | ------ |
-| E1M1  | 11.1s | 6/15  | 28     | 11.1s             | 6/15  | 28     |
+| E1M1  | 22.2s | 11/13 | 61     | 26.0s             | 11/13 | 90     |
 | E1M2  | 16.4s | 8/16  | 31     | 15.9s             | 8/16  | 22     |
 | E1M3  | 34.2s | 15/19 | 84     | 35.1s             | 15/19 | 165    |
 | E1M4  | 28.6s | 13/18 | 90     | 27.5s             | 12/18 | 116    |
@@ -163,9 +167,9 @@ PLAY_OUT=/tmp/play.txt npx vitest run src/game/playthrough.test.ts && cat /tmp/p
 
 The table is one seed. A pistol start is judged over eight, and since the shared
 brain it can fail: over forty seeds the Shaker-only bot did not get out of E1M4
-twice and E1M5 9 times, and always got out of the other three. The bot never
-goes out of its way for health, so a person should do better, but that has not
-been tried.
+twice and E1M5 9 times, and always got out of the other three, the rebuilt E1M1
+among them. The bot never goes out of its way for health, so a person should do
+better, but that has not been tried.
 
 In the duels a single Grub runs from the player, so an Ice Melter, which cannot
 reach it, takes far longer or never kills it there. In a level it runs to its

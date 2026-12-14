@@ -3,9 +3,9 @@ import { Globs } from './projectiles.ts'
 import { parseLevel } from '../world/level.ts'
 import { PLAYER_RADIUS } from '../engine/collision.ts'
 import { ENEMIES } from './definitions.ts'
-import e1m1 from '../world/levels/e1m1.ts'
+import { CELLAR } from '../world/cellar.fixture.ts'
 
-const level = parseLevel(e1m1)
+const level = parseLevel(CELLAR)
 const ROOM = level.wallHeight
 const STEP = 1 / 60
 const SPEED = ENEMIES.spitter.projectile!.speed

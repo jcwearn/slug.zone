@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import { parseLevel } from './level.ts'
-import { loadWorld, respawnEnemies, unloadWorld } from './scene.ts'
+import { spawnEnemy } from '../enemies/enemy.ts'
+import { addCreature, loadWorld, respawnEnemies, unloadWorld } from './scene.ts'
 import { LEVELS } from './levels/index.ts'
 
 /**
@@ -38,7 +39,7 @@ const e1m2 = parseLevel(LEVELS[1])
 
 describe('loadWorld', () => {
   it('builds a view for every creature and every pickup on the level', () => {
-    const world = loadWorld(e1m1, new THREE.Scene())
+    const world = loadWorld(e1m1, new THREE.Scene(), 1)
     const entities = e1m1.entities
     expect(world.live).toHaveLength(entities.filter((e) => e.type !== 'pickup').length)
     expect(world.pickups).toHaveLength(entities.filter((e) => e.type === 'pickup').length)
@@ -48,15 +49,15 @@ describe('loadWorld', () => {
   })
 
   it('takes its scale from the level rather than assuming one', () => {
-    expect(loadWorld(e1m1, new THREE.Scene()).s).toBe(e1m1.cellSize)
+    expect(loadWorld(e1m1, new THREE.Scene(), 1).s).toBe(e1m1.cellSize)
   })
 
   it('sizes the fog-of-war grid to the level it was given', () => {
     // `Explored` is allocated width*height and indexed with that stride. Reuse
     // one across levels of different shapes and the map draws sheared, with
     // out-of-range cells dropped rather than throwing.
-    const one = loadWorld(e1m1, new THREE.Scene())
-    const two = loadWorld(e1m2, new THREE.Scene())
+    const one = loadWorld(e1m1, new THREE.Scene(), 1)
+    const two = loadWorld(e1m2, new THREE.Scene(), 1)
     expect(one.explored.seen.length).toBe(e1m1.width * e1m1.height)
     expect(two.explored.seen.length).toBe(e1m2.width * e1m2.height)
     expect(one.explored.seen.length).not.toBe(two.explored.seen.length)
@@ -67,11 +68,11 @@ describe('loadWorld', () => {
     // that kept its parsed object would start with every door it had ever
     // opened still standing open.
     const first = parseLevel(LEVELS[0])
-    const world = loadWorld(first, new THREE.Scene())
+    const world = loadWorld(first, new THREE.Scene(), 1)
     for (const door of world.doors) first.cells[door.z * first.width + door.x].open = true
 
     const second = parseLevel(LEVELS[0])
-    const reopened = loadWorld(second, new THREE.Scene())
+    const reopened = loadWorld(second, new THREE.Scene(), 1)
     for (const door of reopened.doors) {
       expect(second.cells[door.z * second.width + door.x].open ?? false).toBe(false)
     }
@@ -84,7 +85,7 @@ describe('unloadWorld', () => {
     scene.add(new THREE.AmbientLight())
     const before = scene.children.length
 
-    const world = loadWorld(e1m1, scene)
+    const world = loadWorld(e1m1, scene, 1)
     expect(scene.children.length).toBeGreaterThan(before)
 
     unloadWorld(world, scene)
@@ -93,12 +94,12 @@ describe('unloadWorld', () => {
 
   it('leaves nothing behind across a whole episode of transitions', () => {
     const scene = new THREE.Scene()
-    let world = loadWorld(e1m1, scene)
+    let world = loadWorld(e1m1, scene, 1)
     const settled = scene.children.length
 
     for (const source of [...LEVELS, ...LEVELS]) {
       unloadWorld(world, scene)
-      world = loadWorld(parseLevel(source), scene)
+      world = loadWorld(parseLevel(source), scene, 1)
     }
     // Not an equality against `settled`, because levels hold different numbers
     // of creatures. What must not happen is unbounded growth.
@@ -116,14 +117,14 @@ describe('unloadWorld', () => {
     // them cannot tell a live geometry from a disposed one and a test written
     // that way passes whatever this function does.
     const scene = new THREE.Scene()
-    const first = loadWorld(e1m1, scene)
+    const first = loadWorld(e1m1, scene, 1)
     const grub = first.live.find((l) => l.enemy.def.id === 'grub')
     expect(grub, 'e1m1 should still have a Grub on it').toBeDefined()
     const before = geometryOf(grub!.view.group)
 
     unloadWorld(first, scene)
 
-    const second = loadWorld(e1m2, scene)
+    const second = loadWorld(e1m2, scene, 1)
     const laterGrub = second.live.find((l) => l.enemy.def.id === 'grub')
     expect(laterGrub, 'e1m2 should still have a Grub on it').toBeDefined()
     expect(geometryOf(laterGrub!.view.group)).toBe(before)
@@ -131,31 +132,34 @@ describe('unloadWorld', () => {
 })
 
 describe('respawnEnemies', () => {
-  it('puts every creature back where the level put it', () => {
-    const world = loadWorld(e1m1, new THREE.Scene())
-    for (const entry of world.live) {
-      entry.enemy.x += 3
-      entry.enemy.mind.hp = 1
-      entry.enemy.wasUnaware = false
+  const posts = (world: ReturnType<typeof loadWorld>) =>
+    world.live.map(({ enemy }) => [enemy.def.id, enemy.x, enemy.z, enemy.mind.hp, enemy.wasUnaware])
+
+  // The approved level plan, question 5: a new layout every attempt, restart
+  // after dying included.
+  it('puts a fresh roster where the seed rolls it', () => {
+    const scene = new THREE.Scene()
+    const world = loadWorld(e1m1, scene, 1)
+    for (const { enemy } of world.live) {
+      enemy.x += 3
+      enemy.mind.hp = 1
+      enemy.wasUnaware = false
     }
 
-    respawnEnemies(world)
-    for (const entry of world.live) {
-      expect(entry.enemy.x).toBe(entry.spawnX)
-      expect(entry.enemy.z).toBe(entry.spawnZ)
-      expect(entry.enemy.mind.hp).toBe(entry.enemy.def.hp)
-      expect(entry.enemy.wasUnaware).toBe(true)
-    }
+    respawnEnemies(world, scene, 2)
+    expect(posts(world)).toEqual(posts(loadWorld(e1m1, new THREE.Scene(), 2)))
   })
 
-  it('keeps the views, so a restart does not leak a scene full of corpses', () => {
+  it('takes away whatever arrived during the last attempt, leaking nothing', () => {
     const scene = new THREE.Scene()
-    const world = loadWorld(e1m1, scene)
-    const views = world.live.map((l) => l.view)
+    const world = loadWorld(e1m1, scene, 1)
+    const roster = world.live.length
     const children = scene.children.length
+    addCreature(world, scene, spawnEnemy('grub', 1.5, 1.5))
+    expect(scene.children.length).toBe(children + 1)
 
-    respawnEnemies(world)
-    expect(world.live.map((l) => l.view)).toEqual(views)
+    respawnEnemies(world, scene, 1)
+    expect(world.live).toHaveLength(roster)
     expect(scene.children.length).toBe(children)
   })
 })

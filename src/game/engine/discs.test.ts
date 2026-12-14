@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { overlapsDisc, pushOutOfDiscs, slideAlongDiscs, type Disc } from './collision.ts'
 import { isSolid, parseLevel } from '../world/level.ts'
-import e1m1 from '../world/levels/e1m1.ts'
+import { CELLAR } from '../world/cellar.fixture.ts'
 
-const level = parseLevel(e1m1)
+const level = parseLevel(CELLAR)
 const R = 0.28
 
 describe('overlapsDisc', () => {

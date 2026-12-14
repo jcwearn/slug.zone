@@ -14,7 +14,7 @@ import { WEAPONS } from '../weapons/definitions.ts'
 const STEP = 1 / 60
 
 const room = (grid: string[]) =>
-  parseLevel({ ...LEVELS[0], grid, entities: [{ type: 'player', x: 1.5, z: 1.5 }] })
+  parseLevel({ ...LEVELS[0], ambushes: [], grid, entities: [{ type: 'player', x: 1.5, z: 1.5 }] })
 
 /** A corridor along row 1, `length` cells of floor. */
 const corridor = (length: number) =>

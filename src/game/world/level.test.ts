@@ -15,6 +15,7 @@ import type { LevelSource } from './types.ts'
 import { ITEMS } from '../pickups/definitions.ts'
 import { MAX_SPAN, minimapLayout } from '../ui/minimap.ts'
 import { LEVELS } from './levels/index.ts'
+import { NESTS } from '../enemies/definitions.ts'
 
 const base: LevelSource = {
   id: 'test',
@@ -294,6 +295,52 @@ describe('unmarkableExits', () => {
   })
 })
 
+// The approved plan: reachability passes the sealed door once the objective's
+// targets can all be reached, so a level that could never open it is caught.
+describe('reachability past a sealed door', () => {
+  const sealed = (spots: { x: number; z: number }[], extra: Partial<LevelSource> = {}) => {
+    const [first, ...or] = spots
+    return parseLevel(
+      withGrid(['#######', '#..|.X#', '#.#####', '#.#.###', '#######'], {
+        legend: { ...base.legend, '|': { door: { key: null, seal: true } } },
+        entities: [
+          { type: 'player', x: 1.5, z: 1.5 },
+          { type: 'clutch', ...first, or },
+        ],
+        ...extra,
+      }),
+    )
+  }
+  const exit = (level: ReturnType<typeof sealed>) => reachableFromStart(level).has(7 + 5)
+
+  it('gets through when every clutch can be got at', () => {
+    expect(exit(sealed([{ x: 1.5, z: 3.5 }]))).toBe(true)
+  })
+
+  it('stays shut when a roll could put a clutch out of reach', () => {
+    expect(exit(sealed([{ x: 3.5, z: 3.5 }]))).toBe(false)
+    expect(
+      exit(
+        sealed([
+          { x: 1.5, z: 3.5 },
+          { x: 3.5, z: 3.5 },
+        ]),
+      ),
+    ).toBe(false)
+  })
+
+  it('waits on a named boss in the same way', () => {
+    const boss = sealed([{ x: 1.5, z: 3.5 }], {
+      boss: 'grub',
+      entities: [
+        { type: 'player', x: 1.5, z: 1.5 },
+        { type: 'grub', x: 3.5, z: 3.5 },
+      ],
+    })
+    expect(exit(boss)).toBe(false)
+  })
+})
+
 /** How close two creatures must be to be part of the same fight, in cells. */
 const COMPANION_RANGE = 8
 
@@ -439,7 +486,8 @@ describe('shipped levels', () => {
       // which FOUR -- the Spitter, the Slimebloat, the Shellback and the Brute,
       // every one that is interesting -- had no companion at all.
       const level = parseLevel(src)
-      const foes = level.entities.filter((e) => e.type !== 'pickup')
+      // A nest is not fought the way a creature is, so it is nobody's company.
+      const foes = level.entities.filter((e) => e.type !== 'pickup' && !(e.type in NESTS))
       const withCompany = foes.filter((a) =>
         foes.some(
           (b) =>

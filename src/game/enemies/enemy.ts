@@ -7,7 +7,7 @@ import {
 } from '../engine/collision.ts'
 import { angleDelta } from '../engine/math.ts'
 import type { Level } from '../world/level.ts'
-import { ENEMIES } from './definitions.ts'
+import { ENEMIES, NESTS } from './definitions.ts'
 import {
   activeDef,
   createMind,
@@ -130,6 +130,10 @@ export interface Enemy {
   escort: Spot | null
   /** A Brute: its charge has just run into the player. */
   gored: boolean
+  /** The nest it hatched from, if it did. */
+  parent: Enemy | null
+  /** Seconds to its next hatching, for a nest; null until it first has cause. */
+  hatchIn: number | null
 }
 
 /** How long a knockback takes to play out. */
@@ -145,7 +149,7 @@ const STUCK_DISTANCE = 0.3
 const SWEEP_RATE = 2
 
 export function spawnEnemy(type: string, x: number, z: number): Enemy {
-  const def = ENEMIES[type]
+  const def = ENEMIES[type] ?? NESTS[type]
   if (!def) throw new Error(`unknown enemy type: ${type}`)
   return {
     def,
@@ -197,7 +201,14 @@ export function spawnEnemy(type: string, x: number, z: number): Enemy {
     hopWait: 0,
     escort: null,
     gored: false,
+    parent: null,
+    hatchIn: null,
   }
+}
+
+/** Nests and what they hatch are endless, so neither is part of the kill tally. */
+export function countsAsKill(enemy: Enemy): boolean {
+  return !enemy.def.rooted && !enemy.parent
 }
 
 /** How long a sidestep takes. */
@@ -388,7 +399,7 @@ export function updateEnemy(
   // The living only. The player already treats corpses as walk-through, but
   // this ran for every enemy, so walking into a dead slug shoved it along the
   // floor -- the body slid ahead of you like a rug. A corpse is scenery.
-  if (playerRadius > 0 && isAlive(enemy.mind)) {
+  if (playerRadius > 0 && isAlive(enemy.mind) && !enemy.def.rooted) {
     const clear = pushOutOfDiscs(level, enemy.x, enemy.z, enemy.def.radius, [
       { x: playerX, z: playerZ, radius: playerRadius } satisfies Disc,
     ])
@@ -500,7 +511,7 @@ export function hitEnemy(
     tell(enemy, fromX, fromZ)
     rouse(enemy.mind)
   }
-  if (knockback <= 0) return
+  if (knockback <= 0 || enemy.def.rooted) return
 
   const dx = enemy.x - fromX
   const dz = enemy.z - fromZ
@@ -708,6 +719,7 @@ export function separateEnemies(enemies: Enemy[], level: Level): void {
         const distance = Math.hypot(dx, dz)
         const minimum = a.def.radius + b.def.radius
         if (distance >= minimum) continue
+        if (a.def.rooted && b.def.rooted) continue
 
         // Direction and magnitude separately. Substituting a distance of 1 for
         // the coincident case and then deriving the push from it gives a
@@ -730,18 +742,23 @@ export function separateEnemies(enemies: Enemy[], level: Level): void {
 
         // Half the overlap each, plus a hair so they end up clear rather than
         // exactly touching -- on the boundary the overlap test still fires and
-        // the pair gets pushed again every frame.
-        const push = (minimum - distance) / 2 + 1e-3
+        // the pair gets pushed again every frame. A nest does not give way, so
+        // whoever meets one takes the whole of it.
+        const share = a.def.rooted || b.def.rooted ? 1 : 0.5
+        const push = (minimum - distance) * share + 1e-3
 
         // Through moveWithCollision, so separating never pushes anyone into a
         // wall -- which would undo the whole reason enemies have collision.
-        const movedA = moveWithCollision(level, a.x, a.z, -nx * push, -nz * push, a.def.radius)
-        a.x = movedA.x
-        a.z = movedA.z
-
-        const movedB = moveWithCollision(level, b.x, b.z, nx * push, nz * push, b.def.radius)
-        b.x = movedB.x
-        b.z = movedB.z
+        if (!a.def.rooted) {
+          const moved = moveWithCollision(level, a.x, a.z, -nx * push, -nz * push, a.def.radius)
+          a.x = moved.x
+          a.z = moved.z
+        }
+        if (!b.def.rooted) {
+          const moved = moveWithCollision(level, b.x, b.z, nx * push, nz * push, b.def.radius)
+          b.x = moved.x
+          b.z = moved.z
+        }
       }
     }
   }

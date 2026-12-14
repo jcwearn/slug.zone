@@ -66,8 +66,9 @@ export class ScreenLayer {
     expression: Expression = 'neutral',
     notice: Notice = { text: '', colour: '' },
     prompt: Notice = { text: '', colour: '' },
+    clutches: number | null = null,
   ): void {
-    this.hud.update(health, arsenal, keys, expression)
+    this.hud.update(health, arsenal, keys, expression, clutches)
     this.message.update(notice.text, notice.colour)
     this.prompt.update(prompt.text, prompt.colour)
     // Capped well below 1: the flash should read as being hit, not as a
@@ -86,8 +87,9 @@ export class ScreenLayer {
     z: number,
     yaw: number,
     charted: number,
+    clutches: readonly { x: number; z: number }[] = [],
   ): void {
-    this.minimap.update(level, explored, x, z, yaw, charted)
+    this.minimap.update(level, explored, x, z, yaw, charted, clutches)
   }
 
   /** Wipe the map for a fresh run. */

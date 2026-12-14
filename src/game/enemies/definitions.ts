@@ -332,3 +332,44 @@ export const ENEMIES: Record<string, EnemyDef> = {
     },
   },
 }
+
+/**
+ * What the sealed exits wait for. Apart from `ENEMIES` because a nest does not
+ * hunt: the roster's rules about fighting back, searching and which weapon
+ * answers it do not apply.
+ */
+export const NESTS: Record<string, EnemyDef> = {
+  clutch: {
+    id: 'clutch',
+    name: 'Egg Clutch',
+    // Low enough that the Salt Shaker finishes it in a few shots.
+    hp: 60,
+    speed: 0,
+    turnSpeed: 0,
+    habit: null,
+    radius: 0.35,
+    height: 0.4,
+    damage: 0,
+    attackRange: 0,
+    attackCooldown: 0,
+    attackWindup: 0,
+    painChance: 0.5,
+    painTime: 0.2,
+    commitAt: 1,
+    breakAt: null,
+    dyingTime: 0.6,
+    sightCone: Math.PI,
+    sightRange: 16,
+    gibThreshold: 60,
+    reactionTime: 0,
+    shape: 'clutch',
+    armour: null,
+    standoff: 0,
+    charge: null,
+    deathBurst: null,
+    enrage: null,
+    projectile: null,
+    rooted: true,
+    brood: { type: 'grub', every: 6, jitter: 2, cap: 3, reach: 8 },
+  },
+}

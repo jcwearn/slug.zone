@@ -364,6 +364,16 @@ function act(
     return HOLD
   }
 
+  if (def.rooted) {
+    // A flinch is all it does; whatever a shot or a call told it wears off.
+    if (mind.state === 'pain') {
+      mind.timer -= dt
+      if (mind.timer > 0) return HOLD
+    }
+    mind.state = 'idle'
+    return HOLD
+  }
+
   // Noticing takes the sight cone. Keeping track of a player it is already
   // fighting takes only an unbroken line, so circling behind is not vanishing.
   const sees =

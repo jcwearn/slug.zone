@@ -25,9 +25,16 @@ export interface Session {
   itemsTotal: number
   secrets: number
   secretsTotal: number
+  nests: number
+  nestsTotal: number
 }
 
-export function createSession(level: Level, killsTotal: number, itemsTotal: number): Session {
+export function createSession(
+  level: Level,
+  killsTotal: number,
+  itemsTotal: number,
+  nestsTotal = 0,
+): Session {
   return {
     levelId: level.id,
     phase: 'playing',
@@ -39,6 +46,8 @@ export function createSession(level: Level, killsTotal: number, itemsTotal: numb
     itemsTotal,
     secrets: 0,
     secretsTotal: level.secretCount,
+    nests: 0,
+    nestsTotal,
   }
 }
 

@@ -16,6 +16,7 @@ import { activeDef, isAlive, isUnaware, rouse, shrivelled } from './fsm.ts'
 import { findCover, orderGroups } from './habits.ts'
 import { cellOf, pathsFor } from './paths.ts'
 import type { Globs } from './projectiles.ts'
+import { hatch, releaseAmbushes, type Ambush } from './spawner.ts'
 
 /**
  * One tick of every creature: deaths, thinking and moving, calls, strikes, and
@@ -36,6 +37,8 @@ export interface CreatureWorld {
   health: PlayerHealth
   globs: Globs
   rng: () => number
+  /** The level's ambushes and the cards that may trip them. */
+  ambush?: { list: Ambush[]; keys: ReadonlySet<string> }
 }
 
 export type CreatureEvent =
@@ -48,6 +51,8 @@ export type CreatureEvent =
   /** Brine has just finished it. */
   | { kind: 'shrivel'; enemy: Enemy }
   | { kind: 'hurt'; died: boolean }
+  /** A newcomer, for the caller to add to `enemies` before the next tick. */
+  | { kind: 'spawn'; enemy: Enemy }
 
 export function updateCreatures(world: CreatureWorld, dt: number): CreatureEvent[] {
   const { level, enemies, player, playerRadius, health, globs, rng } = world
@@ -95,7 +100,9 @@ export function updateCreatures(world: CreatureWorld, dt: number): CreatureEvent
     }
 
     const unaware = isUnaware(enemy.mind)
-    if (enemy.wasUnaware && !unaware && isAlive(enemy.mind)) events.push({ kind: 'alert', enemy })
+    if (enemy.wasUnaware && !unaware && isAlive(enemy.mind) && !enemy.def.rooted) {
+      events.push({ kind: 'alert', enemy })
+    }
     enemy.wasUnaware = unaware
 
     if (enemy.mind.didCall) {
@@ -159,6 +166,18 @@ export function updateCreatures(world: CreatureWorld, dt: number): CreatureEvent
   // After everyone has moved, so the push resolves the positions they actually
   // ended up in rather than the ones they started from.
   separateEnemies(enemies, level)
+
+  const arrivals: Enemy[] = []
+  for (const enemy of enemies) {
+    const child = hatch(enemy, level, enemies, player, rng, dt)
+    if (child) arrivals.push(child)
+  }
+  if (world.ambush) {
+    const { list, keys } = world.ambush
+    const known = [...enemies, ...arrivals]
+    arrivals.push(...releaseAmbushes(list, level, known, player, keys, rng))
+  }
+  for (const enemy of arrivals) events.push({ kind: 'spawn', enemy })
   return events
 }
 

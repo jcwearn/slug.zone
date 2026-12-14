@@ -11,7 +11,7 @@ import {
   type Enemy,
 } from './enemy.ts'
 import { damage, douse, step } from './fsm.ts'
-import { ENEMIES } from './definitions.ts'
+import { ENEMIES, NESTS } from './definitions.ts'
 import { parseLevel } from '../world/level.ts'
 import e1m1 from '../world/levels/e1m1.ts'
 
@@ -25,6 +25,8 @@ import e1m1 from '../world/levels/e1m1.ts'
  */
 
 const STEP = 1 / 60
+/** Everything with a body to draw: what hunts, and the nests. */
+const DRAWN = { ...ENEMIES, ...NESTS }
 const CELL = 4
 const ROOM = 4
 
@@ -66,7 +68,7 @@ function handedToShader(mesh: THREE.Mesh): SkinUniforms {
   return shader.uniforms as unknown as SkinUniforms
 }
 
-describe.each(Object.values(ENEMIES).map((d) => [d.id, d] as const))('%s posing', (id, def) => {
+describe.each(Object.values(DRAWN).map((d) => [d.id, d] as const))('%s posing', (id, def) => {
   it('never dips below the floor at any point in the death animation', () => {
     // The bug: the death pose rolled the flattened body about its own base, so
     // one end tipped under y=0 and the corpse sliced diagonally into the floor.
@@ -98,7 +100,7 @@ describe.each(Object.values(ENEMIES).map((d) => [d.id, d] as const))('%s posing'
     }
   })
 
-  it('winds an attack up with a glow that only shows before it strikes', () => {
+  it.skipIf(def.rooted)('winds an attack up with a glow that only shows before it strikes', () => {
     const enemy = spawnEnemy(id, 3.5, 3.5)
     const view = buildEnemyView(def)
     const [first] = skinMeshes(view)
@@ -163,6 +165,7 @@ describe.each(Object.values(ENEMIES).map((d) => [d.id, d] as const))('%s posing'
  * you looks about, and one calling rears up. Read off where the eyes and the
  * top of the body end up, which is what a player can see.
  */
+// A nest has no brain to show and no attack to wind up.
 describe.each(Object.keys(ENEMIES))('%s thinking', (id) => {
   const posed = (state: 'idle' | 'investigate' | 'search', age = 0, callTime = 0) => {
     const enemy = spawnEnemy(id, 3.5, 3.5)
@@ -266,7 +269,7 @@ describe.each(MOVES)('%s', (move, type, make) => {
  * The approved gunplay plan: a creature that is hit flashes white for two
  * frames, and one knocked back squashes as it slides.
  */
-describe.each(Object.keys(ENEMIES))('%s being hit', (id) => {
+describe.each(Object.keys(DRAWN))('%s being hit', (id) => {
   const level = parseLevel(e1m1)
 
   it('shows its whole skin white for two frames and no longer', () => {
@@ -324,7 +327,7 @@ describe.each(Object.keys(ENEMIES))('%s being hit', (id) => {
  * The approved gunplay plan: a brined creature pales and shrinks by a tenth,
  * and dies by shrivelling.
  */
-describe.each(Object.values(ENEMIES).map((d) => [d.id, d] as const))('%s brined', (id, def) => {
+describe.each(Object.values(DRAWN).map((d) => [d.id, d] as const))('%s brined', (id, def) => {
   const posed = (brined: boolean) => {
     const enemy = spawnEnemy(id, 3.5, 3.5)
     const view = buildEnemyView(def)
@@ -375,12 +378,12 @@ describe.each(Object.values(ENEMIES).map((d) => [d.id, d] as const))('%s brined'
  */
 describe('creature silhouettes', () => {
   it('gives every creature a body shape of its own', () => {
-    const shapes = Object.values(ENEMIES).map((def) => def.shape)
+    const shapes = Object.values(DRAWN).map((def) => def.shape)
     expect(new Set(shapes).size).toBe(shapes.length)
   })
 
   it('draws no two body shapes with the same outline', () => {
-    const outlines = Object.values(ENEMIES).map((def) => {
+    const outlines = Object.values(DRAWN).map((def) => {
       const view = buildEnemyView(def)
       const size = new THREE.Box3().setFromObject(view.calm).getSize(new THREE.Vector3())
       return { id: def.id, width: size.x, length: size.z }

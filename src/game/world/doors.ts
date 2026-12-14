@@ -21,7 +21,9 @@ export interface Door {
   key: string | null
   /** Counts toward the level's secret tally when opened. */
   secret: boolean
-  /** Texture key for the leaf: 'door', or the secret's own wall texture. */
+  /** The way out, which only `unseal` opens. */
+  seal: boolean
+  /** Texture key for the leaf: 'door', 'seal', or the secret's own wall texture. */
   texture: string
   phase: DoorPhase
   /** 0 shut, 1 fully risen. */
@@ -61,7 +63,8 @@ export function buildDoors(level: Level): Door[] {
         z: cell.z,
         key: cell.door.key,
         secret: false,
-        texture: 'door',
+        seal: Boolean(cell.door.seal),
+        texture: cell.door.seal ? 'seal' : 'door',
         phase: 'closed',
         openness: 0,
       })
@@ -73,6 +76,7 @@ export function buildDoors(level: Level): Door[] {
         z: cell.z,
         key: null,
         secret: true,
+        seal: false,
         texture: cell.secretWall,
         phase: 'closed',
         openness: 0,
@@ -86,7 +90,7 @@ export function doorAt(doors: Door[], x: number, z: number): Door | undefined {
   return doors.find((d) => d.x === x && d.z === z)
 }
 
-export type UseOutcome = 'opened' | 'locked' | 'already' | 'none'
+export type UseOutcome = 'opened' | 'locked' | 'sealed' | 'already' | 'none'
 
 export interface UseResult {
   outcome: UseOutcome
@@ -108,6 +112,7 @@ export function peekUse(doors: Door[], x: number, z: number, keys: ReadonlySet<s
   const door = doorAt(doors, x, z)
   if (!door) return { outcome: 'none' }
   if (door.phase !== 'closed') return { outcome: 'already', door }
+  if (door.seal) return { outcome: 'sealed', door }
   if (door.key !== null && !keys.has(door.key)) return { outcome: 'locked', door }
   return { outcome: 'opened', door }
 }
@@ -117,6 +122,13 @@ export function tryOpen(doors: Door[], x: number, z: number, keys: ReadonlySet<s
   const result = peekUse(doors, x, z, keys)
   if (result.outcome === 'opened' && result.door) result.door.phase = 'opening'
   return result
+}
+
+/** The objective is met: start the way out rising. True only on the call that does. */
+export function unseal(doors: Door[]): boolean {
+  const shut = doors.filter((d) => d.seal && d.phase === 'closed')
+  for (const door of shut) door.phase = 'opening'
+  return shut.length > 0
 }
 
 /**
@@ -194,7 +206,8 @@ export function useTarget(
  * ordinary-looking walls, which costs nothing and is exactly how Doom taught
  * people to look for them.
  */
-export type UseHint = { kind: 'none' } | { kind: 'open' } | { kind: 'locked'; key: string }
+export type UseHint =
+  { kind: 'none' } | { kind: 'open' } | { kind: 'sealed' } | { kind: 'locked'; key: string }
 
 export function useHint(
   level: Level,
@@ -211,6 +224,7 @@ export function useHint(
   if (result.door?.secret) return { kind: 'none' }
 
   if (result.outcome === 'opened') return { kind: 'open' }
+  if (result.outcome === 'sealed') return { kind: 'sealed' }
   if (result.outcome === 'locked' && result.door?.key) {
     return { kind: 'locked', key: result.door.key }
   }
