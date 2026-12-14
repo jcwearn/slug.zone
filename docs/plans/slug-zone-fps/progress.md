@@ -110,7 +110,7 @@ PLAY_OUT=/tmp/play.txt npx vitest run src/game/playthrough.test.ts && cat /tmp/p
 | level | time  | kills | damage | Shaker only: time | kills | damage |
 | ----- | ----- | ----- | ------ | ----------------- | ----- | ------ |
 | E1M1  | 10.3s | 5/15  | 22     | 10.3s             | 5/15  | 22     |
-| E1M2  | 14.8s | 7/16  | 50     | 15.1s             | 6/16  | 33     |
+| E1M2  | 14.6s | 7/16  | 23     | 15.1s             | 6/16  | 33     |
 | E1M3  | 29.8s | 16/19 | 84     | 36.4s             | 12/19 | 141    |
 | E1M4  | 22.8s | 8/18  | 24     | 25.2s             | 6/18  | 45     |
 | E1M5  | 22.5s | 9/21  | 28     | 22.5s             | 8/21  | 42     |

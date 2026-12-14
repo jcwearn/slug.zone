@@ -131,9 +131,9 @@ export class Tracers {
       )
     }
 
-    // A few grains that spill out of the shaker and drop, rather than being
-    // fired. Cheap, and it sells the object as a condiment.
-    for (let i = 0; i < 3; i++) {
+    // A few grains that spill out and drop, rather than being fired. Cheap, and
+    // it sells the object as a condiment.
+    for (let i = 0; i < style.spill; i++) {
       this.spawn(
         fromX,
         fromY,

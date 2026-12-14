@@ -23,6 +23,11 @@ export interface Grain {
   colour: number
   /** World units per second squared. */
   gravity: number
+  /**
+   * Grains per pellet that drop from the muzzle instead of flying. They fall
+   * close to the eye, so a fast weapon stacks them into blocks over its aim.
+   */
+  spill: number
 }
 
 export interface Bloom {

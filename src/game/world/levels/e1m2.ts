@@ -71,9 +71,9 @@ const level: LevelSource = {
     // are already in that sightline.
     { type: 'player', x: 2.5, z: 2.5, angle: -Math.PI / 2 },
 
-    // In the spawn room, in sight from the start and beside the way out, so it
-    // can be in hand before the first Grubs arrive: they are what it answers.
-    { type: 'pickup', item: 'sprinkler', x: 3.5, z: 3.5 },
+    // Straight ahead of the start, so it is seen at once and in hand before the
+    // first Grubs arrive: they are what it answers.
+    { type: 'pickup', item: 'sprinkler', x: 4.5, z: 2.5 },
 
     // The corridor. Two Grubs come at you down a one-cell channel where there
     // is nowhere to sidestep to, which is the cheapest possible lesson in what
