@@ -136,6 +136,10 @@ const level: LevelSource = {
     { type: 'pickup', item: 'fine', x: 3.5, z: 17.5 },
     { type: 'pickup', item: 'finebag', x: 21.5, z: 5.5 },
 
+    // Salt licks, a few steps either side of the Matriarch's ground.
+    { type: 'pickup', item: 'lick', x: 22.5, z: 8.5 },
+    { type: 'pickup', item: 'lick', x: 22.5, z: 11.5 },
+
     // Behind the panel on the spine.
     { type: 'pickup', item: 'medkit', x: 7.5, z: 10.5 },
     { type: 'pickup', item: 'armour', x: 8.5, z: 9.5 },

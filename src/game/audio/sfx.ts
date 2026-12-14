@@ -791,3 +791,57 @@ export function playTallyTick(): void {
   osc.start(now)
   osc.stop(now + 0.03)
 }
+
+/** The lobber letting go: a low wooden thunk, no bang, since that comes later. */
+export function playLob(): void {
+  const a = audio()
+  if (!a) return
+  const { ac, out, now } = a
+
+  const thunk = ac.createOscillator()
+  thunk.type = 'triangle'
+  thunk.frequency.setValueAtTime(190, now)
+  thunk.frequency.exponentialRampToValueAtTime(70, now + 0.12)
+
+  const gain = ac.createGain()
+  gain.gain.setValueAtTime(0.7, now)
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18)
+
+  thunk.connect(gain).connect(out)
+  thunk.start(now)
+  thunk.stop(now + 0.2)
+}
+
+/** A salt lick going off: the longest and deepest thing in the arsenal. */
+export function playBoom(variation = 0): void {
+  const a = audio()
+  if (!a) return
+  const { ac, out, now } = a
+  const src = noiseSource(ac)
+  if (!src) return
+
+  const filter = ac.createBiquadFilter()
+  filter.type = 'lowpass'
+  filter.frequency.setValueAtTime(2600 + variation * 400, now)
+  filter.frequency.exponentialRampToValueAtTime(90, now + 0.8)
+
+  const gain = ac.createGain()
+  gain.gain.setValueAtTime(0.0001, now)
+  gain.gain.exponentialRampToValueAtTime(1, now + 0.006)
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.9)
+
+  const thump = ac.createOscillator()
+  thump.type = 'sine'
+  thump.frequency.setValueAtTime(95, now)
+  thump.frequency.exponentialRampToValueAtTime(28, now + 0.45)
+  const thumpGain = ac.createGain()
+  thumpGain.gain.setValueAtTime(0.9, now)
+  thumpGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.55)
+
+  src.connect(filter).connect(gain).connect(out)
+  thump.connect(thumpGain).connect(out)
+  src.start(now)
+  src.stop(now + 0.92)
+  thump.start(now)
+  thump.stop(now + 0.57)
+}

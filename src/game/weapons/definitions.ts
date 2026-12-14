@@ -44,6 +44,7 @@ export const WEAPONS: Record<string, WeaponDef> = {
     crank: false,
     droplet: null,
     noise: 10,
+    lob: null,
   },
 
   grinder: {
@@ -82,6 +83,7 @@ export const WEAPONS: Record<string, WeaponDef> = {
     crank: true,
     droplet: null,
     noise: 14,
+    lob: null,
   },
 
   sprinkler: {
@@ -124,6 +126,7 @@ export const WEAPONS: Record<string, WeaponDef> = {
     droplet: null,
     // Ten a second is heard past one Shaker shot, short of the Grinder.
     noise: 12,
+    lob: null,
   },
 
   icemelter: {
@@ -164,6 +167,48 @@ export const WEAPONS: Record<string, WeaponDef> = {
     droplet: { speed: 30, gravity: 6 },
     // A hiss, heard about as far as the spray reaches.
     noise: 6,
+    lob: null,
+  },
+
+  saltlick: {
+    id: 'saltlick',
+    name: 'Salt Lick',
+    slot: 5,
+    ammo: 'licks',
+    ammoPerShot: 1,
+    cooldown: 1.2,
+    spinUp: 0,
+    bloom: null,
+    pellets: 1,
+    spread: 0,
+    // At the blast, falling off over `lob.radius`.
+    damage: 110,
+    // How far off the crosshair can ask for the block to come down. Aimed
+    // farther it flies on and lands where gravity takes it.
+    range: 12,
+    falloff: 1,
+    automatic: false,
+    raiseTime: 0.5,
+    recoil: { kick: 3.2, recover: 4, climb: 0.09 },
+    shake: { pixels: 3, seconds: 0.22 },
+    flash: { size: 0.11, colour: 0xffd0a0 },
+    // The debris of the explosion rather than anything in flight.
+    grain: {
+      size: 0.14,
+      count: 10,
+      travel: 0.2,
+      scatter: 0.3,
+      colour: 0xf2cdbb,
+      gravity: 9,
+      spill: 0,
+    },
+    // A full blast throws a surviving Brute two cells and the Matriarch under one.
+    knockback: 0.004,
+    crank: false,
+    droplet: null,
+    lob: { speed: 32, gravity: 4, radius: 2.5 },
+    // The boom, heard farther than the Grinder.
+    noise: 16,
   },
 }
 

@@ -48,3 +48,20 @@ export function shakeOffset(feel: Feel): { x: number; y: number } {
   const [x, y] = SHAKE_STEPS[feel.tick % SHAKE_STEPS.length]
   return { x: x * feel.shakePixels, y: y * feel.shakePixels }
 }
+
+/** Seconds the ground shakes for a blast at your feet. */
+const BLAST_SHAKE = 0.3
+/** Pixels it moves the picture there. */
+const BLAST_PIXELS = 4
+
+/**
+ * Shake for an explosion `near` from 1, on top of you, down to 0, too far to
+ * feel. It never calms a stronger shake already running.
+ */
+export function shakeFeel(feel: Feel, near: number): void {
+  const pixels = Math.round(BLAST_PIXELS * near)
+  if (pixels <= 0 || (feel.shakeLeft > 0 && feel.shakePixels > pixels)) return
+  feel.shakePixels = pixels
+  feel.shakeLeft = BLAST_SHAKE
+  feel.tick = 0
+}

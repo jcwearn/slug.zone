@@ -13,6 +13,7 @@ import { collect, createPickups, pickupsTouching, type Pickup } from './pickups/
 import {
   createArsenal,
   damageAtRange,
+  type Arsenal,
   fire,
   hasAmmoFor,
   selectWeapon,
@@ -38,6 +39,7 @@ import { activeDef } from './enemies/fsm.ts'
 import { nearestHit, verticalAutoAim } from './enemies/hitscan.ts'
 import { Globs } from './enemies/projectiles.ts'
 import { Droplets } from './weapons/droplets.ts'
+import { landBlocks } from './weapons/blast.ts'
 import { atExit, createSession, tickRun } from './session.ts'
 
 /**
@@ -76,6 +78,11 @@ const SWARM_SEEN = 3
 const CARRIED_COARSE = 20
 const CARRIED_FINE = 40
 const CARRIED_BRINE = 100
+const CARRIED_LICKS = 2
+/** Nearer than this the bot keeps its licks: the blast would reach it too. */
+const LICK_NEAREST = 3
+/** A lick is worth throwing at a creature with company this close, cells. */
+const LICK_COMPANY = 2
 /** What the bot reaches for the Ice Melter against, and from how near. */
 const BRINE_FOR = new Set(['slimebloat', 'shellback'])
 const MELTER_REACH = 5.5
@@ -83,6 +90,32 @@ const MELTER_REACH = 5.5
 /** Yaw that points from (fromX,fromZ) at (toX,toZ), player convention. */
 const facing = (fromX: number, fromZ: number, toX: number, toZ: number) =>
   Math.atan2(-(toX - fromX), -(toZ - fromZ))
+
+/** How far past a plated body's edge the bots put a block, cells. */
+const BEHIND_GAP = 0.3
+/** How far round from its facing they put it, which is past any plating arc. */
+const BEHIND_ANGLE = 2
+
+/**
+ * Point the player where they would throw a block at `target`: at its body, or
+ * for a plated one on the floor beside and behind it, so the blast gets past
+ * the plating.
+ */
+function aimLick(
+  player: { x: number; z: number; yaw: number; pitch: number },
+  target: Enemy,
+  level: Level,
+): void {
+  if (!activeDef(target.mind, target.def).armour) return
+  const out = target.def.radius + BEHIND_GAP
+  // `facing` uses the player's yaw convention: forward is (-sin, -cos).
+  const bearing = target.facing + BEHIND_ANGLE
+  const x = target.x - Math.sin(bearing) * out
+  const z = target.z - Math.cos(bearing) * out
+  player.yaw = facing(player.x, player.z, x, z)
+  const flat = Math.hypot(x - player.x, z - player.z) * level.cellSize
+  player.pitch = Math.atan2(-worldSpace(level).eyeY(EYE_HEIGHT), Math.max(flat, 1e-6))
+}
 
 /** Can a body walk into this cell, given the keys it holds? */
 function passable(level: Level, index: number, keys: ReadonlySet<string>): boolean {
@@ -153,8 +186,8 @@ interface Report {
 /**
  * The bot arrives holding what a player who finished the level before would:
  * the Grinder from the second level on, the Sprinkler from the third, since
- * the second is where it is found, and the Ice Melter from the fourth, since it
- * lies on the third. `saltOnly` instead leaves every weapon
+ * the second is where it is found, the Ice Melter from the fourth, since it
+ * lies on the third, and the Salt Lick on the fifth. `saltOnly` instead leaves every weapon
  * on the floor, which is the pistol start a player gets after dying: a level
  * has to be beatable that way.
  */
@@ -192,8 +225,13 @@ function play(source: (typeof LEVELS)[number], { saltOnly = false, seed = BOT_SE
       arsenal.owned.add('icemelter')
       arsenal.ammo.brine = CARRIED_BRINE
     }
+    if (at >= 4) {
+      arsenal.owned.add('saltlick')
+      arsenal.ammo.licks = CARRIED_LICKS
+    }
   }
   const droplets = new Droplets()
+  const blocks = new Droplets()
 
   const held = new Set<Action>()
   const input = {
@@ -296,29 +334,49 @@ function play(source: (typeof LEVELS)[number], { saltOnly = false, seed = BOT_SE
       const flat = Math.hypot(threat.x - player.x, threat.z - player.z) * s
       const midY = (threat.def.height * level.wallHeight) / 2
       player.pitch = Math.atan2(midY - space.eyeY(EYE_HEIGHT), Math.max(flat, 1e-6))
-      // The Sprinkler into a swarm, the Ice Melter on a bloat or a Shellback it
+      // A salt lick into a group or the Matriarch from far enough off, else
+      // the Sprinkler into a swarm, the Ice Melter on a bloat or a Shellback it
       // can reach, the Grinder up close, the Shaker otherwise, each while there
       // is salt for it. Refused while it is already up or a switch is in flight.
       const swarm = inSight.filter((e) => e.def.id === 'grub').length >= SWARM_SEEN
       const close = flat / s <= GRINDER_REACH
       const loaded = (id: string) => arsenal.owned.has(id) && hasAmmoFor(arsenal, WEAPONS[id])
       const soak = BRINE_FOR.has(threat.def.id) && flat / s <= MELTER_REACH
+      const group = inSight.some(
+        (e) => e !== threat && Math.hypot(e.x - threat.x, e.z - threat.z) <= LICK_COMPANY,
+      )
+      const blow =
+        (group || threat.def.id === 'matriarch') &&
+        flat / s > LICK_NEAREST &&
+        flat / s <= WEAPONS.saltlick.range
       selectWeapon(
         arsenal,
-        swarm && loaded('sprinkler')
-          ? 'sprinkler'
-          : soak && loaded('icemelter')
-            ? 'icemelter'
-            : close && loaded('grinder')
-              ? 'grinder'
-              : 'saltshaker',
+        blow && loaded('saltlick')
+          ? 'saltlick'
+          : swarm && loaded('sprinkler')
+            ? 'sprinkler'
+            : soak && loaded('icemelter')
+              ? 'icemelter'
+              : close && loaded('grinder')
+                ? 'grinder'
+                : 'saltshaker',
       )
       // A player does not spray at something past where the brine lands.
       const reaches =
         !WEAPONS[arsenal.current].droplet || flat / s <= WEAPONS[arsenal.current].range
-      const result = reaches ? fire(arsenal, rng) : { fired: false as const }
+      // Nor lob a block at their own feet.
+      const safe = !WEAPONS[arsenal.current].lob || flat / s > LICK_NEAREST
+      const result = reaches && safe ? fire(arsenal, rng) : { fired: false as const }
       if (result.fired) makeNoise(live, level, player.x, player.z, result.def!.noise)
-      if (result.fired && result.def!.droplet) {
+      if (result.fired && result.def!.lob) {
+        aimLick(player, threat, level)
+        const targets = alive.map((enemy) => ({
+          target: enemy,
+          cylinder: enemyCylinder(enemy, s, level.wallHeight),
+        }))
+        const shooter = { ...player, eyeY: space.eyeY(EYE_HEIGHT) }
+        blocks.lob(result.def!, shooter, level, targets, 0.25)
+      } else if (result.fired && result.def!.droplet) {
         const targets = alive.map((enemy) => ({
           target: enemy,
           cylinder: enemyCylinder(enemy, s, level.wallHeight),
@@ -434,6 +492,10 @@ function play(source: (typeof LEVELS)[number], { saltOnly = false, seed = BOT_SE
     }
 
     const before = health.hp + health.armour
+    const thrower = { x: player.x, z: player.z, radius: PLAYER_RADIUS }
+    for (const { self } of landBlocks(blocks, WEAPONS.saltlick, level, STEP, live, thrower, rng)) {
+      damagePlayer(health, self)
+    }
     const events = updateCreatures(
       { level, enemies: live, player, playerRadius: PLAYER_RADIUS, health, globs, rng },
       STEP,
@@ -485,6 +547,12 @@ function play(source: (typeof LEVELS)[number], { saltOnly = false, seed = BOT_SE
 const PACK_SPACING = 1.2
 
 /**
+ * Which weapon to hold against the nearest creature, from those carried. The
+ * matrix asks for one weapon, falling back on the Salt Shaker once it is dry.
+ */
+type Pick = (arsenal: Arsenal, distance: number) => string
+
+/**
  * A duel in an empty room: one player, one weapon, and one creature or a pack
  * of the same one.
  *
@@ -502,7 +570,22 @@ function duel(
   weapon: string,
   creature: string,
   start: number,
-  { seed = 4, hp = 100, count = 1 }: { seed?: number; hp?: number; count?: number } = {},
+  {
+    seed = 4,
+    hp = 100,
+    count = 1,
+    carried = ['saltshaker'],
+    pick = (arsenal) => (hasAmmoFor(arsenal, WEAPONS[weapon]) ? weapon : 'saltshaker'),
+    behind = false,
+  }: {
+    seed?: number
+    hp?: number
+    count?: number
+    carried?: string[]
+    pick?: Pick
+    /** Land blocks behind plating instead of throwing them at the creature. */
+    behind?: boolean
+  } = {},
 ) {
   const arena = parseLevel({
     ...LEVELS[0],
@@ -519,10 +602,12 @@ function duel(
   const health = createHealth()
   health.hp = hp
   const arsenal = createArsenal()
-  arsenal.owned.add(weapon)
+  for (const id of [weapon, ...carried]) {
+    arsenal.owned.add(id)
+    const pool = WEAPONS[id].ammo
+    if (pool) arsenal.ammo[pool] = arsenal.ammoMax[pool]
+  }
   arsenal.current = weapon
-  const pool = WEAPONS[weapon].ammo
-  if (pool) arsenal.ammo[pool] = arsenal.ammoMax[pool]
 
   const foes = Array.from({ length: count }, (_, i) =>
     spawnEnemy(creature, 9.5 + (i - (count - 1) / 2) * PACK_SPACING, 15.5 - start),
@@ -532,6 +617,7 @@ function duel(
   for (const foe of foes) foe.facing = facing(foe.x, foe.z, player.x, player.z)
   const globs = new Globs()
   const droplets = new Droplets()
+  const blocks = new Droplets()
   const held = new Set<Action>()
   const input = { isDown: (a: Action) => held.has(a), consumeLook: () => ({ yaw: 0, pitch: 0 }) }
 
@@ -566,12 +652,21 @@ function duel(
     held.add(Math.floor(t / 3) % 2 === 0 ? 'left' : 'right')
     if (distanceTo(nearest) > start) held.add('forward')
 
-    const def = WEAPONS[weapon]
+    selectWeapon(arsenal, pick(arsenal, distanceTo(nearest)))
+    const def = WEAPONS[arsenal.current]
     // A player does not spray at something past where the brine lands.
     const reaches = !def.droplet || distanceTo(nearest) <= def.range
     const shot = reaches ? fire(arsenal, rng) : { fired: false as const }
     if (shot.fired) makeNoise(foes, arena, player.x, player.z, shot.def!.noise)
-    if (shot.fired && def.droplet) {
+    if (shot.fired && def.lob) {
+      if (behind) aimLick(player, nearest, arena)
+      const targets = alive.map((foe) => ({
+        target: foe,
+        cylinder: enemyCylinder(foe, s, arena.wallHeight),
+      }))
+      const shooter = { ...player, eyeY: space.eyeY(EYE_HEIGHT) }
+      blocks.lob(def, shooter, arena, targets, 0.25)
+    } else if (shot.fired && def.droplet) {
       const targets = alive.map((foe) => ({
         target: foe,
         cylinder: enemyCylinder(foe, s, arena.wallHeight),
@@ -627,6 +722,11 @@ function duel(
         player.x,
         player.z,
       )
+    }
+
+    const thrower = { x: player.x, z: player.z, radius: PLAYER_RADIUS }
+    for (const { self } of landBlocks(blocks, WEAPONS.saltlick, arena, STEP, foes, thrower, rng)) {
+      hurt(self)
     }
 
     // The tick damages the player itself, so its share is measured around it.
@@ -759,7 +859,10 @@ describe('the Ice Melter against what it is for', () => {
 
   it.each([3, 6, 12])('is the best answer to a Shellback %i cells off', (start) => {
     const melter = score('icemelter', 'shellback', start)
-    for (const rival of rivals) {
+    // From past the brine's reach the melter waits for the Shellback to walk
+    // in, and a salt block that catches its flank on the way gets there first.
+    const outranged = start > WEAPONS.icemelter.range
+    for (const rival of rivals.filter((w) => !(outranged && w === 'saltlick'))) {
       expect(melter, rival).toBeLessThan(score(rival, 'shellback', start))
     }
   })
@@ -787,6 +890,54 @@ describe('the Matriarch', () => {
 
   it('costs the player something', () => {
     expect(fight.damageTaken).toBeGreaterThan(0)
+  })
+})
+
+// The approved gunplay plan: the Salt Lick is the best answer to the Matriarch,
+// by landing behind her plating, and her fight still takes 8 to 75 seconds.
+// Three blocks cannot kill her, so the question is what to open with before the
+// Grinder, the best weapon to fight her with alone, finishes the job.
+describe('the Salt Lick against the Matriarch', () => {
+  const carried = Object.keys(WEAPONS)
+  const openingWith =
+    (opener: string): Pick =>
+    (arsenal, distance) =>
+      distance <= WEAPONS[opener].range && hasAmmoFor(arsenal, WEAPONS[opener]) ? opener : 'grinder'
+  const fightOpenedWith = (
+    opener: string,
+    start: number,
+    options: { seed?: number; hp?: number },
+  ) =>
+    duel('grinder', 'matriarch', start, {
+      ...options,
+      carried,
+      behind: true,
+      pick: openingWith(opener),
+    })
+  const cost = (opener: string, start: number) => {
+    let total = 0
+    for (let seed = 1; seed <= SEEDS; seed++) {
+      const fight = fightOpenedWith(opener, start, { seed, hp: 10_000 })
+      total += fight.killed ? fight.seconds + fight.damageTaken : Infinity
+    }
+    return total / SEEDS
+  }
+
+  it.each([3, 6, 12])('is the best opening from %i cells', (start) => {
+    const lick = cost('saltlick', start)
+    for (const rival of carried.filter((w) => w !== 'saltlick')) {
+      expect(lick, rival).toBeLessThan(cost(rival, start))
+    }
+  })
+
+  it.each([3, 9, 12])('leaves a fight of 8 to 75 seconds from %i cells', (start) => {
+    for (let seed = 1; seed <= SEEDS; seed++) {
+      const fight = fightOpenedWith('saltlick', start, { seed, hp: 10_000 })
+      expect(fight.killed, `seed ${seed}`).toBe(true)
+      expect(fight.seconds, `seed ${seed}`).toBeGreaterThan(8)
+      expect(fight.seconds, `seed ${seed}`).toBeLessThan(75)
+      expect(fight.sawSecondPhase, `seed ${seed}`).toBe(true)
+    }
   })
 })
 

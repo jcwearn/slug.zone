@@ -124,7 +124,8 @@ export const ENEMIES: Record<string, EnemyDef> = {
     dyingTime: 0.5,
     sightCone: 2.0,
     sightRange: 12,
-    gibThreshold: 200,
+    // Above a Grinder volley, so only a salt lick blows one to pieces.
+    gibThreshold: 100,
     reactionTime: 0.3,
     shape: 'bloat',
     armour: null,
@@ -238,8 +239,9 @@ export const ENEMIES: Record<string, EnemyDef> = {
     name: 'The Matriarch',
     // Sized against the clock rather than by feel. Seven hundred behind a
     // tenth-damage front took a circling player eighty-nine seconds, which is
-    // not an encounter, it is an errand.
-    hp: 520,
+    // not an encounter, it is an errand. Nor much below this: at 520, opening with
+    // three salt blocks and finishing with the Grinder took under eight.
+    hp: 560,
     speed: 0.9,
     radius: 0.7,
     // Nearly the full height of the room. The silhouette is most of what a

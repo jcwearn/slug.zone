@@ -115,6 +115,8 @@ const level: LevelSource = {
     { type: 'grub', x: 1.5, z: 12.5 },
 
     { type: 'pickup', item: 'grinder', x: 1.5, z: 4.5 },
+    // On the west leg, on the way down to the card and the two bloats.
+    { type: 'pickup', item: 'saltlick', x: 2.5, z: 15.5 },
     { type: 'pickup', item: 'health', x: 21.5, z: 2.5 },
     { type: 'pickup', item: 'coarse', x: 5.5, z: 5.5 },
     { type: 'pickup', item: 'coarsebox', x: 17.5, z: 8.5 },

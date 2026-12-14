@@ -152,6 +152,18 @@ exactly that reason, so nothing may wind it down after death. `condition()` in
 `render.ts` bleaches and shrinks a brined creature and draws its corpse in,
 through the skin hook.
 
+**The Salt Lick's block is a second kind of projectile.** It flies in the same
+pool type as the brine (`Droplets.lob`), and `weapons/blast.ts` is what happens
+where it comes down: `landBlocks` sets it off and hands back the thrower's own
+share, so the game, the bot and the duels cannot differ about either. Damage
+falls off from the blast point to the body's EDGE, a wall between stops it, and
+the blast point is the contact point, held on the near side of a wall. Plating
+is judged from that point, not from the player, which is what makes a block
+landed behind a Shellback or the Matriarch go in whole. A heading that crosses a
+creature throws at its middle; anything else comes down under the crosshair. Land
+blocks before the creature loop, as with droplets, and `clear()` the pool with a
+level.
+
 **A weapon's cooldown is compared against an epsilon.** 0.05 s is three ticks,
 and three subtractions of 1/60 leave a positive residue, which made the Ice
 Melter fire every fourth tick.
@@ -324,6 +336,14 @@ second is nearly three seconds, so from 3 cells the Grinder's one-blow kill is
 quicker. Inside the burst radius, where that kill costs health, the melter is
 far ahead, and its test holds it at 1.5 and 2 cells. Against the Shellback it is
 held at 3, 6 and 12.
+
+**Three licks cannot kill the Matriarch.** So the duel that holds "the Salt Lick
+is her answer" is an opening: blocks landed behind her, then the Grinder, against
+opening with any other weapon from 3, 6 and 12 cells. Its aim at a plated
+creature (`aimLick`, a floor point behind it) is used there and by the level bot,
+not by the matrix, which throws every weapon at the creature. A block that catches
+a Shellback's flank or back kills it quicker than the Ice Melter does, so from
+past the brine's reach the Melter's Shellback test leaves the Lick out.
 
 **`fire()` is called on EVERY tick the trigger is held, refused or not.** That
 call is how the arsenal knows the trigger is down: it feeds the Sprinkler's
