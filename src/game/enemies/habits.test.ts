@@ -4,6 +4,7 @@ import { angleDelta, mulberry32 } from '../engine/math.ts'
 import { updatePlayer, createPlayer, pushPlayer } from '../player/controller.ts'
 import { createHealth } from '../player/health.ts'
 import { isSolid, parseLevel, type Level } from '../world/level.ts'
+import { WEAPONS } from '../weapons/definitions.ts'
 import { LEVELS } from '../world/levels/index.ts'
 import { updateCreatures, type CreatureEvent } from './creatures.ts'
 import { ENEMIES } from './definitions.ts'
@@ -82,12 +83,35 @@ describe('a Grub with company', () => {
   const player = { x: 7.5, z: 7.5 }
   const bearing = (e: Enemy) => Math.atan2(e.z - player.z, e.x - player.x)
 
-  it('takes its own side of the player before closing', () => {
+  it('spreads round the player as it closes', () => {
     const grubs = [hunting('grub', 12.5, 7.2, player), hunting('grub', 12.5, 7.8, player)]
-    const events = run(world(hall(13, 13), grubs, player), 6)
-    expect(Math.abs(angleDelta(bearing(grubs[0]), bearing(grubs[1])))).toBeGreaterThan(2)
+    const w = world(hall(13, 13), grubs, player)
+    const events = run(w, 1)
+    // Walking straight in they would still be under 0.45 rad apart.
+    expect(Math.abs(angleDelta(bearing(grubs[0]), bearing(grubs[1])))).toBeGreaterThan(0.7)
+    events.push(...run(w, 5))
     for (const grub of grubs) expect(apart(grub, player)).toBeLessThanOrEqual(1.4 + 0.2)
     expect(tells(events)).toContain('chitter')
+  })
+
+  // SLZ-22's review answer: about a second of circling, none inside the ring.
+  it('goes straight in from inside the ring, whichever side its own is', () => {
+    // The far one is behind the near one, so their sides are a turn apart.
+    const near = hunting('grub', 8.8, 7.5, player)
+    const grubs = [near, hunting('grub', 12.5, 7.5, player)].map(unarmed)
+    run(world(hall(13, 13), grubs, player), 0.2)
+    expect(near.slot).not.toBeNull()
+    expect(Math.abs(angleDelta(0, near.slot!))).toBeGreaterThan(1)
+    expect(Math.abs(bearing(near))).toBeLessThan(0.05)
+  })
+
+  it('gives up on its own side after about a second', () => {
+    const grubs = [hunting('grub', 12.5, 7.2, player), hunting('grub', 12.5, 7.8, player)]
+    const w = world(hall(13, 13), grubs.map(unarmed), player)
+    run(w, 0.8)
+    for (const grub of grubs) expect(grub.circling).toBeGreaterThan(0.7)
+    run(w, 1)
+    for (const grub of grubs) expect(grub.circling).toBeCloseTo(1, 1)
   })
 
   it('comes straight in when it has no one to share the player with', () => {
@@ -557,10 +581,76 @@ describe('a Shellback', () => {
   })
 
   it('counts brine landing on its front, so the Ice Melter shuts it too', () => {
-    const { enemy } = shellback()
+    const { enemy, w } = shellback()
     const from = front(enemy)
     for (let i = 0; i < 3; i++) brineEnemy(enemy, 1, from.x, from.z)
     expect(enemy.mind.state).toBe('tuck')
+    expect(tells(run(w, STEP))).toEqual(['clack'])
+  })
+
+  // SLZ-22's review answer: a started bite lands, then it shuts.
+  it('lands a bite it is committed to before it shuts, and drops an early one', () => {
+    for (const [wound, bites] of [
+      [0.25, true],
+      [0, false],
+    ] as const) {
+      const { enemy, w } = shellback(0.9)
+      for (let t = 0; t < 3 && enemy.mind.state !== 'attack'; t += STEP) updateCreatures(w, STEP)
+      run(w, wound)
+      for (let i = 0; i < 3; i++) shoot(enemy)
+      const events = run(w, 0.5)
+      expect(w.health.hp < 100).toBe(bites)
+      expect(enemy.mind.state).toBe('tuck')
+      if (bites) expect(tells(events)).toContain('clack')
+    }
+  })
+
+  // SLZ-22's review answer: a held trigger does not keep it from biting.
+  it.each([
+    ['sprinkler', (enemy: Enemy) => shoot(enemy)],
+    [
+      'icemelter',
+      (enemy: Enemy) => {
+        const from = front(enemy)
+        brineEnemy(
+          enemy,
+          WEAPONS.icemelter.damage * armourScale(enemy, from.x, from.z),
+          from.x,
+          from.z,
+        )
+      },
+    ],
+  ] as const)('bites between shuts under a held %s', (weapon, hit) => {
+    const { enemy, w } = shellback(0.9)
+    let due = 0
+    let shuts = 0
+    let shut = false
+    run(w, 4, () => {
+      due -= STEP
+      if (due <= 1e-6) {
+        hit(enemy)
+        due += WEAPONS[weapon].cooldown
+      }
+      if (!shut && enemy.mind.state === 'tuck') shuts++
+      shut = enemy.mind.state === 'tuck'
+    })
+    expect(w.health.hp).toBeLessThan(100)
+    expect(shuts).toBeGreaterThanOrEqual(2)
+  })
+
+  // SLZ-22's review answer: it stays open a second.
+  it('cannot be shut again for a second after it opens', () => {
+    const { enemy, w } = shellback()
+    const volley = () => {
+      for (let i = 0; i < 3; i++) shoot(enemy)
+      return enemy.mind.state === 'tuck'
+    }
+    expect(volley()).toBe(true)
+    for (let t = 0; t < 3 && enemy.mind.state === 'tuck'; t += STEP) updateCreatures(w, STEP)
+    run(w, 0.8)
+    expect(volley()).toBe(false)
+    run(w, 0.4)
+    expect(volley()).toBe(true)
   })
 
   it('shoves the player a cell with its bite', () => {

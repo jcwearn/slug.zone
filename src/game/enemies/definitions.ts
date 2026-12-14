@@ -223,7 +223,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     turnSpeed: 1.2,
     habit: {
       kind: 'wall',
-      tuck: { hits: 3, within: 1, seconds: 1.5 },
+      tuck: { hits: 3, within: 1, seconds: 1.5, rest: 1 },
       push: 1,
       escort: { of: 'spitter', within: 6, stand: 1.5 },
     },

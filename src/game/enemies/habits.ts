@@ -16,13 +16,14 @@ type Of<K extends Habit['kind']> = Extract<Habit, { kind: K }>
 /** How near a spot counts as standing on it. */
 const AT = 0.15
 
-/** A Grub on its side of the player goes straight in. */
-const LINED_UP = 0.35
 /** The most of the way round it tries to go in one stride, radians. */
 const ARC = 0.9
 const RING_FAR = 4
-/** It stops circling after this long without a bite, so a wall cannot hold it off. */
-const PATIENCE = 3
+/**
+ * It stops circling after this long without a bite. A moving player keeps moving
+ * its side, so much longer and a pack mostly circles.
+ */
+const PATIENCE = 1
 /** The least time between one Grub's chitters, so a pack does not stutter. */
 const CHATTER_EVERY = 4
 /** Radians of its weave a second. */
@@ -147,22 +148,20 @@ function packMove(
   const distance = Math.hypot(enemy.x - playerX, enemy.z - playerZ)
   let move = plain
 
-  if (enemy.slot !== null && enemy.circling < PATIENCE && distance > enemy.def.attackRange) {
+  // Inside the ring it goes in from whichever side it is on.
+  if (enemy.slot !== null && enemy.circling < PATIENCE && distance > habit.ring + AT) {
     const bearing = Math.atan2(enemy.z - playerZ, enemy.x - playerX)
-    const off = angleDelta(bearing, enemy.slot)
-    if (distance > habit.ring + AT || Math.abs(off) >= LINED_UP) {
-      const out = clamp(distance * 0.6, habit.ring, RING_FAR)
-      const angle = bearing + clamp(off, -ARC, ARC)
-      const x = playerX + Math.cos(angle) * out
-      const z = playerZ + Math.sin(angle) * out
-      // A side of the player that is inside a wall is no side to come from.
-      if (
-        !isSolid(level, Math.floor(x), Math.floor(z)) &&
-        hasLineOfSight(level, playerX, playerZ, x, z)
-      ) {
-        enemy.circling += dt
-        move = { heading: headingTo(level, enemy.x, enemy.z, x, z, enemy.def.radius), speed }
-      }
+    const out = clamp(distance * 0.6, habit.ring, RING_FAR)
+    const angle = bearing + clamp(angleDelta(bearing, enemy.slot), -ARC, ARC)
+    const x = playerX + Math.cos(angle) * out
+    const z = playerZ + Math.sin(angle) * out
+    // A side of the player that is inside a wall is no side to come from.
+    if (
+      !isSolid(level, Math.floor(x), Math.floor(z)) &&
+      hasLineOfSight(level, playerX, playerZ, x, z)
+    ) {
+      enemy.circling += dt
+      move = { heading: headingTo(level, enemy.x, enemy.z, x, z, enemy.def.radius), speed }
     }
   }
 

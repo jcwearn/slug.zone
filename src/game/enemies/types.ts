@@ -64,8 +64,12 @@ export type Habit =
   /** The Shellback. */
   | {
       kind: 'wall'
-      /** This many hits on the plating inside `within` shut it for `seconds`. */
-      tuck: { hits: number; within: number; seconds: number }
+      /**
+       * This many hits on the plating inside `within` shut it for `seconds`.
+       * For `rest` after it opens, hits do not count, or a held trigger would
+       * never let it move again.
+       */
+      tuck: { hits: number; within: number; seconds: number; rest: number }
       /** How far its bite throws the player. */
       push: number
       escort: { of: string; within: number; stand: number }

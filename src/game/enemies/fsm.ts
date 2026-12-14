@@ -75,6 +75,10 @@ export interface EnemyMind {
   ducking: boolean
   /** How long ago, in seconds, each recent hit on the plating landed. */
   plated: number[]
+  /** Hit enough to shut while committed to a bite, which lands first. */
+  shutting: boolean
+  /** Seconds after opening in which hits on the plating do not count. */
+  shellRest: number
 }
 
 /**
@@ -119,6 +123,8 @@ export function createMind(def: EnemyDef): EnemyMind {
     brine: 0,
     ducking: false,
     plated: [],
+    shutting: false,
+    shellRest: 0,
   }
 }
 
@@ -247,16 +253,23 @@ export function damage(mind: EnemyMind, base: EnemyDef, amount: number, rng: () 
 
 /**
  * A hit on the plating. Enough of them close together and it shuts itself in,
- * dropping whatever it was doing.
+ * dropping whatever it was doing, except a bite it is already committed to.
  */
 export function platingHit(mind: EnemyMind, def: EnemyDef): void {
   if (def.habit?.kind !== 'wall' || !isAlive(mind) || mind.state === 'tuck') return
+  if (mind.shutting || mind.shellRest > 0) return
   const { tuck } = def.habit
   mind.plated = [...mind.plated.filter((age) => age <= tuck.within), 0]
   if (mind.plated.length < tuck.hits) return
   mind.plated = []
+  if (mind.state === 'attack' && committed(mind, def)) mind.shutting = true
+  else shut(mind, tuck.seconds)
+}
+
+function shut(mind: EnemyMind, seconds: number): void {
+  mind.shutting = false
   mind.state = 'tuck'
-  mind.timer = tuck.seconds
+  mind.timer = seconds
 }
 
 /**
@@ -311,6 +324,7 @@ export function step(mind: EnemyMind, base: EnemyDef, perception: Perception, dt
   const hadContact = mind.contact
   mind.contact = false
   if (mind.plated.length > 0) mind.plated = mind.plated.map((age) => age + dt)
+  mind.shellRest = Math.max(0, mind.shellRest - dt)
 
   const brined = isAlive(mind) && mind.brine > 0
   if (brined) {
@@ -482,7 +496,12 @@ function act(
     case 'daze':
     case 'tuck':
       mind.timer -= dt
-      if (mind.timer <= 0) mind.state = 'chase'
+      if (mind.timer <= 0) {
+        if (mind.state === 'tuck' && def.habit?.kind === 'wall') {
+          mind.shellRest = def.habit.tuck.rest
+        }
+        mind.state = 'chase'
+      }
       return HOLD
 
     case 'attack':
@@ -503,6 +522,7 @@ function act(
         mind.didStrike = perception.distance <= def.attackRange && perception.hasLineOfSight
         mind.attackCooldown = def.attackCooldown
         mind.state = 'chase'
+        if (mind.shutting && def.habit?.kind === 'wall') shut(mind, def.habit.tuck.seconds)
         return WATCH
       }
       // A charger closes during its own telegraph, so the wind-up is a lunge

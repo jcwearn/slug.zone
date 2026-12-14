@@ -274,6 +274,8 @@ export function updateEnemy(
   }
   if (enemy.mind.state !== before) {
     if (enemy.mind.state === 'paw') enemy.tell = 'snort'
+    // The shut it put off until its bite landed.
+    if (enemy.mind.state === 'tuck') enemy.tell = 'clack'
     if (enemy.mind.state === 'attack' && enemy.def.habit?.kind === 'bomb') enemy.tell = 'hiss'
   }
 
@@ -491,11 +493,7 @@ export function hitEnemy(
   damage(enemy.mind, enemy.def, amount, rng)
   // A shot that a shut shell turned away shows nothing.
   if (amount > 0) enemy.hitAge = 0
-  if (plated) {
-    const open = enemy.mind.state !== 'tuck'
-    platingHit(enemy.mind, enemy.def)
-    if (open && enemy.mind.state === 'tuck') enemy.tell = 'clack'
-  }
+  if (plated) strikePlating(enemy)
   if (enemy.def.habit?.kind === 'sniper') enemy.flinched = { x: fromX, z: fromZ }
   // Being hit says where it was fired from.
   if (isAlive(enemy.mind) && !enemy.mind.contact) {
@@ -514,13 +512,19 @@ export function hitEnemy(
   enemy.shoveTime = SHOVE_SECONDS
 }
 
+function strikePlating(enemy: Enemy): void {
+  const open = enemy.mind.state !== 'tuck'
+  platingHit(enemy.mind, enemy.def)
+  if (open && enemy.mind.state === 'tuck') enemy.tell = 'clack'
+}
+
 /**
  * Land one droplet on a creature. No flash and no knockback: at twenty a
  * second the flash would hold it solid white and hide that it is brined.
  * Like a shot, it says where it was fired from.
  */
 export function brineEnemy(enemy: Enemy, amount: number, fromX: number, fromZ: number): void {
-  if (onPlating(enemy, fromX, fromZ)) platingHit(enemy.mind, enemy.def)
+  if (onPlating(enemy, fromX, fromZ)) strikePlating(enemy)
   douse(enemy.mind, enemy.def, amount)
   if (isAlive(enemy.mind) && !enemy.mind.contact) {
     tell(enemy, fromX, fromZ)

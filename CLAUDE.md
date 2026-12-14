@@ -125,6 +125,8 @@ pool did not fix it, because it is a race between the wind-up and the trigger
 rather than a health problem. `def.commitAt` is the fraction of the wind-up past
 which the stagger is refused. It is two-sided and both halves are tested: at 0
 the creature becomes unstoppable once it twitches, at 1 the bug is back.
+A Shellback shutting is a second way into the same loop, and it honours
+`commitAt` too; see its habit below.
 
 The one exception is `def.breakAt`: a single volley of that much or more takes
 the swing off the creature at any point, with no pain roll. Only the Brute and
@@ -154,7 +156,9 @@ the state machine and passed in.
   dazes it.
 - A Shellback turns slowly, and three hits to its front within a second shut it
   in, where nothing gets through the front. Ice Melter droplets on the front
-  count as hits, or it would be the one weapon that could not shut it.
+  count as hits, or it would be the one weapon that could not shut it. A bite
+  past `commitAt` lands before it shuts, and hits do not count for a second after
+  it opens: without both, a held trigger keeps it shut and it never bites.
 
 Each move announces itself once through `Enemy.tell`, which `updateCreatures`
 reports and `main.ts` plays from `TELLS` in `audio/sfx.ts`. A blow that throws
