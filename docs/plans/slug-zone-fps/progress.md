@@ -46,7 +46,7 @@ Grubs take separate sides and run when alone, Spitters duck into cover and lead
 a walking target, Slimebloats rush and light a fuse, Brutes charge where there
 is room to step aside, and Shellbacks turn slowly, shut under fire and guard
 Spitters.
-1296 tests across 60 test files. The six open PRs on the repo
+1316 tests across 61 test files. The six open PRs on the repo
 are all dependabot
 bumps against the deleted 2019 browserify tree and can be closed unread.
 
