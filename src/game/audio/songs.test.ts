@@ -7,7 +7,8 @@ import { LEVELS } from '../world/levels/index.ts'
 
 /**
  * The songs, asserted: that they are put together soundly, and for The Damp
- * Cellar that the arrangement the music plan asked for is there.
+ * Cellar its length, its sections, where the drums arrive and thin out, and how
+ * the tune states itself and comes back.
  *
  * Whether any of it is good is not something a test can tell you.
  */

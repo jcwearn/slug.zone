@@ -28,8 +28,9 @@ export const DEFAULT_MUSIC_VOLUME = 0.3
 /**
  * What a setting of 1 actually means at the mixer.
  *
- * Headroom: every voice landing on the same downbeat still has to fit inside
- * 0..1, so "100%" is deliberately not unity gain.
+ * It scales the setting down before it reaches the music. The band adds gain of
+ * its own on top (`audio/chip.ts`), so this alone does not keep full volume
+ * from clipping; the band's limiter holds the peaks there.
  */
 export const MUSIC_MAX_GAIN = 0.5
 
