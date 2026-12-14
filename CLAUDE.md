@@ -243,8 +243,9 @@ the level (cone 1.5x wider, reaction halved). Noticing takes the sight cone;
 keeping track of you once fighting takes only an unbroken line.
 
 A shot is heard `WeaponDef.noise` cells of walking away, through anything open,
-and sends whoever hears it to the SHOT, not to you. A call reaches six cells and
-does give your position. Closed doors stop both, so **an undivided space is
+and sends whoever hears it to the SHOT, not to you. A creature calls on spotting
+you -- once, and again only after losing you, three seconds apart at least -- and
+the call reaches six cells and does give your position. Closed doors stop both, so **an undivided space is
 still one encounter**: E1M3's bulkhead and the door at the foot of E1M1's long
 corridor exist to split fights, and removing either joins them.
 

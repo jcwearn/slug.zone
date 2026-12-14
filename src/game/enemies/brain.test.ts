@@ -138,13 +138,63 @@ describe('a call', () => {
     expect(hears(7).mind.state).toBe('idle')
   })
 
-  it('is made at most once every three seconds', () => {
-    const level = corridor(16)
+  /** A Spitter watching the player down row 1, with a row to hide in below. */
+  function watching() {
+    const level = room([
+      '##################',
+      '#................#',
+      '#.################',
+      '#................#',
+      '##################',
+    ])
     const caller = spawnEnemy('spitter', 9.5, 1.5)
     caller.facing = toward(caller, 1.5, 1.5)
-    const events = run(world(level, [caller], { x: 1.5, z: 1.5 }), 9)
-    const calls = events.filter((e) => e.kind === 'call').length
-    expect(calls).toBe(3)
+    const player = { x: 1.5, z: 1.5 }
+    const w = world(level, [caller], player)
+    const calls = (seconds: number) => run(w, seconds).filter((e) => e.kind === 'call').length
+    /** Out of sight for `seconds`, then back where it was. */
+    const slipAway = (seconds: number) => {
+      player.z = 3.5
+      player.x = 5.5
+      const during = calls(seconds)
+      expect(caller.mind.contact).toBe(false)
+      player.x = 1.5
+      player.z = 1.5
+      return during
+    }
+    return { calls, slipAway }
+  }
+
+  it('is made once on spotting the player, not again while they stay in sight', () => {
+    expect(watching().calls(9)).toBe(1)
+  })
+
+  it('is made again on spotting them afresh', () => {
+    const { calls, slipAway } = watching()
+    calls(4)
+    expect(slipAway(0.5)).toBe(0)
+    expect(calls(0.5)).toBe(1)
+  })
+
+  it('is not made again within three seconds of the last', () => {
+    const { calls, slipAway } = watching()
+    calls(1)
+    slipAway(0.5)
+    expect(calls(1)).toBe(0)
+  })
+
+  it('is not made again by shaking off a hit', () => {
+    // Fighting a player who has circled behind it: the sight cone no longer
+    // covers them, so only the contact it already had carries it through.
+    const level = corridor(16)
+    const caller = spawnEnemy('shellback', 9.5, 1.5)
+    caller.facing = toward(caller, 1.5, 1.5)
+    const w = world(level, [caller], { x: 6.5, z: 1.5 })
+    run(w, 4)
+    caller.facing = toward(caller, 16.5, 1.5)
+    hitEnemy(caller, 1, 0, w.player.x, w.player.z, () => 0)
+    expect(caller.mind.state).toBe('pain')
+    expect(run(w, 2).filter((e) => e.kind === 'call')).toEqual([])
   })
 
   it('does not make the listener growl as though it had spotted something', () => {

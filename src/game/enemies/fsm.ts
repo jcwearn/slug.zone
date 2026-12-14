@@ -252,6 +252,7 @@ export function step(mind: EnemyMind, base: EnemyDef, perception: Perception, dt
   mind.didStrike = false
   mind.justDied = false
   mind.didCall = false
+  const hadContact = mind.contact
   mind.contact = false
 
   const brined = isAlive(mind) && mind.brine > 0
@@ -290,8 +291,21 @@ function act(mind: EnemyMind, base: EnemyDef, perception: Perception, dt: number
   // fighting takes only an unbroken line, so circling behind is not vanishing.
   const sees = canSee(def, perception, mind.guard)
   const tracks = perception.hasLineOfSight && perception.distance <= def.sightRange
-  const fighting = mind.state === 'alert' || mind.state === 'chase' || mind.state === 'attack'
+  // A stagger does not make it lose a player it had, or recovering from every
+  // hit would count as spotting them again.
+  const fighting =
+    mind.state === 'alert' ||
+    mind.state === 'chase' ||
+    mind.state === 'attack' ||
+    (mind.state === 'pain' && hadContact)
   mind.contact = sees || (fighting && tracks)
+  // Here rather than in any one state: it calls when it spots the player, which
+  // is the reaction beat for one that notices and mid-chase for one that was
+  // told where to look.
+  if (mind.contact && !hadContact && mind.callCooldown <= 0) {
+    mind.didCall = true
+    mind.callCooldown = CALL_SECONDS
+  }
 
   if (sees && isUnaware(mind)) {
     mind.state = 'alert'
@@ -347,10 +361,6 @@ function act(mind: EnemyMind, base: EnemyDef, perception: Perception, dt: number
           return HOLD
         }
         return { velocity: def.speed, turn: true }
-      }
-      if (mind.callCooldown <= 0) {
-        mind.didCall = true
-        mind.callCooldown = CALL_SECONDS
       }
       // Attacking is tested FIRST, before giving ground. The other order lets
       // a cornered kiter back into a wall and stay there refusing to shoot,

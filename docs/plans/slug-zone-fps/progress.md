@@ -151,8 +151,8 @@ nothing about the Sprinkler. The duels are what hold it.
 **Read the damage column as the cost of the bot's ROUTE, not as difficulty.** It
 sprints between fights, walks inside them, and shoots only what gets in the way,
 so a level with a fast line through it scores low however much is in it. E1M5 has
-the most creatures in the episode and the lowest figure of the last three, and
-that is not a bug in the level. Use it to catch a level that costs nothing, and
+the most creatures in the episode and not the highest figure, and that is not a
+bug in the level. Use it to catch a level that costs nothing, and
 to compare a level against itself either side of a change. It is not a ranking.
 
 The bot does not fight the Matriarch — she guards the middle of the nest rather
@@ -162,10 +162,12 @@ each weapon against each creature; `DUEL_OUT=<file>` dumps the scores.
 
 ### Known gaps, in the order they will bite
 
-1. **`main.ts` has no tests and holds the whole tick.** Three of the worst bugs
-   this project has had were in it, and all three were found by writing the same
-   logic out a second time somewhere testable rather than by reading it. If
-   something is wrong and the suite is green, look there first.
+1. **`main.ts` has no tests.** The creature tick now lives in the tested
+   `enemies/creatures.ts`; what `main.ts` still holds is the order around
+   `updateCreatures` (shots, globs, sounds), which the bot writes out a second
+   time. Three of the worst bugs this project has had were in this file, all
+   found by writing the same logic out somewhere testable rather than by reading
+   it. If something is wrong and the suite is green, look there first.
 2. **The boss has never been seen by a person.** The phase transition is the kind
    of thing that either lands or does not the moment the shell splits, and no
    test can tell you which.
