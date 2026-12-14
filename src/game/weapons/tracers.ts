@@ -5,8 +5,8 @@ import type { Grain as GrainStyle } from './types.ts'
 /**
  * Salt grains in flight and the puffs they leave on impact.
  *
- * A fixed pool, reused. The Grinder emits eight per shot and the Ice Melter
- * will emit far more, so allocating a mesh per grain would produce hundreds of
+ * A fixed pool, reused. The Grinder emits eight per shot and a held Ice
+ * Melter splashes twenty times a second, so allocating a mesh per grain would produce hundreds of
  * short-lived objects a second -- and the resulting GC pauses land as visible
  * hitches in a game running a fixed timestep.
  *
@@ -20,6 +20,8 @@ const PUFF_LIFETIME = 0.3
 
 /** Spray that no weapon threw, such as a burst or a spent glob, is plain salt. */
 const SALT = WEAPONS.saltshaker.grain
+/** Rises rather than falls, which is what tells it from the spray. */
+const SIZZLE: GrainStyle = { ...SALT, size: 0.035, colour: 0xd8fff8, gravity: -1.5 }
 
 interface Grain {
   gravity: number
@@ -159,8 +161,9 @@ export class Tracers {
     nz: number,
     rng: () => number,
     style: GrainStyle = SALT,
+    count = 10,
   ): void {
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < count; i++) {
       this.spawn(
         x,
         y,
@@ -173,6 +176,21 @@ export class Tracers {
         style,
       )
     }
+  }
+
+  /** One wisp rising off something the brine is eating. */
+  emitSizzle(x: number, y: number, z: number, rng: () => number): void {
+    this.spawn(
+      x,
+      y,
+      z,
+      (rng() - 0.5) * 0.4,
+      0.6 + rng() * 0.8,
+      (rng() - 0.5) * 0.4,
+      SIZZLE.size * (1 + rng()),
+      0.25 + rng() * 0.2,
+      SIZZLE,
+    )
   }
 
   private spawn(

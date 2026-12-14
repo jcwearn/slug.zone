@@ -161,6 +161,63 @@ export function playSprinklerTick(variation = 0): void {
   tick.stop(now + 0.015)
 }
 
+/**
+ * The Ice Melter: one droplet's worth of sizzle.
+ *
+ * Longer than the gap between droplets, so a held trigger is one continuous
+ * hiss, with a crackle at a different moment each time so it does not loop.
+ */
+export function playBrineSpray(variation = 0): void {
+  const a = audio()
+  if (!a) return
+  const { ac, out, now } = a
+  const src = noiseSource(ac)
+  if (!src) return
+
+  const filter = ac.createBiquadFilter()
+  filter.type = 'bandpass'
+  filter.Q.value = 0.9
+  filter.frequency.value = 5600 + variation * 1800
+
+  const gain = ac.createGain()
+  gain.gain.setValueAtTime(0.0001, now)
+  gain.gain.exponentialRampToValueAtTime(0.2, now + 0.012)
+  // The crackle: a spit above the hiss.
+  const spit = now + 0.015 + variation * 0.04
+  gain.gain.exponentialRampToValueAtTime(0.08, spit)
+  gain.gain.exponentialRampToValueAtTime(0.42, spit + 0.004)
+  gain.gain.exponentialRampToValueAtTime(0.06, spit + 0.014)
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.1)
+
+  src.connect(filter).connect(gain).connect(out)
+  src.start(now)
+  src.stop(now + 0.11)
+}
+
+/** A brined creature going: a long falling fizz, and nothing wet. */
+export function playShrivel(variation = 0): void {
+  const a = audio()
+  if (!a) return
+  const { ac, out, now } = a
+  const src = noiseSource(ac)
+  if (!src) return
+
+  const filter = ac.createBiquadFilter()
+  filter.type = 'bandpass'
+  filter.Q.value = 2.2
+  filter.frequency.setValueAtTime(5200 + variation * 800, now)
+  filter.frequency.exponentialRampToValueAtTime(900, now + 0.45)
+
+  const gain = ac.createGain()
+  gain.gain.setValueAtTime(0.0001, now)
+  gain.gain.exponentialRampToValueAtTime(0.5, now + 0.02)
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.5)
+
+  src.connect(filter).connect(gain).connect(out)
+  src.start(now)
+  src.stop(now + 0.52)
+}
+
 /** A grain hitting stone: very short, bright, quiet. */
 export function playImpact(): void {
   const a = audio()

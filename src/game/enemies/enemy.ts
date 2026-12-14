@@ -11,7 +11,9 @@ import {
   activeDef,
   createMind,
   damage,
+  douse,
   isAlive,
+  shrivelled,
   step,
   type EnemyMind,
   type Perception,
@@ -200,6 +202,14 @@ export function hitEnemy(
   enemy.shoveTime = SHOVE_SECONDS
 }
 
+/**
+ * Land one droplet on a creature. No flash and no knockback: at twenty a
+ * second the flash would hold it solid white and hide that it is brined.
+ */
+export function brineEnemy(enemy: Enemy, amount: number): void {
+  douse(enemy.mind, enemy.def, amount)
+}
+
 /** Play out this tick's share of a knockback, stopped by walls like any move. */
 function slide(enemy: Enemy, level: Level, dt: number): void {
   if (enemy.shoveTime <= 0) return
@@ -258,12 +268,12 @@ export function armourScale(enemy: Enemy, fromX: number, fromZ: number): number 
  * something -- a flat blast makes the radius a cliff, and a cliff you cannot
  * see is indistinguishable from a bug.
  *
- * Returns 0 for anything with no burst, out of range, or not freshly dead, so
- * the caller can apply it unconditionally.
+ * Returns 0 for anything with no burst, out of range, not freshly dead, or
+ * shrivelled by brine, so the caller can apply it unconditionally.
  */
 export function burstDamage(enemy: Enemy, x: number, z: number): number {
   const burst = enemy.def.deathBurst
-  if (!burst || !enemy.mind.justDied) return 0
+  if (!burst || !enemy.mind.justDied || shrivelled(enemy.mind)) return 0
   const distance = Math.hypot(x - enemy.x, z - enemy.z)
   if (distance >= burst.radius) return 0
   return burst.damage * (1 - distance / burst.radius)

@@ -129,6 +129,43 @@ export function nearestHit<T>(
 }
 
 /**
+ * The nearest target inside the aim cone, as its flat distance and the height
+ * of its middle above the origin, or null.
+ */
+export function aimTarget<T>(
+  originX: number,
+  originY: number,
+  originZ: number,
+  dirX: number,
+  dirY: number,
+  dirZ: number,
+  candidates: Iterable<HitCandidate<T>>,
+  maxDistance: number,
+  cone: number,
+): { flat: number; rise: number } | null {
+  let best: { flat: number; rise: number } | null = null
+
+  for (const { cylinder } of candidates) {
+    const dx = cylinder.x - originX
+    const dz = cylinder.z - originZ
+    const midY = (cylinder.yMin + cylinder.yMax) / 2
+    const dy = midY - originY
+
+    const flat = Math.hypot(dx, dz)
+    const full = Math.hypot(dx, dy, dz)
+    if (flat < 1e-6 || full < 1e-6 || flat > maxDistance) continue
+
+    // Angle between the player's aim and the direction to this target.
+    const dot = (dirX * dx + dirY * dy + dirZ * dz) / full
+    if (dot < Math.cos(cone)) continue
+
+    if (!best || flat < best.flat) best = { flat, rise: dy }
+  }
+
+  return best
+}
+
+/**
  * Doom-style vertical aim assist.
  *
  * A Grub tops out at 1.4 world units and the player's eye sits at 2.2, so a
@@ -156,32 +193,19 @@ export function verticalAutoAim<T>(
   const horizontal = Math.hypot(dirX, dirZ)
   if (horizontal < 1e-6) return { x: dirX, y: dirY, z: dirZ }
 
-  let bestDistance = Infinity
-  let bestSlope = 0
-  let found = false
-
-  for (const { cylinder } of candidates) {
-    const dx = cylinder.x - originX
-    const dz = cylinder.z - originZ
-    const midY = (cylinder.yMin + cylinder.yMax) / 2
-    const dy = midY - originY
-
-    const flat = Math.hypot(dx, dz)
-    const full = Math.hypot(dx, dy, dz)
-    if (flat < 1e-6 || full < 1e-6 || flat > maxDistance) continue
-
-    // Angle between the player's aim and the direction to this target.
-    const dot = (dirX * dx + dirY * dy + dirZ * dz) / full
-    if (dot < Math.cos(cone)) continue
-
-    if (flat < bestDistance) {
-      bestDistance = flat
-      bestSlope = dy / flat
-      found = true
-    }
-  }
-
-  if (!found) return { x: dirX, y: dirY, z: dirZ }
+  const target = aimTarget(
+    originX,
+    originY,
+    originZ,
+    dirX,
+    dirY,
+    dirZ,
+    candidates,
+    maxDistance,
+    cone,
+  )
+  if (!target) return { x: dirX, y: dirY, z: dirZ }
+  const bestSlope = target.rise / target.flat
 
   // Same horizontal heading, corrected elevation, renormalised.
   const hx = dirX / horizontal

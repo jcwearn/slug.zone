@@ -126,6 +126,11 @@ const level: LevelSource = {
     { type: 'pickup', item: 'coarsebox', x: 29.5, z: 13.5 },
     { type: 'pickup', item: 'health', x: 25.5, z: 10.5 },
 
+    // Brine, for a player who carried the Ice Melter in.
+    { type: 'pickup', item: 'brinejug', x: 12.5, z: 4.5 },
+    { type: 'pickup', item: 'brinejug', x: 5.5, z: 14.5 },
+    { type: 'pickup', item: 'brinetank', x: 19.5, z: 5.5 },
+
     // Fine salt, for a player who carried the Sprinkler in.
     { type: 'pickup', item: 'fine', x: 5.5, z: 2.5 },
     { type: 'pickup', item: 'fine', x: 3.5, z: 17.5 },

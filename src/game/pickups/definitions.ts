@@ -5,9 +5,9 @@ import type { ItemDef } from './types.ts'
  * Everything you can pick up off the floor.
  *
  * The catalogue is deliberately limited to what the arsenal can actually use
- * today -- there is no `brine` or `licks` ammo here, because the shipped
+ * today -- there is no `licks` ammo here, because the shipped
  * weapons are a Salt Shaker with no ammo pool at all, a Grinder that eats
- * `coarse` and a Sprinkler that eats `fine`. An item that tops up a pool nothing spends is a pickup that
+ * `coarse`, a Sprinkler that eats `fine` and an Ice Melter that eats `brine`. An item that tops up a pool nothing spends is a pickup that
  * silently refuses itself, which reads as a broken pickup.
  *
  * Nothing restores a bar in one go. A single item that fills you to the cap
@@ -103,6 +103,34 @@ export const ITEMS: Record<string, ItemDef> = {
     name: 'THE SPRINKLER',
     effect: { kind: 'weapon', weapon: 'sprinkler', ammo: 'fine', amount: 40 },
     color: 0x6fb8d8,
+    height: 0.2,
+    shape: 'gun',
+  },
+
+  brinejug: {
+    id: 'brinejug',
+    name: 'BRINE JUG',
+    effect: { kind: 'ammo', ammo: 'brine', amount: 60 },
+    color: 0x8fe0d4,
+    height: 0.14,
+    shape: 'box',
+  },
+
+  brinetank: {
+    id: 'brinetank',
+    name: 'BRINE TANK',
+    effect: { kind: 'ammo', ammo: 'brine', amount: 150 },
+    color: 0x4fb8b0,
+    height: 0.2,
+    shape: 'box',
+  },
+
+  icemelter: {
+    id: 'icemelter',
+    name: 'THE ICE MELTER',
+    // Twenty a second, so this is five seconds of spray.
+    effect: { kind: 'weapon', weapon: 'icemelter', ammo: 'brine', amount: 100 },
+    color: 0x3fd0c0,
     height: 0.2,
     shape: 'gun',
   },

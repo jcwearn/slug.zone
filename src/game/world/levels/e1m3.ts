@@ -150,6 +150,14 @@ const level: LevelSource = {
     { type: 'pickup', item: 'finebag', x: 15.5, z: 11.5 },
     { type: 'pickup', item: 'fine', x: 7.5, z: 14.5 },
 
+    // The Ice Melter, in the one-cell neck on the way to the yellow card, so
+    // nobody walks past it, a pistol start included.
+    { type: 'pickup', item: 'icemelter', x: 3.5, z: 6.5 },
+    { type: 'pickup', item: 'brinejug', x: 10.5, z: 6.5 },
+    { type: 'pickup', item: 'brinetank', x: 19.5, z: 9.5 },
+    { type: 'pickup', item: 'brinejug', x: 26.5, z: 6.5 },
+    { type: 'pickup', item: 'brinejug', x: 10.5, z: 16.5 },
+
     // Behind the panel on the hall's west face.
     { type: 'pickup', item: 'coarsebox', x: 8.5, z: 8.5 },
     { type: 'pickup', item: 'medkit', x: 9.5, z: 9.5 },

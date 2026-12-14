@@ -404,3 +404,22 @@ describe('the sprinkler', () => {
     expect(arsenal.bloom).toBe(0)
   })
 })
+
+// The approved gunplay plan: a droplet every 0.05 s while the trigger is held,
+// one round of brine each.
+describe('the ice melter', () => {
+  it('lets twenty droplets go in a second', () => {
+    giveWeapon(arsenal, 'icemelter')
+    takeUp(arsenal, 'icemelter')
+    advance(arsenal, 1)
+    addAmmo(arsenal, 'brine', 300)
+
+    let droplets = 0
+    for (let tick = 0; tick < 60; tick++) {
+      if (fire(arsenal, mulberry32(1)).fired) droplets++
+      tickArsenal(arsenal, STEP)
+    }
+    expect(droplets).toBe(20)
+    expect(arsenal.ammo.brine).toBe(280)
+  })
+})

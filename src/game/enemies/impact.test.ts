@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { activeDef, damage, step, type Perception } from './fsm.ts'
 import {
   armourScale,
+  brineEnemy,
+  burstChain,
+  burstDamage,
   enemyCylinder,
   hitEnemy,
   spawnEnemy,
@@ -203,5 +206,41 @@ describe('knockback', () => {
     const grub = facingPlayer('grub', 1)
     expect(shoved(grub, 999, grinder)).toBe(0)
     expect(shoved(grub, 20, grinder)).toBe(0)
+  })
+})
+
+// The approved gunplay plan: a brined Slimebloat does not burst, an unbrined
+// one still does, and brine goes through the Shellback's plating.
+describe.each([
+  { brined: true, hurt: 0 },
+  { brined: false, hurt: 32 },
+])('a Slimebloat that dies brined: $brined', ({ brined, hurt }) => {
+  const kill = () => {
+    const bloat = facingPlayer('slimebloat', 3)
+    const neighbour = spawnEnemy('slimebloat', bloat.x + 1, bloat.z)
+    if (brined) brineEnemy(bloat, 1)
+    hitEnemy(bloat, 200, 0, PX, PZ, () => 1)
+    return { bloat, neighbour }
+  }
+
+  it(`does ${hurt} damage at its own feet`, () => {
+    const { bloat } = kill()
+    expect(burstDamage(bloat, bloat.x, bloat.z)).toBe(hurt)
+  })
+
+  it(brined ? 'leaves its neighbour alone' : 'catches its neighbour', () => {
+    const { bloat, neighbour } = kill()
+    burstChain(bloat, [bloat, neighbour], () => 1)
+    expect(neighbour.mind.hp < 90).toBe(!brined)
+  })
+})
+
+describe('brine against plating', () => {
+  it('burns a Shellback from the front as fast as from anywhere', () => {
+    const shellback = facingPlayer('shellback', 4)
+    expect(armourScale(shellback, PX, PZ)).toBeLessThan(1)
+    brineEnemy(shellback, 0)
+    for (let tick = 0; tick < 60; tick++) updateEnemy(shellback, hall, PX, PZ, STEP)
+    expect(shellback.mind.hp).toBeCloseTo(65 - 12, 6)
   })
 })

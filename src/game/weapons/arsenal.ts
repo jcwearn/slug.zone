@@ -210,7 +210,9 @@ export function fire(arsenal: Arsenal, rng: () => number): FireResult {
   const loaded = hasAmmoFor(arsenal, def)
   // Ahead of the cooldown, so a tick spent waiting on it still counts as held.
   if (loaded) arsenal.pulled = true
-  if (arsenal.cooldown > 0) return { fired: false, reason: 'cooldown' }
+  // Past float error: three steps off 0.05 leave a sliver, which would cost the
+  // Ice Melter a fourth tick on every droplet.
+  if (arsenal.cooldown > EPSILON) return { fired: false, reason: 'cooldown' }
   if (!loaded) return { fired: false, reason: 'no-ammo' }
   if (!spunUp(arsenal, def)) return { fired: false, reason: 'spinning' }
 

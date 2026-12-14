@@ -23,6 +23,7 @@ import { ENEMIES } from './enemies/definitions.ts'
 import { aimDirection } from './player/aim.ts'
 import {
   armourScale,
+  brineEnemy,
   burstChain,
   burstDamage,
   enemyCylinder,
@@ -36,6 +37,7 @@ import {
 import { activeDef } from './enemies/fsm.ts'
 import { nearestHit, verticalAutoAim } from './enemies/hitscan.ts'
 import { Globs } from './enemies/projectiles.ts'
+import { Droplets } from './weapons/droplets.ts'
 import { atExit, createSession, tickRun } from './session.ts'
 
 /**
@@ -75,6 +77,10 @@ const SWARM_SEEN = 3
 /** Salt the bot arrives with when it carries a weapon in. */
 const CARRIED_COARSE = 20
 const CARRIED_FINE = 40
+const CARRIED_BRINE = 100
+/** What the bot reaches for the Ice Melter against, and from how near. */
+const BRINE_FOR = new Set(['slimebloat', 'shellback'])
+const MELTER_REACH = 5.5
 
 /** Yaw that points from (fromX,fromZ) at (toX,toZ), player convention. */
 const facing = (fromX: number, fromZ: number, toX: number, toZ: number) =>
@@ -139,8 +145,9 @@ interface Report {
 
 /**
  * The bot arrives holding what a player who finished the level before would:
- * the Grinder from the second level on, and the Sprinkler from the third,
- * since the second is where it is found. `saltOnly` instead leaves every weapon
+ * the Grinder from the second level on, the Sprinkler from the third, since
+ * the second is where it is found, and the Ice Melter from the fourth, since it
+ * lies on the third. `saltOnly` instead leaves every weapon
  * on the floor, which is the pistol start a player gets after dying: a level
  * has to be beatable that way.
  */
@@ -174,7 +181,12 @@ function play(source: (typeof LEVELS)[number], { saltOnly = false } = {}): Repor
       arsenal.owned.add('sprinkler')
       arsenal.ammo.fine = CARRIED_FINE
     }
+    if (at >= 3) {
+      arsenal.owned.add('icemelter')
+      arsenal.ammo.brine = CARRIED_BRINE
+    }
   }
+  const droplets = new Droplets()
 
   const held = new Set<Action>()
   const input = {
@@ -277,22 +289,37 @@ function play(source: (typeof LEVELS)[number], { saltOnly = false } = {}): Repor
       const flat = Math.hypot(threat.x - player.x, threat.z - player.z) * s
       const midY = (threat.def.height * level.wallHeight) / 2
       player.pitch = Math.atan2(midY - space.eyeY(EYE_HEIGHT), Math.max(flat, 1e-6))
-      // The Sprinkler into a swarm, the Grinder up close, the Shaker otherwise,
-      // each while there is salt for it. Refused while it is already up or a
-      // switch is in flight.
+      // The Sprinkler into a swarm, the Ice Melter on a bloat or a Shellback it
+      // can reach, the Grinder up close, the Shaker otherwise, each while there
+      // is salt for it. Refused while it is already up or a switch is in flight.
       const swarm = inSight.filter((e) => e.def.id === 'grub').length >= SWARM_SEEN
       const close = flat / s <= GRINDER_REACH
       const loaded = (id: string) => arsenal.owned.has(id) && hasAmmoFor(arsenal, WEAPONS[id])
+      const soak = BRINE_FOR.has(threat.def.id) && flat / s <= MELTER_REACH
       selectWeapon(
         arsenal,
         swarm && loaded('sprinkler')
           ? 'sprinkler'
-          : close && loaded('grinder')
-            ? 'grinder'
-            : 'saltshaker',
+          : soak && loaded('icemelter')
+            ? 'icemelter'
+            : close && loaded('grinder')
+              ? 'grinder'
+              : 'saltshaker',
       )
-      const result = fire(arsenal, rng)
-      if (result.fired) {
+      // A player does not spray at something past where the brine lands.
+      const reaches =
+        !WEAPONS[arsenal.current].droplet || flat / s <= WEAPONS[arsenal.current].range
+      const result = reaches ? fire(arsenal, rng) : { fired: false as const }
+      if (result.fired && result.def!.droplet) {
+        const targets = alive.map((enemy) => ({
+          target: enemy,
+          cylinder: enemyCylinder(enemy, s, level.wallHeight),
+        }))
+        const shooter = { ...player, eyeY: space.eyeY(EYE_HEIGHT) }
+        for (const offset of result.angles!) {
+          droplets.launch(result.def!, shooter, offset, s, targets, 0.25)
+        }
+      } else if (result.fired) {
         const targets = alive.map((enemy) => ({
           target: enemy,
           cylinder: enemyCylinder(enemy, s, level.wallHeight),
@@ -379,6 +406,18 @@ function play(source: (typeof LEVELS)[number], { saltOnly = false } = {}): Repor
         // A key changes what is reachable, so the plan is now stale.
         replan = 0
       }
+    }
+
+    for (const outcome of droplets.step(
+      level,
+      STEP,
+      targetable(live).map((enemy) => ({
+        target: enemy,
+        cylinder: enemyCylinder(enemy, s, level.wallHeight),
+      })),
+    )) {
+      if (outcome.kind !== 'hit') continue
+      brineEnemy(outcome.target, outcome.damage * armourScale(outcome.target, player.x, player.z))
     }
 
     const before = health.hp + health.armour
@@ -506,6 +545,7 @@ function duel(
   // back that happens to be turned.
   for (const foe of foes) foe.facing = facing(foe.x, foe.z, player.x, player.z)
   const globs = new Globs()
+  const droplets = new Droplets()
   const held = new Set<Action>()
   const input = { isDown: (a: Action) => held.has(a), consumeLook: () => ({ yaw: 0, pitch: 0 }) }
 
@@ -540,8 +580,20 @@ function duel(
     held.add(Math.floor(t / 3) % 2 === 0 ? 'left' : 'right')
     if (distanceTo(nearest) > start) held.add('forward')
 
-    const shot = fire(arsenal, rng)
-    if (shot.fired) {
+    const def = WEAPONS[weapon]
+    // A player does not spray at something past where the brine lands.
+    const reaches = !def.droplet || distanceTo(nearest) <= def.range
+    const shot = reaches ? fire(arsenal, rng) : { fired: false as const }
+    if (shot.fired && def.droplet) {
+      const targets = alive.map((foe) => ({
+        target: foe,
+        cylinder: enemyCylinder(foe, s, arena.wallHeight),
+      }))
+      const shooter = { ...player, eyeY: space.eyeY(EYE_HEIGHT) }
+      for (const offset of shot.angles!) {
+        droplets.launch(def, shooter, offset, s, targets, 0.25)
+      }
+    } else if (shot.fired) {
       const targets = alive.map((foe) => ({
         target: foe,
         cylinder: enemyCylinder(foe, s, arena.wallHeight),
@@ -572,6 +624,18 @@ function duel(
 
     const blockers = targetable(foes).map((e) => ({ x: e.x, z: e.z, radius: e.def.radius }))
     updatePlayer(player, arena, input, STEP, blockers)
+
+    for (const outcome of droplets.step(
+      arena,
+      STEP,
+      targetable(foes).map((foe) => ({
+        target: foe,
+        cylinder: enemyCylinder(foe, s, arena.wallHeight),
+      })),
+    )) {
+      if (outcome.kind !== 'hit') continue
+      brineEnemy(outcome.target, outcome.damage * armourScale(outcome.target, player.x, player.z))
+    }
 
     for (const foe of foes) {
       burst(foe)
@@ -699,6 +763,28 @@ describe('the Sprinkler against a swarm of Grubs', () => {
     const sprinkler = score('sprinkler', 'grub', start, SWARM)
     expect(sprinkler).toBeLessThan(score('saltshaker', 'grub', start, SWARM))
     expect(sprinkler).toBeLessThan(score('grinder', 'grub', start, SWARM))
+  })
+})
+
+// The approved gunplay plan: the Ice Melter is the best answer to the
+// Slimebloat, by taking away its burst, and to the Shellback, by going through
+// its plating. A lone bloat still out of burst reach dies sooner to the
+// Grinder, so the bloat fights here start inside the burst radius.
+describe('the Ice Melter against what it is for', () => {
+  const rivals = Object.keys(WEAPONS).filter((w) => w !== 'icemelter')
+
+  it.each([1.5, 2])('is the best answer to a Slimebloat %f cells off', (start) => {
+    const melter = score('icemelter', 'slimebloat', start)
+    for (const rival of rivals) {
+      expect(melter, rival).toBeLessThan(score(rival, 'slimebloat', start))
+    }
+  })
+
+  it.each([3, 6, 12])('is the best answer to a Shellback %i cells off', (start) => {
+    const melter = score('icemelter', 'shellback', start)
+    for (const rival of rivals) {
+      expect(melter, rival).toBeLessThan(score(rival, 'shellback', start))
+    }
   })
 })
 

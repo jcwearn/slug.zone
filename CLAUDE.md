@@ -118,7 +118,28 @@ the white flash and pushes the creature by `WeaponDef.knockback` per point of
 damage, divided by its radius squared; `updateEnemy` plays the push out as a
 slide through `moveWithCollision`. main.ts, the bot and the duels all call it, so
 a second path to `damage` for a shot would skip the flash and the push. The dead
-do not slide. A burst calls `damage` itself: it flashes and does not push.
+do not slide. Two things deliberately do not go through it: a burst calls
+`damage` itself, so it flashes and does not push, and the Ice Melter's droplets
+land through `brineEnemy`, with no flash, no knockback and no pain roll. Twenty
+of those a second would leave a creature white and stuck at the muzzle.
+
+**The Ice Melter is the one weapon that is not hitscan.** `weapons/droplets.ts`
+flies its droplets on an arc, and the game, the bot and the duels all launch and
+step that same pool. Land them BEFORE the creature loop, for the reason under
+`justDied` below. `clear()` the pool wherever a level is rebuilt.
+
+**Brine lives on the mind, and dying in it is different.** `EnemyMind.brine` is
+the seconds left; `step` takes the damage and the slow from it. It ignores
+plating because plating is applied at the shot and brine is not a shot (the
+droplet's own 1 point is, and plating does take that). A creature that is dead
+with brine left is `shrivelled`: no burst, no gib. A corpse keeps its brine for
+exactly that reason, so nothing may wind it down after death. `render.ts` poses
+a brined creature from a bleached copy of each material, which has to be passed
+through `lightMaterial` again because `clone()` drops the shader hook.
+
+**A weapon's cooldown is compared against an epsilon.** 0.05 s is three ticks,
+and three subtractions of 1/60 leave a positive residue, which made the Ice
+Melter fire every fourth tick.
 
 **A volley is ONE hit.** `resolveVolley` sums a shotgun's pellets per creature
 and applies the total in a single `hitEnemy` call. Applying pellets individually
@@ -247,6 +268,12 @@ weapon's problem before it is the test's. A creature that comes in numbers needs
 a pack in the matrix: the Sprinkler wins nothing one on one, because a single
 Grub dies to one Grinder blast before it has spun up. Its fight is the swarm of
 six, which it pins while the others are being chewed.
+
+**The Ice Melter beats the Slimebloat only up close.** 90 HP against 32 damage a
+second is nearly three seconds, so from 3 cells the Grinder's one-blow kill is
+quicker. Inside the burst radius, where that kill costs health, the melter is
+far ahead, and its test holds it at 1.5 and 2 cells. Against the Shellback it is
+held at 3, 6 and 12.
 
 **`fire()` is called on EVERY tick the trigger is held, refused or not.** That
 call is how the arsenal knows the trigger is down: it feeds the Sprinkler's

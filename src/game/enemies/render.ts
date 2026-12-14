@@ -51,8 +51,11 @@ export interface EnemyView {
   group: THREE.Group
   /** Squashes on pain and collapses on death. */
   body: THREE.Group
-  /** Every part that turns white when hit, with the material it wears otherwise. */
-  skin: { mesh: THREE.Mesh; material: THREE.Material | THREE.Material[] }[]
+  /**
+   * Every part that turns white when hit and pale in brine, with the material
+   * it wears otherwise.
+   */
+  skin: { mesh: THREE.Mesh; material: THREE.Material }[]
   /** The two eyeballs, placed by each shape's `Head`; `pupils` pairs by index. */
   eyes: THREE.Mesh[]
   /** The two pupils, swung by the googly pendulum below. */
@@ -73,6 +76,28 @@ export interface EnemyView {
    * and "has no history".
    */
   seeded: boolean
+}
+
+/** How much of its size a brined creature keeps. */
+export const BRINED_SCALE = 0.9
+/** What a brined creature's colours are bleached toward, and how far. */
+const BRINE_PALE = new THREE.Color(0xe4fbf6)
+const BRINE_MIX = 0.45
+
+/** One bleached copy of each material, made the first time it is needed. */
+const bleachedCopies = new Map<THREE.Material, THREE.Material>()
+
+function bleached(material: THREE.Material): THREE.Material {
+  let copy = bleachedCopies.get(material)
+  if (!copy) {
+    // A clone drops the shader hook that reads the level's lamps, so the copy
+    // is taught it again or a brined creature goes dark under one.
+    const lit = material.clone() as THREE.MeshLambertMaterial
+    lit.color.lerp(BRINE_PALE, BRINE_MIX)
+    copy = lightMaterial(lit, 'body')
+    bleachedCopies.set(material, copy)
+  }
+  return copy
 }
 
 /** Ticks a creature stays white after a hit. */
@@ -340,7 +365,7 @@ export function buildEnemyView(def: EnemyDef): EnemyView {
   const skin: EnemyView['skin'] = []
   body.traverse((part) => {
     if (part instanceof THREE.Mesh && !pupils.includes(part)) {
-      skin.push({ mesh: part, material: part.material })
+      skin.push({ mesh: part, material: part.material as THREE.Material })
     }
   })
 
@@ -378,10 +403,13 @@ export function poseEnemy(
 
   view.group.position.set(enemy.x * cellSize, 0, enemy.z * cellSize)
   view.group.rotation.y = enemy.facing
-  view.group.scale.setScalar(scale)
+  const brined = mind.brine > 0
+  view.group.scale.setScalar(brined ? scale * BRINED_SCALE : scale)
 
   const lit = enemy.hitAge <= FLASH_TICKS
-  for (const part of view.skin) part.mesh.material = lit ? HIT_WHITE : part.material
+  for (const part of view.skin) {
+    part.mesh.material = lit ? HIT_WHITE : brined ? bleached(part.material) : part.material
+  }
 
   if (mind.state === 'dying' || mind.state === 'dead') {
     // Deflate into a puddle. `timer` counts down through dyingTime, so this
@@ -394,7 +422,8 @@ export function poseEnemy(
     // the correct look and the one that cannot clip.
     const t =
       mind.state === 'dead' ? 1 : 1 - Math.max(0, mind.timer) / Math.max(def.dyingTime, 1e-6)
-    const spread = 1 + t * 0.8
+    // Brined ones draw in on themselves instead of spreading.
+    const spread = brined ? 1 - t * 0.45 : 1 + t * 0.8
     view.body.scale.set(spread, Math.max(0.1, 1 - t * 0.9), spread * 1.1)
     view.body.rotation.z = 0
     view.body.position.y = 0
@@ -435,6 +464,8 @@ export function disposeEnemyMeshes() {
     for (const m of mats) m.dispose()
   }
   shared.clear()
+  for (const m of bleachedCopies.values()) m.dispose()
+  bleachedCopies.clear()
 }
 
 /**
