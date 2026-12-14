@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { midi, STEPS_PER_BAR, type Note } from './notation.ts'
-import { arrange, songSeconds, type Song } from './song.ts'
+import { arrange, songSeconds, swung, type Song } from './song.ts'
 import { songFor, SONGS } from './songs/index.ts'
 import { cellar } from './songs/cellar.ts'
 import { LEVELS } from '../world/levels/index.ts'
 
 /**
- * The songs, asserted: that they are put together soundly, and for The Damp
- * Cellar its length, its sections, where the drums arrive and thin out, and how
- * the tune states itself and comes back.
+ * The songs, asserted: that they are put together soundly; for each level's song
+ * its tempo, length, contrast and the episode's shared motif; and for The Damp
+ * Cellar its sections, where the drums arrive and thin out, and how the tune
+ * states itself and comes back.
  *
  * Whether any of it is good is not something a test can tell you.
  */
@@ -249,5 +250,109 @@ describe('The Damp Cellar', () => {
 
   it('ends at home, on A', () => {
     expect(song.lead[song.lead.length - 1].pitch % 12).toBe(midi('a4') % 12)
+  })
+})
+
+/**
+ * The episode was asked to sound like one soundtrack: every level's song takes
+ * up the six notes The Damp Cellar opens on, in its own key and rhythm.
+ */
+describe('the episode', () => {
+  const opening = inSection(cellar(), cellar().lead, 'a').slice(0, 6)
+  const degrees = (notes: Note[], tonic: number) => notes.map((n) => (n.pitch - tonic + 120) % 12)
+  const rhythm = (notes: Note[]) => notes.map((n) => n.length).join()
+  const motif = degrees(opening, midi('a4'))
+  const statements = (song: Song, tonic: number) =>
+    song.lead
+      .map((_, i) => song.lead.slice(i, i + opening.length))
+      .filter((run) => degrees(run, tonic).join() === motif.join())
+
+  // Tempo and key as the approved plan set them for each level.
+  const PLAN = [
+    { id: 'sorting', bpm: 144, tonic: 'e4' },
+    { id: 'brine', bpm: 108, tonic: 'd4' },
+    { id: 'cold', bpm: 92, tonic: 'f#4' },
+    { id: 'nest', bpm: 150, tonic: 'c4' },
+  ]
+
+  it('gives each level its own song, The Damp Cellar first', () => {
+    expect(LEVELS.map((level) => level.music)).toEqual(['cellar', ...PLAN.map((p) => p.id)])
+  })
+
+  describe.each(PLAN)('$id', ({ id, bpm, tonic }) => {
+    const song = songFor(id)!
+    const lead = (section: string) => inSection(song, song.lead, section)
+    /** Each bar of a section's tune as pitches and rhythm, rests included. */
+    const bars = (section: string) => {
+      const byBar = new Map<number, string>()
+      for (const n of lead(section)) {
+        const bar = Math.floor(n.step / STEPS_PER_BAR)
+        byBar.set(bar, `${byBar.get(bar) ?? ''} ${n.step % STEPS_PER_BAR}:${n.pitch}:${n.length}`)
+      }
+      return [...byBar.values()]
+    }
+
+    it('keeps its tempo and runs 60 to 100 seconds', () => {
+      expect(song.bpm).toBe(bpm)
+      expect(songSeconds(song)).toBeGreaterThanOrEqual(60)
+      expect(songSeconds(song)).toBeLessThanOrEqual(100)
+    })
+
+    it('takes up the opening of The Damp Cellar in its own key and rhythm', () => {
+      const found = statements(song, midi(tonic))
+      expect(found.length).toBeGreaterThan(0)
+      expect(rhythm(found[0])).not.toBe(rhythm(opening))
+    })
+
+    it('has a B section that borrows no bar from A', () => {
+      const a = bars('a')
+      expect(bars('b').length).toBeGreaterThan(0)
+      expect(bars('b').filter((bar) => a.includes(bar))).toEqual([])
+    })
+
+    it('brings A back changed, on the same opening note', () => {
+      expect(bars('return')).not.toEqual(bars('a'))
+      expect(lead('return')[0].pitch).toBe(lead('a')[0].pitch)
+    })
+  })
+
+  it('runs a machine groove on The Sorting Floor, chords only off the beat', () => {
+    const song = songFor('sorting')!
+    for (const note of inSection(song, song.harmony, 'a')) expect(note.step % 4).toBe(2)
+  })
+
+  it('shuffles The Brine Vats and no other level', () => {
+    expect(LEVELS.filter((l) => songFor(l.music)!.swing > 0).map((l) => l.music)).toEqual(['brine'])
+  })
+
+  it('walks the bass under The Brine Vats, a new note on every beat', () => {
+    const song = songFor('brine')!
+    const notes = inSection(song, song.bass, 'a')
+    const beats = notes.filter((n) => n.step % 4 === 0)
+    expect(beats).toHaveLength(8 * 4)
+    for (let i = 1; i < beats.length; i++) expect(beats[i].pitch).not.toBe(beats[i - 1].pitch)
+  })
+
+  it('brings the drums into The Cold Store late', () => {
+    const song = songFor('cold')!
+    expect(inSection(song, song.drums, 'intro')).toEqual([])
+    expect(inSection(song, song.drums, 'a')).toEqual([])
+    expect(inSection(song, song.drums, 'b').length).toBeGreaterThan(0)
+  })
+
+  it('saves its fastest song for The Nest, the last push', () => {
+    const tempos = LEVELS.map((level) => songFor(level.music)!.bpm)
+    expect(Math.max(...tempos.slice(0, -1))).toBeLessThan(tempos[tempos.length - 1])
+  })
+})
+
+describe('the shuffle', () => {
+  it('leaves the beat alone and delays the off-beats toward the triplet', () => {
+    // At full shuffle the off-beat eighth lands two thirds into the beat.
+    expect([0, 1, 2, 3, 4].map((step) => swung(step, 1))).toEqual([0, 1, 2 + 2 / 3, 3 + 1 / 3, 4])
+  })
+
+  it('does nothing to a straight song', () => {
+    expect([0, 1, 2, 3].map((step) => swung(step, 0))).toEqual([0, 1, 2, 3])
   })
 })

@@ -11,6 +11,8 @@ export interface Song {
   id: string
   title: string
   bpm: number
+  /** 0 is straight, 1 a full triplet shuffle. */
+  swing: number
   bars: number
   sections: Section[]
   /** The tune: pulse channel one. Monophonic, like every channel here. */
@@ -37,11 +39,18 @@ export interface SectionScore {
 
 /** Lay the sections end to end. */
 export function arrange(
-  about: { id: string; title: string; bpm: number; allowedClashes?: string[] },
+  about: {
+    id: string
+    title: string
+    bpm: number
+    swing?: number
+    allowedClashes?: string[]
+  },
   scores: SectionScore[],
 ): Song {
   const song: Song = {
     ...about,
+    swing: about.swing ?? 0,
     allowedClashes: about.allowedClashes ?? [],
     bars: 0,
     sections: [],
@@ -71,6 +80,17 @@ export function arrange(
   }
 
   return song
+}
+
+/**
+ * Where a step is played once shuffled, still in sixteenths: the off-beat
+ * eighth moves towards the last triplet and the sixteenth after it moves half
+ * as far. Beats stay put, so bars and loop points do too.
+ */
+export function swung(step: number, swing: number): number {
+  const inBeat = step % 4
+  const late = inBeat === 2 ? (swing * 2) / 3 : inBeat === 3 ? swing / 3 : 0
+  return step + late
 }
 
 /** Seconds per sixteenth. */

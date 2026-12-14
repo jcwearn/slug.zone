@@ -9,7 +9,7 @@
 
 import * as Tone from 'tone'
 import { midiToHz, STEPS_PER_BAR, type DrumVoice, type Hit, type Note } from './notation.ts'
-import { stepSeconds, type Song } from './song.ts'
+import { stepSeconds, swung, type Song } from './song.ts'
 import { lfsrNoise, noiseRate, pulsePartials } from './waves.ts'
 
 /**
@@ -56,7 +56,7 @@ export interface Band {
   silence(): void
 }
 
-/** Sixteenths to Tone's bars:beats:sixteenths. */
+/** Sixteenths, possibly fractional, to Tone's bars:beats:sixteenths. */
 const at = (step: number): string =>
   `${Math.floor(step / 16)}:${Math.floor((step % 16) / 4)}:${step % 4}`
 
@@ -187,7 +187,7 @@ export function createBand(startLevel: number): Band {
         (time, item) => {
           if (time >= context.currentTime - LATE_SECONDS) play(time, item as T)
         },
-        items.map((item) => [at(item.step), item] as [string, T]),
+        items.map((item) => [at(swung(item.step, song.swing)), item] as [string, T]),
       )
       scheduled.loop = true
       scheduled.loopEnd = at(song.bars * STEPS_PER_BAR)
@@ -196,7 +196,10 @@ export function createBand(startLevel: number): Band {
     }
 
     const sound = (synth: Tone.Synth, note: Note, time: number, legato: number) => {
-      const duration = note.length * seconds * legato
+      // Measured between the shuffled ends, so a delayed note does not run into
+      // the next one on the same voice.
+      const end = swung(note.step + note.length, song.swing)
+      const duration = (end - swung(note.step, song.swing)) * seconds * legato
       synth.portamento = note.slide ? SLIDE_SECONDS : 0
       synth.triggerAttackRelease(midiToHz(note.pitch), duration, time, note.velocity)
       return duration

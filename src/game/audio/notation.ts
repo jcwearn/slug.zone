@@ -106,6 +106,7 @@ const QUALITIES: Record<string, number[]> = {
   m: [0, 3, 7],
   '7': [0, 4, 7, 10],
   m7: [0, 3, 7, 10],
+  madd9: [0, 3, 7, 14],
   maj7: [0, 4, 7, 11],
   sus4: [0, 5, 7],
   dim: [0, 3, 6],
@@ -218,6 +219,25 @@ export function arpLine(
         step: index * STEPS_PER_BAR + step,
         pitch: rootAbove(current, floor) + interval,
         length: every * gate,
+        velocity,
+      })
+    }
+  })
+
+  return { bars: chords.length, events }
+}
+
+/** Short stabs on the off-beats, alternating the chord's third and fifth. */
+export function offbeats(chords: Chord[][], floor: number, velocity: number): Part<Note> {
+  const events: Note[] = []
+
+  chords.forEach((bar, index) => {
+    for (const [k, step] of [2, 6, 10, 14].entries()) {
+      const current = chordAt(bar, step)
+      events.push({
+        step: index * STEPS_PER_BAR + step,
+        pitch: rootAbove(current, floor) + current.tones[k % 2 === 0 ? 1 : 2],
+        length: 1,
         velocity,
       })
     }
