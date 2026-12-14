@@ -54,7 +54,17 @@ export interface Band {
   schedule(song: Song): Tone.Part[]
   /** Cut any drum hit still sounding or queued. */
   silence(): void
+  /**
+   * Bring the drums or the chord voice in or out. A join takes 10 ms and ends
+   * at `time`, whatever `fade` says; a departure starts at `time` and takes
+   * `fade` seconds. Until called they play.
+   */
+  setDrums(on: boolean, time: number, fade: number): void
+  setChords(on: boolean, time: number, fade: number): void
 }
+
+/** Short enough that the downbeat lands whole, long enough not to click. */
+const JOIN_SECONDS = 0.01
 
 /** Sixteenths, possibly fractional, to Tone's bars:beats:sixteenths. */
 const at = (step: number): string =>
@@ -112,7 +122,21 @@ export function createBand(startLevel: number): Band {
   vibratoDepth.connect(lead.detune)
 
   const harmony = pulse(0.125, { attack: 0.004, decay: 0.16, sustain: 0.28, release: 0.08 }, 0)
-  harmony.chain(new Tone.Panner(-0.35), soften)
+  // The fight layer's two voices each pass through one of these, to be switched.
+  const chords = new Tone.Gain(1)
+  chords.connect(soften)
+  const percussion = new Tone.Gain(1)
+  percussion.connect(room)
+  harmony.chain(new Tone.Panner(-0.35), chords)
+  // Chrome stops computing a gain that nothing is feeding, which leaves a fade
+  // where it stood: the chords then leak or go missing when notes next arrive,
+  // as in a break with none written. Silence that never stops keeps both fed.
+  for (const bus of [chords, percussion]) {
+    const feed = context.createConstantSource()
+    feed.offset.value = 0
+    Tone.connect(feed, bus)
+    feed.start()
+  }
 
   const bass = new Tone.Synth({
     oscillator: { type: 'triangle' },
@@ -123,7 +147,7 @@ export function createBand(startLevel: number): Band {
 
   const kit = new Tone.Gain(Tone.dbToGain(-9))
   const kitTone = new Tone.Filter({ type: 'lowpass', frequency: 9750 })
-  kit.chain(kitTone, room)
+  kit.chain(kitTone, percussion)
   const hats = new Tone.Panner(0.25)
   hats.connect(kit)
 
@@ -249,5 +273,27 @@ export function createBand(startLevel: number): Band {
     volume.gain.value = next
   }
 
-  return { setLevel, ready: room.ready, schedule, silence }
+  const switchFor = ({ gain }: Tone.Gain) => {
+    let playing = true
+    return (on: boolean, time: number, fade: number) => {
+      // Asked on every bar line, so an unchanged answer must not restart a fade.
+      if (on === playing) return
+      playing = on
+      const length = on ? JOIN_SECONDS : fade
+      // A join ends on the bar line and a departure starts from it.
+      const from = on ? time - length : time
+      gain.cancelScheduledValues(from)
+      gain.setValueAtTime(on ? 0 : 1, from)
+      gain.linearRampToValueAtTime(on ? 1 : 0, from + length)
+    }
+  }
+
+  return {
+    setLevel,
+    ready: room.ready,
+    schedule,
+    silence,
+    setDrums: switchFor(percussion),
+    setChords: switchFor(chords),
+  }
 }

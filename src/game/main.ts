@@ -90,8 +90,17 @@ import {
   playTell,
   unlockAudio,
 } from './audio/sfx.ts'
-import { musicVolume, setMusicVolume, startMusic, toggleMusic, wakeMusic } from './audio/music.ts'
+import {
+  calmMusic,
+  musicVolume,
+  setMusicVolume,
+  setThreat,
+  startMusic,
+  toggleMusic,
+  wakeMusic,
+} from './audio/music.ts'
 import { trackFor } from './audio/cue.ts'
+import { threatNear } from './audio/fight.ts'
 
 const canvas = document.querySelector<HTMLCanvasElement>('#viewport')
 if (!canvas) throw new Error('#viewport canvas missing')
@@ -243,7 +252,9 @@ const input = new Input(canvas, () => {
 /** Cheap enough for every tick: asking for the track already on does nothing. */
 function cueMusic(): void {
   const enemies = world.live.map((l) => l.enemy)
-  startMusic(trackFor(world.level.music, after, health.dead, enemies))
+  const track = trackFor(world.level.music, after, health.dead, enemies)
+  // Only a level's own song waits for a fight: the others play whole.
+  startMusic(track, { fights: track === world.level.music })
 }
 
 const deathScreen = document.querySelector<HTMLElement>('#dead')
@@ -265,6 +276,7 @@ function beginLevel(): void {
   droplets.clear()
   blocks.clear()
   blockRenderer.clear()
+  calmMusic()
   notice = { text: '', colour: '' }
   noticeTimer = 0
   snarlTimer = 0
@@ -372,6 +384,8 @@ function lockedMessage(key: string): string {
  */
 function completeLevel(): void {
   finishLevel(session)
+  // Nothing reads the fight behind the tally, and you can leave one running.
+  setThreat(false)
   // Nothing ticks the feel behind the tally, so a shake or a climb caught
   // mid-flight would hold the frozen picture askew.
   Object.assign(feel, createFeel())
@@ -646,6 +660,7 @@ new Loop({
 
     if (health.dead) {
       session.phase = 'dead'
+      setThreat(false)
       Object.assign(feel, createFeel())
       deathScreen?.classList.remove('hidden')
       // Fire restarts. The button is already down from whatever killed you, so
@@ -869,6 +884,14 @@ new Loop({
         rng,
       )
     }
+
+    setThreat(
+      threatNear(
+        world.live.map((l) => l.enemy),
+        player.x,
+        player.z,
+      ),
+    )
 
     for (const outcome of globs.step(
       world.level,

@@ -499,6 +499,19 @@ whether a tune is good.
 another channel. A clash that is meant goes in that song's `allowedClashes`,
 worded as the failure reports it; an allowance that stops matching fails too.
 
+A level's music plays in two layers: lead and bass always, drums and the chord
+voice in a fight. The chord voice also plays through bars where the lead rests,
+so an intro is never a bass on its own. `audio/fight.ts` decides and is tested:
+a living creature within `FIGHT_RADIUS` cells that is hunting you (`isUnaware`
+is false) joins the layer at the next bar line, and `HOLD_BARS` quiet bars take
+it out. It asks about distance because a hunter follows the last sighting from
+anywhere. `startMusic` plays a song whole; `main.ts` passes `fights` for a
+level's music and reports the threat each tick.
+
+`chip.ts` feeds both of the layer's gains a silent source. Chrome stops
+computing a gain nothing is feeding, so a fade would stall through a break with
+no notes and leak or swallow the chords when they came back.
+
 `audio/chip.ts` is the four voices and `audio/music.ts` the player; neither is
 tested. `chip.ts` runs the same in an offline context, which is how to render a
 song and measure it: the default volume is meant to sit near -25 LUFS
