@@ -1,10 +1,12 @@
-import { aimDirection } from '../player/aim.ts'
+import { aimDirection, shotEndpoint } from '../player/aim.ts'
 import { aimTarget, rayCylinder, type HitCandidate } from '../enemies/hitscan.ts'
+import { raycast } from '../engine/collision.ts'
 import { isSolid, type Level } from '../world/level.ts'
+import { worldSpace } from '../world/space.ts'
 import type { WeaponDef } from './types.ts'
 
 /**
- * Brine droplets in flight.
+ * Things thrown through the air: brine droplets and salt blocks.
  *
  * Unlike every other shot these take time to arrive and fall on the way, so
  * the launch and the flight live here where the game, the level bot and the
@@ -36,14 +38,30 @@ export interface Droplet {
   life: number
 }
 
+export interface Point {
+  x: number
+  y: number
+  z: number
+}
+
+/**
+ * `x`, `y`, `z` are where the tick left it. `contact` is where it touched: on
+ * the creature or the floor, or the last open air before a wall, which is
+ * where a blast has to start from to be on the right side of it.
+ */
 export type DropletOutcome<T> =
-  | { kind: 'hit'; target: T; damage: number; x: number; y: number; z: number }
-  | { kind: 'splash'; x: number; y: number; z: number }
+  | { kind: 'hit'; target: T; damage: number; x: number; y: number; z: number; contact: Point }
+  | { kind: 'splash'; x: number; y: number; z: number; contact: Point }
 
 /** Where the muzzle is from the eye: to the right, ahead and below. */
 const MUZZLE_RIGHT = 0.35
 const MUZZLE_AHEAD = 0.5
 const MUZZLE_DROP = 0.22
+
+/** A block always meets a surface; this only bounds one that somehow does not. */
+const LOB_LIFE = 10
+/** Shortest flight a lob is solved for, so a throw at your feet is not flung. */
+const LOB_MIN_TIME = 0.05
 
 /** Twenty a second flying for under a second, with room to spare. */
 const MAX_DROPLETS = 48
@@ -117,6 +135,85 @@ export class Droplets {
     droplet.life = reach / speed
   }
 
+  /**
+   * Throw one block of `def` so that it comes down where the crosshair is.
+   *
+   * Aimed along a heading that crosses a creature, it goes for the middle of
+   * that creature, as vertical aim assist does for a shot. Aimed past every
+   * creature it lands on the floor or wall pointed at, which is how a block is
+   * put behind something plated.
+   */
+  lob<T>(
+    def: WeaponDef,
+    shooter: Shooter,
+    level: Level,
+    targets: Iterable<HitCandidate<T>>,
+    cone: number,
+  ): void {
+    const { speed, gravity } = def.lob!
+    const s = level.cellSize
+    const reach = def.range * s
+    const space = worldSpace(level)
+    const aim = aimDirection(shooter.yaw, shooter.pitch)
+    const eyeX = shooter.x * s
+    const eyeZ = shooter.z * s
+    const flatAim = Math.hypot(aim.x, aim.z) || 1
+    const hx = aim.x / flatAim
+    const hz = aim.z / flatAim
+
+    const ahead = [...targets].filter(({ cylinder }) => {
+      const dx = cylinder.x - eyeX
+      const dz = cylinder.z - eyeZ
+      return dx * hx + dz * hz > 0 && Math.abs(dx * hz - dz * hx) <= cylinder.radius
+    })
+    const wall = raycast(level, shooter.x, shooter.z, hx, hz, def.range)
+    const wallFlat = wall ? wall.distance * s : Infinity
+    const target = aimTarget(
+      eyeX,
+      shooter.eyeY,
+      eyeZ,
+      aim.x,
+      aim.y,
+      aim.z,
+      ahead,
+      Math.min(reach, wallFlat),
+      cone,
+    )
+
+    let flatTo: number
+    let heightTo: number
+    if (target) {
+      flatTo = target.flat
+      heightTo = shooter.eyeY + target.rise
+    } else {
+      const end = shotEndpoint(shooter.eyeY, aim, wallFlat, reach, space.floorY, space.ceilingY)
+      flatTo = end.distance * flatAim
+      heightTo = shooter.eyeY + aim.y * end.distance
+    }
+
+    const x = eyeX + Math.cos(shooter.yaw) * MUZZLE_RIGHT + aim.x * MUZZLE_AHEAD
+    const z = eyeZ - Math.sin(shooter.yaw) * MUZZLE_RIGHT + aim.z * MUZZLE_AHEAD
+    const y = shooter.eyeY - MUZZLE_DROP
+    // The muzzle is off to one side, so head for the point itself.
+    const toX = eyeX + hx * flatTo - x
+    const toZ = eyeZ + hz * flatTo - z
+    const flat = Math.hypot(toX, toZ) || 1
+    const time = Math.max(flat / speed, LOB_MIN_TIME)
+
+    const block = this.items[this.next]
+    this.next = (this.next + 1) % MAX_DROPLETS
+    block.active = true
+    block.x = x
+    block.y = y
+    block.z = z
+    block.vx = toX / time
+    block.vz = toZ / time
+    block.vy = (heightTo - y) / time + 0.5 * gravity * time
+    block.gravity = gravity
+    block.damage = def.damage
+    block.life = LOB_LIFE
+  }
+
   /** Advance every droplet and report the ones that landed. */
   step<T>(level: Level, dt: number, targets: HitCandidate<T>[]): DropletOutcome<T>[] {
     const outcomes: DropletOutcome<T>[] = []
@@ -149,22 +246,35 @@ export class Droplets {
         }
       }
 
+      const from = { x: droplet.x, y: droplet.y, z: droplet.z }
       droplet.x += stepX
       droplet.y += stepY
       droplet.z += stepZ
       droplet.life -= dt
       const at = { x: droplet.x, y: droplet.y, z: droplet.z }
 
+      /** The point `part` of the way along this tick's step. */
+      const along = (part: number): Point => ({
+        x: from.x + stepX * part,
+        y: from.y + stepY * part,
+        z: from.z + stepZ * part,
+      })
+      const walled = isSolid(level, Math.floor(droplet.x / s), Math.floor(droplet.z / s))
+
       if (struck) {
         droplet.active = false
-        outcomes.push({ kind: 'hit', target: struck.target, damage: droplet.damage, ...at })
-      } else if (
-        droplet.y <= 0 ||
-        droplet.y >= level.wallHeight ||
-        isSolid(level, Math.floor(droplet.x / s), Math.floor(droplet.z / s))
-      ) {
+        outcomes.push({
+          kind: 'hit',
+          target: struck.target,
+          damage: droplet.damage,
+          ...at,
+          contact: along(struck.distance / length),
+        })
+      } else if (droplet.y <= 0 || droplet.y >= level.wallHeight || walled) {
         droplet.active = false
-        outcomes.push({ kind: 'splash', ...at, y: Math.max(0, droplet.y) })
+        const surface = droplet.y <= 0 ? 0 : level.wallHeight
+        const contact = walled ? from : along((surface - from.y) / stepY)
+        outcomes.push({ kind: 'splash', ...at, y: Math.max(0, droplet.y), contact })
       } else if (droplet.life <= 1e-9) {
         droplet.active = false
       }

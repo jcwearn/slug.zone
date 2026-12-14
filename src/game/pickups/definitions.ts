@@ -4,11 +4,9 @@ import type { ItemDef } from './types.ts'
 /**
  * Everything you can pick up off the floor.
  *
- * The catalogue is deliberately limited to what the arsenal can actually use
- * today -- there is no `licks` ammo here, because the shipped
- * weapons are a Salt Shaker with no ammo pool at all, a Grinder that eats
- * `coarse`, a Sprinkler that eats `fine` and an Ice Melter that eats `brine`. An item that tops up a pool nothing spends is a pickup that
- * silently refuses itself, which reads as a broken pickup.
+ * The catalogue is deliberately limited to what the arsenal can actually use:
+ * an item that tops up a pool nothing spends is a pickup that silently refuses
+ * itself, which reads as a broken pickup.
  *
  * Nothing restores a bar in one go. A single item that fills you to the cap
  * removes the reason to look in the next room, which is the whole job the
@@ -132,6 +130,25 @@ export const ITEMS: Record<string, ItemDef> = {
     effect: { kind: 'weapon', weapon: 'icemelter', ammo: 'brine', amount: 100 },
     color: 0x3fd0c0,
     height: 0.2,
+    shape: 'gun',
+  },
+
+  lick: {
+    id: 'lick',
+    name: 'SALT LICK',
+    effect: { kind: 'ammo', ammo: 'licks', amount: 1 },
+    color: 0xf0c4b4,
+    height: 0.16,
+    shape: 'box',
+  },
+
+  saltlick: {
+    id: 'saltlick',
+    // Two of the three it can hold.
+    name: 'THE LICK LOBBER',
+    effect: { kind: 'weapon', weapon: 'saltlick', ammo: 'licks', amount: 2 },
+    color: 0xd8907c,
+    height: 0.22,
     shape: 'gun',
   },
 

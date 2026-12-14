@@ -85,4 +85,11 @@ export interface WeaponDef {
   droplet: { speed: number; gravity: number } | null
   /** How far a shot is heard, in cells of path distance through open doors. */
   noise: number
+  /**
+   * Throws a block that explodes on whatever it touches, or null for any other
+   * weapon. `speed` and `gravity` are as for a droplet. `radius` is in grid
+   * units: `damage` is dealt at the blast and falls to nothing that far from a
+   * body's edge.
+   */
+  lob: { speed: number; gravity: number; radius: number } | null
 }

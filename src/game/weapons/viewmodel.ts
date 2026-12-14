@@ -26,6 +26,9 @@ export class Viewmodel {
   private readonly sprinkler: THREE.Group
   private readonly head: THREE.Group
   private readonly melter: THREE.Group
+  private readonly lobber: THREE.Group
+  /** The block sitting in the lobber's cradle, gone while it reloads. */
+  private readonly loaded: THREE.Mesh
   private headSpeed = 0
   private readonly flash: THREE.Mesh
   private readonly crosshair = new Crosshair()
@@ -52,7 +55,11 @@ export class Viewmodel {
     this.sprinkler.visible = false
     this.melter = buildIceMelter()
     this.melter.visible = false
-    this.root.add(this.shaker, this.grinder, this.sprinkler, this.melter)
+    const lobber = buildLobber()
+    this.lobber = lobber.group
+    this.loaded = lobber.block
+    this.lobber.visible = false
+    this.root.add(this.shaker, this.grinder, this.sprinkler, this.melter, this.lobber)
 
     // Bottom-right, angled in. The offsets are eyeballed against the 320x200
     // target -- at this resolution a few pixels is a large move.
@@ -98,6 +105,9 @@ export class Viewmodel {
     this.grinder.visible = arsenal.current === 'grinder'
     this.sprinkler.visible = arsenal.current === 'sprinkler'
     this.melter.visible = arsenal.current === 'icemelter'
+    this.lobber.visible = arsenal.current === 'saltlick'
+    // Back in the cradle halfway through the cooldown, if there is one left.
+    this.loaded.visible = arsenal.ammo.licks > 0 && arsenal.cooldown < WEAPONS.saltlick.cooldown / 2
 
     // The head winds up with the trigger and coasts down after it, so the
     // spin-up is seen as well as waited for.
@@ -119,7 +129,9 @@ export class Viewmodel {
             ? [this.sprinkler, SPRINKLER_MUZZLE]
             : arsenal.current === 'icemelter'
               ? [this.melter, MELTER_MUZZLE]
-              : [this.shaker, SHAKER_MUZZLE]
+              : arsenal.current === 'saltlick'
+                ? [this.lobber, LOBBER_MUZZLE]
+                : [this.shaker, SHAKER_MUZZLE]
       if (this.flash.parent !== host) host.add(this.flash)
       this.flash.position.copy(muzzle)
 
@@ -176,6 +188,7 @@ const SHAKER_MUZZLE = new THREE.Vector3(0, 0.14, 0)
 const GRINDER_MUZZLE = new THREE.Vector3(0, 0.16, 0)
 const SPRINKLER_MUZZLE = new THREE.Vector3(0, 0.12, -0.03)
 const MELTER_MUZZLE = new THREE.Vector3(0, 0.1, -0.17)
+const LOBBER_MUZZLE = new THREE.Vector3(0, 0.1, -0.08)
 /** Radians a second at full spin, short of a turn per frame so it reads as turning. */
 const HEAD_SPEED = 17
 /** How fast the head loses that once the trigger is let go, per second. */
@@ -335,6 +348,38 @@ function buildIceMelter(): THREE.Group {
 
   group.rotation.x = 0.08
   return group
+}
+
+/** The lick lobber: a block of salt in an iron cradle on a short wooden stock. */
+function buildLobber(): { group: THREE.Group; block: THREE.Mesh } {
+  const group = new THREE.Group()
+  const iron = metal(0x55585f)
+  const wood = metal(0x6b4a2a)
+
+  const stock = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.05, 0.22), wood)
+  stock.position.set(0, -0.03, 0.01)
+  group.add(stock)
+
+  // Two cheeks holding the block, which is what no other weapon's outline has.
+  const cheekGeo = new THREE.BoxGeometry(0.018, 0.085, 0.13)
+  for (const side of [-1, 1]) {
+    const cheek = new THREE.Mesh(cheekGeo, iron)
+    cheek.position.set(side * 0.068, 0.02, -0.04)
+    group.add(cheek)
+  }
+
+  const block = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.095, 0.095), metal(0xf0c4b4))
+  block.position.set(0, 0.055, -0.05)
+  block.rotation.y = 0.12
+  group.add(block)
+
+  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.09, 0.05), metal(0x4a3220))
+  grip.position.set(0, -0.11, 0.05)
+  grip.rotation.x = 0.25
+  group.add(grip)
+
+  group.rotation.x = 0.12
+  return { group, block }
 }
 
 export const VIEWMODEL_ACCENT = LIME

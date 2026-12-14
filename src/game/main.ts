@@ -38,6 +38,8 @@ import { poseEnemy } from './enemies/render.ts'
 import { isAlive, shrivelled } from './enemies/fsm.ts'
 import { nearestHit, verticalAutoAim, type HitCandidate } from './enemies/hitscan.ts'
 import { Droplets } from './weapons/droplets.ts'
+import { landBlocks } from './weapons/blast.ts'
+import { BlockRenderer } from './weapons/blockrender.ts'
 import { WEAPONS } from './weapons/definitions.ts'
 import { DropletRenderer } from './weapons/dropletrender.ts'
 import { Globs } from './enemies/projectiles.ts'
@@ -53,12 +55,14 @@ import {
   tickArsenal,
 } from './weapons/arsenal.ts'
 import type { WeaponDef } from './weapons/types.ts'
-import { createFeel, kickFeel, shakeOffset, tickFeel } from './weapons/feel.ts'
+import { createFeel, kickFeel, shakeFeel, shakeOffset, tickFeel } from './weapons/feel.ts'
 import { Viewmodel } from './weapons/viewmodel.ts'
 import { Tracers } from './weapons/tracers.ts'
 import {
   playAlert,
   playCall,
+  playBoom,
+  playLob,
   playDryFire,
   playGib,
   playSquelch,
@@ -107,6 +111,10 @@ view.scene.add(tracers.mesh)
 const droplets = new Droplets()
 const dropletRenderer = new DropletRenderer(droplets.items.length)
 view.scene.add(dropletRenderer.mesh)
+
+const blocks = new Droplets()
+const blockRenderer = new BlockRenderer(blocks.items.length)
+view.scene.add(blockRenderer.group)
 
 const globs = new Globs()
 const globRenderer = new GlobRenderer(globs.items.length)
@@ -253,6 +261,8 @@ function beginLevel(): void {
 
   globs.clear()
   droplets.clear()
+  blocks.clear()
+  blockRenderer.clear()
   notice = { text: '', colour: '' }
   noticeTimer = 0
   snarlTimer = 0
@@ -525,6 +535,42 @@ function spray(weapon: WeaponDef, angles: number[]): void {
   }
 }
 
+/** Throw a salt block. It does its damage where it comes down. */
+function lob(weapon: WeaponDef): void {
+  const shooter = {
+    x: player.x,
+    z: player.z,
+    yaw: player.yaw,
+    pitch: player.pitch,
+    eyeY: world.space.eyeY(EYE_HEIGHT + player.eyeOffset),
+  }
+  blocks.lob(weapon, shooter, world.level, liveTargets(), AUTOAIM_CONE)
+}
+
+/** Cells off at which an explosion can no longer be felt. */
+const BLAST_FELT = 8
+
+/** Fly the blocks on one tick, and go off where they touch something. */
+function landLicks(dt: number): void {
+  const weapon = WEAPONS.saltlick
+  const enemies = world.live.map((l) => l.enemy)
+  const thrower = { x: player.x, z: player.z, radius: PLAYER_RADIUS }
+  for (const { at, self } of landBlocks(blocks, weapon, world.level, dt, enemies, thrower, rng)) {
+    const x = at.x / world.s
+    const z = at.z / world.s
+    if (self > 0) {
+      const result = damagePlayer(health, self)
+      if (result.died) playDeath()
+      else if (result.applied) playHurt(rng())
+    }
+    blockRenderer.explode(at, weapon.lob!.radius * world.s * 0.4)
+    // Debris in every direction, since there is no surface to scatter it off.
+    tracers.emitImpact(at.x, at.y, at.z, 0, 0, rng, weapon.grain, 48)
+    shakeFeel(feel, 1 - Math.hypot(x - player.x, z - player.z) / BLAST_FELT)
+    playBoom(rng())
+  }
+}
+
 /** Fly the brine on one tick and land whatever arrives. */
 function landDroplets(dt: number): void {
   const style = WEAPONS.icemelter.grain
@@ -738,7 +784,8 @@ new Loop({
           player.z,
           result.def!.noise,
         )
-        if (result.def!.droplet) spray(result.def!, result.angles!)
+        if (result.def!.lob) lob(result.def!)
+        else if (result.def!.droplet) spray(result.def!, result.angles!)
         else resolveVolley(result.def!, result.angles!)
         viewmodel.onFire(result.def!)
         kickFeel(feel, result.def!)
@@ -746,6 +793,7 @@ new Loop({
         if (result.def!.id === 'grinder') playGrinderBlast(rng())
         else if (result.def!.id === 'sprinkler') playSprinklerTick(rng())
         else if (result.def!.id === 'icemelter') playBrineSpray(rng())
+        else if (result.def!.id === 'saltlick') playLob()
         else playSaltBlast(rng())
         // Semi-automatic: drop the held flag so the shot needs a fresh click.
         if (!result.def!.automatic) input.releaseFire()
@@ -758,6 +806,7 @@ new Loop({
     // Before the creature pass, like the shots above, so that a droplet's
     // kill is still marked when its death is read.
     landDroplets(dt)
+    landLicks(dt)
 
     const events = updateCreatures(
       {
@@ -877,6 +926,7 @@ new Loop({
     tracers.update(dt)
     globRenderer.sync(globs, world.s)
     dropletRenderer.sync(droplets)
+    blockRenderer.update(blocks, dt)
   },
 
   render() {

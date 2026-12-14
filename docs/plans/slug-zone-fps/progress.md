@@ -17,7 +17,7 @@
 | G6. Content (E1M2–E1M5)       | Complete    | 2026-08-27 | Registry, progression, E1M1 reworked, E1M2–E1M5 shipped. Five levels, 89 creatures       |
 | G7. Boss                      | Complete    | 2026-08-27 | The Matriarch: two phases, new silhouette, in E1M5's nest                                |
 | G8. Music                     | Complete    | 2026-12-14 | Tone.js chip voices; a song per level; M mutes, `[` `]` set volume, persisted            |
-| Gunplay pass                  | In Progress | 2026-12-14 | Weapon feel and jobs, the Sprinkler, the Ice Melter; the Salt Lick follows               |
+| Gunplay pass                  | Complete    | 2026-12-14 | Weapon feel and jobs, the Sprinkler, the Ice Melter and the Salt Lick                    |
 | World repaint                 | Complete    | 2026-12-14 | Palette textures, per-level themes, baked lamp light, banded fog, palette pass, props    |
 | New creatures                 | Complete    | 2026-12-14 | Six slug and snail models, painted skins, attack tells, salt-crusted deaths              |
 | Enemy brain                   | In Progress | 2026-12-14 | Paths, hearing, memory and calls; personalities and the Matriarch's brood follow         |
@@ -29,7 +29,7 @@
 
 **Everything through G8 is merged.** After it, the first piece of a gunplay pass
 gave the Salt Shaker and the Grinder their own feel and job, the second added
-the Sprinkler and the third the Ice Melter. The art pass has begun: the world is repainted with a locked
+the Sprinkler, the third the Ice Melter and the last the Salt Lick. The art pass has begun: the world is repainted with a locked
 125-colour palette, a look per level, wall lamps over a low ambient light, and
 props nothing collides with. The six creatures are now slugs and snails with a
 body of their own each, in place of stacked spheres and boxes and the googly
@@ -37,7 +37,7 @@ eyes: a leopard slug, a nudibranch, a sea hare, a reared banana slug, a whelk an
 a frilled Matriarch who loses her spined shell when enraged.
 Then every creature got one shared brain: it walks round
 corners, hears shots, searches where it lost you and calls others nearby.
-1112 tests across 53 test files. The six open PRs on the repo
+1175 tests across 55 test files. The six open PRs on the repo
 are all dependabot
 bumps against the deleted 2019 browserify tree and can be closed unread.
 
@@ -79,15 +79,25 @@ farther out the Grinder still kills a bloat faster. It does nothing useful
 against the Matriarch alone. **Only E1M3 places the weapon**, so a player who
 dies on E1M4 or later restarts without it. No person has played it.
 
-The shared brain makes the fights harder again, by choice: creature health and
-damage are unchanged, and the bot pays more on most levels. Calls and hearing join
+The Salt Lick is in slot 5: it lobs one block that explodes on contact, hurts
+the player too, and goes through plating when it lands behind it. The player can
+hold three. It is found on E1M4, with two more blocks in E1M5's nest. Its blast
+is the one thing that blows a Slimebloat to pieces. Against the Matriarch it is
+the best thing to open with before the Grinder, and her health went from 520 to
+560 so that fight still lasts over eight seconds. A block that catches a Shellback's flank
+kills it quicker than the Ice Melter. **Only E1M4 places the weapon**, so a player
+who dies on E1M5 restarts without it and the two blocks there go unused. No
+person has played it.
+
+The shared brain makes the fights harder again, by choice: it left creature
+health and damage unchanged, and the bot pays more on most levels. Calls and hearing join
 rooms, so E1M1 gained a door on row 8 and E1M3 a second yellow door. No person
 has played this either, and the feel of it is the open question.
 
 ## Next up, in the order I would do it
 
-1. **The rest of the gunplay pass.** One new weapon, approved and not yet
-   built: the Salt Lick.
+1. **Play the new weapons.** The Sprinkler, the Ice Melter and the Salt Lick
+   have only been held to duels and a bot.
 2. **Play it again, now that it is whole.** Specifically the Matriarch, the
    level transitions, and the ending — none of those existed when it was last
    played. The transitions and `advance()` are still verified by reading only:
@@ -137,20 +147,22 @@ PLAY_OUT=/tmp/play.txt npx vitest run src/game/playthrough.test.ts && cat /tmp/p
 | E1M1  | 12.1s | 8/15  | 39     | 12.1s             | 8/15  | 39     |
 | E1M2  | 17.0s | 8/16  | 25     | 20.1s             | 9/16  | 98     |
 | E1M3  | 33.6s | 15/19 | 99     | died              | 12/19 | 213    |
-| E1M4  | 39.8s | 12/18 | 142    | 33.9s             | 13/18 | 137    |
-| E1M5  | 24.3s | 13/21 | 91     | 27.1s             | 10/21 | 116    |
+| E1M4  | 34.5s | 13/18 | 77     | 33.9s             | 13/18 | 137    |
+| E1M5  | 24.7s | 14/21 | 102    | 27.1s             | 10/21 | 116    |
 
 The table is one seed. A pistol start is judged over eight, and since the shared
 brain it can fail: over forty seeds the Shaker-only bot did not get out of E1M2
-5 times, E1M3 7, E1M4 once and E1M5 20. Without the brain it failed E1M3 3 times
-and the other levels never. The bot never goes out of its way for health, so a
-person should do better, but that has not been tried.
+5 times, E1M3 7, E1M4 once and E1M5 20, measured before the Salt Lick. Without
+the brain it failed E1M3 3 times and the other levels never. The bot never goes
+out of its way for health, so a person should do better, but that has not been
+tried.
 
 From E1M2 the first run arrives holding the Grinder with 20 coarse salt and uses
 it inside 4 cells, and from E1M3 the Sprinkler with 40 fine, which it takes up
 when it sees three Grubs at once, and from E1M4 the Ice Melter with 100 brine,
-which it turns on a Slimebloat or a Shellback close by; the second leaves every
-weapon on the floor.
+which it turns on a Slimebloat or a Shellback close by, and on E1M5 the Salt
+Lick with two blocks, which it lobs at a group or at the Matriarch; the second
+leaves every weapon on the floor.
 That swarm rarely comes up on the bot's routes, so these figures say almost
 nothing about the Sprinkler. The duels are what hold it.
 
