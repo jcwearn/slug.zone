@@ -10,7 +10,7 @@ import {
 } from './pickups.ts'
 import { ITEMS } from './definitions.ts'
 import { createHealth } from '../player/health.ts'
-import { createArsenal } from '../weapons/arsenal.ts'
+import { createArsenal, tickArsenal, type Arsenal } from '../weapons/arsenal.ts'
 import { PLAYER_RADIUS } from '../engine/collision.ts'
 import { parseLevel } from '../world/level.ts'
 import type { LevelSource } from '../world/types.ts'
@@ -96,6 +96,29 @@ describe('collect', () => {
     collect(ITEMS.grinder, into)
     into.arsenal.ammo.coarse = into.arsenal.ammoMax.coarse
     expect(collect(ITEMS.grinder, into).taken).toBe(false)
+  })
+
+  /** Long enough for any switch to finish. */
+  const settle = (arsenal: Arsenal) => {
+    for (let i = 0; i < 90; i++) tickArsenal(arsenal, 1 / 60)
+  }
+
+  // The approved gunplay plan: a weapon you did not own comes up as you pick
+  // it up, as in Doom; ammo and duplicates leave your hands alone.
+  it('brings up a weapon that was not owned', () => {
+    const into = target()
+    collect(ITEMS.grinder, into)
+    settle(into.arsenal)
+    expect(into.arsenal.current).toBe('grinder')
+  })
+
+  it('does not switch for a duplicate or for ammo', () => {
+    const into = target()
+    into.arsenal.owned.add('grinder')
+    collect(ITEMS.grinder, into)
+    collect(ITEMS.coarse, into)
+    settle(into.arsenal)
+    expect(into.arsenal.current).toBe('saltshaker')
   })
 
   it('files a keycard under its colour, not its item id', () => {

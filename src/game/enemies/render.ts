@@ -47,6 +47,8 @@ export interface EnemyView {
   group: THREE.Group
   /** Squashes on pain and collapses on death. */
   body: THREE.Group
+  /** Every part that turns white when hit, with the material it wears otherwise. */
+  skin: { mesh: THREE.Mesh; material: THREE.Material | THREE.Material[] }[]
   /** The two pupils, swung by the googly pendulum below. */
   pupils: THREE.Mesh[]
   /** Pendulum state: angle from straight-down, and its velocity. */
@@ -66,6 +68,11 @@ export interface EnemyView {
    */
   seeded: boolean
 }
+
+/** Ticks a creature stays white after a hit. */
+export const FLASH_TICKS = 2
+/** One for every type: it is the same white, and never disposed per level. */
+const HIT_WHITE = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false })
 
 /**
  * Googly-eye pendulum.
@@ -321,9 +328,18 @@ export function buildEnemyView(def: EnemyDef): EnemyView {
     pupils.push(iris)
   }
 
+  // Not the pupils: two dark dots are what keep a white shape a face.
+  const skin: EnemyView['skin'] = []
+  body.traverse((part) => {
+    if (part instanceof THREE.Mesh && !pupils.includes(part)) {
+      skin.push({ mesh: part, material: part.material })
+    }
+  })
+
   return {
     group,
     body,
+    skin,
     pupils,
     googlyAngle: 0,
     googlyVelocity: 0,
@@ -355,6 +371,9 @@ export function poseEnemy(
   view.group.rotation.y = enemy.facing
   view.group.scale.setScalar(scale)
 
+  const lit = enemy.hitAge <= FLASH_TICKS
+  for (const part of view.skin) part.mesh.material = lit ? HIT_WHITE : part.material
+
   if (mind.state === 'dying' || mind.state === 'dead') {
     // Deflate into a puddle. `timer` counts down through dyingTime, so this
     // runs 0 -> 1 and then stays put once dead.
@@ -374,6 +393,12 @@ export function poseEnemy(
   }
 
   view.body.rotation.z = 0
+
+  if (enemy.shoveTime > 0) {
+    // Flattened against the blow while it slides.
+    view.body.scale.set(1.3, 0.72, 0.8)
+    return
+  }
 
   if (mind.state === 'pain') {
     // A hard flinch, so a hit reads even when it does not kill.

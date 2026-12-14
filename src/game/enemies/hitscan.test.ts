@@ -119,6 +119,28 @@ describe('verticalAutoAim', () => {
     expect(rayCylinder(0, EYE, 0, after.x, after.y, after.z, grub, 100)).not.toBeNull()
   })
 
+  it("lands the shot it has just aimed, with the target at arm's length", () => {
+    // A Grub 0.6 cells away, E1M1's numbers. Aiming down at its middle from
+    // that close enters through the top of the cylinder, which a test of the
+    // sides alone calls a miss: the slower Salt Shaker let a Grub get there
+    // alive and then could not touch it.
+    const close = cyl(0, 2.4, 1.2, 0, 1.4)
+    const aimed = verticalAutoAim(
+      0,
+      EYE,
+      0,
+      0,
+      -0.5,
+      0.866,
+      [{ target: 'grub', cylinder: close }],
+      100,
+      0.25,
+    )
+    const t = rayCylinder(0, EYE, 0, aimed.x, aimed.y, aimed.z, close, 100)
+    expect(t).not.toBeNull()
+    expect(EYE + aimed.y * t!).toBeCloseTo(1.4, 9)
+  })
+
   it('leaves the horizontal heading exactly alone, so spread still matters', () => {
     const yaw = 0.3
     const before = { x: Math.sin(yaw), y: 0, z: Math.cos(yaw) }

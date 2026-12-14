@@ -95,6 +95,9 @@ export function activeDef(mind: EnemyMind, def: EnemyDef): EnemyDef {
  * lives a Grub landed a hit in 0% of them, and tripling every health pool in
  * the roster still left it silent in 91%. It is a race between the wind-up and
  * the trigger, so the fix belongs at the wind-up.
+ *
+ * This holds against the pain roll only: a `breakAt` volley still takes the
+ * swing, see `damage`.
  */
 function committed(mind: EnemyMind, def: EnemyDef): boolean {
   if (mind.state !== 'attack' || def.attackWindup <= 0) return false
@@ -113,6 +116,8 @@ function committed(mind: EnemyMind, def: EnemyDef): boolean {
  * A committed swing is immune to the stagger but NOT to the damage: shoot it
  * early and you interrupt it, shoot it late and you wear the hit even if the
  * shot kills it. Dying still beats commitment -- a corpse does not swing.
+ * The exception is a single volley of `breakAt` or more, which takes the swing
+ * off it at any point.
  */
 export function damage(mind: EnemyMind, base: EnemyDef, amount: number, rng: () => number): void {
   if (!isAlive(mind)) return
@@ -120,6 +125,7 @@ export function damage(mind: EnemyMind, base: EnemyDef, amount: number, rng: () 
   // Read BEFORE the damage lands, so the hit that crosses the threshold is
   // still governed by the phase it was dealt into.
   const def = activeDef(mind, base)
+  const breaks = mind.state === 'attack' && def.breakAt !== null && amount >= def.breakAt
   const locked = committed(mind, def)
 
   mind.hp -= amount
@@ -133,7 +139,9 @@ export function damage(mind: EnemyMind, base: EnemyDef, amount: number, rng: () 
     return
   }
 
-  if (!locked && rng() < def.painChance) {
+  // A breaking volley staggers without a roll: a heavy blast that only
+  // sometimes stops the lunge is not something a player can plan around.
+  if (breaks || (!locked && rng() < def.painChance)) {
     mind.state = 'pain'
     mind.timer = def.painTime
   }

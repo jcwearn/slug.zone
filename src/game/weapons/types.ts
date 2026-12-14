@@ -1,6 +1,30 @@
 /** Ammo pools. Weapons share pools, so picking up a Grinder is not free. */
 export type AmmoKind = 'fine' | 'coarse' | 'brine' | 'licks'
 
+/** How far the view and the weapon jump when it fires. */
+export interface Recoil {
+  /** Viewmodel kick, 1 being a moderate jolt. */
+  kick: number
+  /** How fast the kick and the climb die away, per second. */
+  recover: number
+  /** Radians the view tips up. Visual only: it never moves the aim. */
+  climb: number
+}
+
+export interface Grain {
+  /** World units, smallest grain. */
+  size: number
+  /** Grains drawn per pellet. */
+  count: number
+  /** Seconds a grain takes to cover the shot, so smaller is faster. */
+  travel: number
+  /** Sideways jitter as a fraction of the distance: 0 is a ruled line. */
+  scatter: number
+  colour: number
+  /** World units per second squared. */
+  gravity: number
+}
+
 export interface WeaponDef {
   id: string
   name: string
@@ -24,4 +48,16 @@ export interface WeaponDef {
   automatic: boolean
   /** Seconds to raise the weapon when switched to. */
   raiseTime: number
+  recoil: Recoil
+  /** Screen shake, in pixels of the 320x200 picture. */
+  shake: { pixels: number; seconds: number }
+  flash: { size: number; colour: number }
+  grain: Grain
+  /**
+   * Grid cells a creature is shoved per point of damage in one volley, before
+   * dividing by its radius squared. 0 shoves nothing.
+   */
+  knockback: number
+  /** Turns a crank through its cooldown and clicks when it can fire again. */
+  crank: boolean
 }

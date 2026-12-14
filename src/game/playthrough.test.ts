@@ -10,20 +10,23 @@ import { worldSpace } from './world/space.ts'
 import { createPlayer, EYE_HEIGHT, updatePlayer } from './player/controller.ts'
 import { createHealth, damagePlayer, tickHealth } from './player/health.ts'
 import { collect, createPickups, pickupsTouching, type Pickup } from './pickups/pickups.ts'
-import { createArsenal, damageAtRange, fire, tickArsenal } from './weapons/arsenal.ts'
+import { createArsenal, damageAtRange, fire, selectWeapon, tickArsenal } from './weapons/arsenal.ts'
+import { WEAPONS } from './weapons/definitions.ts'
+import { ENEMIES } from './enemies/definitions.ts'
 import { aimDirection } from './player/aim.ts'
 import {
   armourScale,
   burstChain,
   burstDamage,
   enemyCylinder,
+  hitEnemy,
   separateEnemies,
   spawnEnemy,
   targetable,
   updateEnemy,
   type Enemy,
 } from './enemies/enemy.ts'
-import { activeDef, damage as damageEnemy, isAlive as isAliveEnemy } from './enemies/fsm.ts'
+import { activeDef, isAlive as isAliveEnemy } from './enemies/fsm.ts'
 import { nearestHit, verticalAutoAim } from './enemies/hitscan.ts'
 import { Globs } from './enemies/projectiles.ts'
 import { atExit, createSession, tickRun } from './session.ts'
@@ -58,6 +61,8 @@ import { atExit, createSession, tickRun } from './session.ts'
 const STEP = 1 / 60
 /** Give up rather than hang if the bot cannot finish. */
 const TIME_LIMIT = 600
+/** The bot reaches for the Grinder inside this many cells, as a player would. */
+const GRINDER_REACH = 4
 
 /** Yaw that points from (fromX,fromZ) at (toX,toZ), player convention. */
 const facing = (fromX: number, fromZ: number, toX: number, toZ: number) =>
@@ -120,7 +125,16 @@ interface Report {
   died: boolean
 }
 
-function play(source: (typeof LEVELS)[number]): Report {
+/** Coarse salt the bot arrives with when it carries the Grinder in. */
+const CARRIED_COARSE = 20
+
+/**
+ * From the second level on the bot arrives holding the Grinder, as a player
+ * who finished the level before would. `saltOnly` instead leaves every weapon
+ * on the floor, which is the pistol start a player gets after dying: a level
+ * has to be beatable that way.
+ */
+function play(source: (typeof LEVELS)[number], { saltOnly = false } = {}): Report {
   const level = parseLevel(source)
   const space = worldSpace(level)
   const s = level.cellSize
@@ -138,6 +152,12 @@ function play(source: (typeof LEVELS)[number]): Report {
     .filter((e) => e.type !== 'pickup')
     .map((e) => spawnEnemy(e.type, e.x, e.z))
   const session = createSession(level, live.length, pickups.length)
+  if (saltOnly) {
+    for (const item of pickups) item.taken = item.def.effect.kind === 'weapon'
+  } else if (source !== LEVELS[0]) {
+    arsenal.owned.add('grinder')
+    arsenal.ammo.coarse = CARRIED_COARSE
+  }
 
   const held = new Set<Action>()
   const input = {
@@ -239,6 +259,10 @@ function play(source: (typeof LEVELS)[number]): Report {
       const flat = Math.hypot(threat.x - player.x, threat.z - player.z) * s
       const midY = (threat.def.height * level.wallHeight) / 2
       player.pitch = Math.atan2(midY - space.eyeY(EYE_HEIGHT), Math.max(flat, 1e-6))
+      // The Grinder up close while there is salt for it, the Shaker otherwise.
+      // Refused while it is already up or a switch is in flight.
+      const close = flat / s <= GRINDER_REACH && arsenal.ammo.coarse > 0
+      selectWeapon(arsenal, close && arsenal.owned.has('grinder') ? 'grinder' : 'saltshaker')
       const result = fire(arsenal, rng)
       if (result.fired) {
         const targets = alive.map((enemy) => ({
@@ -277,7 +301,9 @@ function play(source: (typeof LEVELS)[number]): Report {
           if (seen) seen.damage += dealt
           else totals.set(hit.target, { damage: dealt, shield })
         }
-        for (const [enemy, total] of totals) damageEnemy(enemy.mind, enemy.def, total.damage, rng)
+        for (const [enemy, total] of totals) {
+          hitEnemy(enemy, total.damage, result.def!.knockback, player.x, player.z, rng)
+        }
       }
     }
 
@@ -403,35 +429,48 @@ function play(source: (typeof LEVELS)[number]): Report {
 }
 
 /**
- * A duel in an empty room: one player, one Matriarch, nothing else.
+ * A duel in an empty room: one player, one weapon, one creature.
  *
  * The playthrough cannot answer this. A bot heading for the exit will walk
  * past anything that is not in the doorway, so E1M5 finishing proves only that
  * the level can be finished -- not that the thing standing in the middle of it
- * can be killed, or that killing it is a fight rather than an afternoon.
+ * can be killed, or that killing it is a fight rather than an afternoon. Nor
+ * can it say which weapon a creature is best answered with.
  *
- * The player here strafes around the target while shooting, which is what the
- * armour asks for and roughly what a person does.
+ * The player strafes around the target while shooting, which is what the
+ * armour asks for and roughly what a person does, and walks back in if pushed
+ * farther out than they started.
  */
-function duel(typeId: string) {
+function duel(
+  weapon: string,
+  creature: string,
+  start: number,
+  { seed = 4, hp = 100 }: { seed?: number; hp?: number } = {},
+) {
   const arena = parseLevel({
     ...LEVELS[0],
-    grid: Array.from({ length: 17 }, (_, z) =>
-      z === 0 || z === 16 ? '#'.repeat(17) : '#' + '.'.repeat(15) + '#',
+    grid: Array.from({ length: 19 }, (_, z) =>
+      z === 0 || z === 18 ? '#'.repeat(19) : '#' + '.'.repeat(17) + '#',
     ),
-    entities: [{ type: 'player', x: 8.5, z: 13.5 }],
+    entities: [{ type: 'player', x: 9.5, z: 15.5 }],
   })
   const space = worldSpace(arena)
   const s = arena.cellSize
-  const rng = mulberry32(4)
+  const rng = mulberry32(seed)
 
   const player = createPlayer(arena)
   const health = createHealth()
+  health.hp = hp
   const arsenal = createArsenal()
-  arsenal.owned.add('grinder')
-  arsenal.ammo.coarse = 60
+  arsenal.owned.add(weapon)
+  arsenal.current = weapon
+  const pool = WEAPONS[weapon].ammo
+  if (pool) arsenal.ammo[pool] = arsenal.ammoMax[pool]
 
-  const foe = spawnEnemy(typeId, 8.5, 4.5)
+  const foe = spawnEnemy(creature, 9.5, 15.5 - start)
+  // Looking at the player, so armour is what it is in a fight rather than a
+  // back that happens to be turned.
+  foe.facing = facing(foe.x, foe.z, player.x, player.z)
   const globs = new Globs()
   const held = new Set<Action>()
   const input = { isDown: (a: Action) => held.has(a), consumeLook: () => ({ yaw: 0, pitch: 0 }) }
@@ -439,13 +478,17 @@ function duel(typeId: string) {
   let t = 0
   let sawSecondPhase = false
   let damageTaken = 0
+  const hurt = (amount: number) => {
+    const before = health.hp + health.armour
+    damagePlayer(health, amount)
+    damageTaken += before - (health.hp + health.armour)
+  }
 
   while (t < 180 && !health.dead && isAliveEnemy(foe.mind)) {
     if (activeDef(foe.mind, foe.def) !== foe.def) sawSecondPhase = true
 
-    // Face it, and circle. Strafing is what the plating asks for, and the
-    // direction flips on a slow beat so it works its way all the way round
-    // rather than oscillating over the same arc.
+    // Face it, and circle. The direction flips on a slow beat so it works its
+    // way all the way round rather than oscillating over the same arc.
     player.yaw = facing(player.x, player.z, foe.x, foe.z)
     const flat = Math.hypot(foe.x - player.x, foe.z - player.z) * s
     player.pitch = Math.atan2(
@@ -454,7 +497,7 @@ function duel(typeId: string) {
     )
     held.clear()
     held.add(Math.floor(t / 3) % 2 === 0 ? 'left' : 'right')
-    if (Math.hypot(foe.x - player.x, foe.z - player.z) > 5) held.add('forward')
+    if (Math.hypot(foe.x - player.x, foe.z - player.z) > start) held.add('forward')
 
     const shot = fire(arsenal, rng)
     if (shot.fired) {
@@ -476,13 +519,12 @@ function duel(typeId: string) {
         if (hit)
           total += damageAtRange(shot.def!, hit.distance / s) * armourScale(foe, player.x, player.z)
       }
-      if (total > 0) damageEnemy(foe.mind, foe.def, total, rng)
+      if (total > 0) hitEnemy(foe, total, shot.def!.knockback, player.x, player.z, rng)
     }
 
     updatePlayer(player, arena, input, STEP, [{ x: foe.x, z: foe.z, radius: foe.def.radius }])
 
-    const before = health.hp + health.armour
-    if (foe.mind.justDied) damagePlayer(health, burstDamage(foe, player.x, player.z))
+    if (foe.mind.justDied) hurt(burstDamage(foe, player.x, player.z))
     updateEnemy(foe, arena, player.x, player.z, STEP, PLAYER_RADIUS)
     if (foe.mind.didStrike) {
       const ranged = activeDef(foe.mind, foe.def).projectile
@@ -499,7 +541,7 @@ function duel(typeId: string) {
         )
         if (glob) glob.radius = ranged.radius
       } else {
-        damagePlayer(health, activeDef(foe.mind, foe.def).damage)
+        hurt(activeDef(foe.mind, foe.def).damage)
       }
     }
     for (const outcome of globs.step(
@@ -512,14 +554,15 @@ function duel(typeId: string) {
       space.floorY,
       space.eyeY(EYE_HEIGHT) + 0.25,
     )) {
-      if (outcome.kind === 'hit') damagePlayer(health, outcome.damage)
+      if (outcome.kind === 'hit') hurt(outcome.damage)
     }
-    damageTaken += Math.max(0, before - (health.hp + health.armour))
 
     tickArsenal(arsenal, STEP)
     tickHealth(health, STEP)
     t += STEP
   }
+  // The burst lands on the tick after the kill, which the loop never reaches.
+  if (foe.mind.justDied) hurt(burstDamage(foe, player.x, player.z))
 
   return {
     seconds: t,
@@ -530,8 +573,67 @@ function duel(typeId: string) {
   }
 }
 
+/** Up in its face, and across a long hall. */
+const STARTS = [3, 12]
+const SEEDS = 16
+
+/**
+ * What a creature costs to kill with a weapon from a given start: seconds plus
+ * health lost, averaged over seeds. Lower is the better answer. The player is
+ * given health to spare so that a losing matchup still has a number.
+ */
+function score(weapon: string, creature: string, start: number): number {
+  let total = 0
+  for (let seed = 1; seed <= SEEDS; seed++) {
+    const fight = duel(weapon, creature, start, { seed, hp: 10_000 })
+    total += fight.killed ? fight.seconds + fight.damageTaken : Infinity
+  }
+  return total / SEEDS
+}
+
+describe('the weapons against the roster', () => {
+  // The intent: every weapon has a job of its own, and none replaces another.
+  // Range is part of a job, so a fight is a creature AND a distance: the
+  // Grinder's is up close and the Salt Shaker's is far off.
+  const arsenal = Object.keys(WEAPONS)
+  const fights = Object.keys(ENEMIES).flatMap((creature) =>
+    STARTS.map((start) => ({ creature, start, name: `${creature} at ${start}` })),
+  )
+  const scores = new Map(
+    arsenal.map(
+      (w) => [w, new Map(fights.map((f) => [f.name, score(w, f.creature, f.start)]))] as const,
+    ),
+  )
+  const of = (weapon: string, fight: string) => scores.get(weapon)!.get(fight)!
+
+  if (process.env.DUEL_OUT) {
+    appendFileSync(
+      process.env.DUEL_OUT,
+      fights
+        .map(({ name }) => `${name}: ${arsenal.map((w) => `${w}=${of(w, name).toFixed(1)}`)}`)
+        .join('\n') + '\n',
+    )
+  }
+
+  it.each(arsenal)('%s is the best answer to at least one creature', (weapon) => {
+    const wins = fights.filter(({ name }) =>
+      arsenal.every((other) => other === weapon || of(weapon, name) < of(other, name)),
+    )
+    expect(wins).not.toEqual([])
+  })
+
+  it.each(arsenal)('%s does not beat another weapon against every creature', (weapon) => {
+    for (const other of arsenal.filter((w) => w !== weapon)) {
+      expect(
+        fights.every(({ name }) => of(weapon, name) < of(other, name)),
+        `${weapon} beats ${other} everywhere`,
+      ).toBe(false)
+    }
+  })
+})
+
 describe('the Matriarch', () => {
-  const fight = duel('matriarch')
+  const fight = duel('saltshaker', 'matriarch', 9)
 
   it('can be killed by a player who circles and shoots', () => {
     expect(fight.killed, `still standing after ${fight.seconds.toFixed(0)}s`).toBe(true)
@@ -557,6 +659,7 @@ describe('the Matriarch', () => {
 
 describe('a headless playthrough', () => {
   const played = LEVELS.map((source) => [source.id, play(source)] as const)
+  const shakerOnly = LEVELS.map((source) => [source.id, play(source, { saltOnly: true })] as const)
 
   // Set PLAY_OUT to a path to dump what the bot did. This is the instrument a
   // level gets tuned against -- E1M3 was moved three times on the strength of
@@ -564,7 +667,7 @@ describe('a headless playthrough', () => {
   if (process.env.PLAY_OUT) {
     appendFileSync(
       process.env.PLAY_OUT,
-      played
+      [...played, ...shakerOnly.map(([id, r]) => [`${id}/shaker-only`, r] as const)]
         .map(
           ([id, r]) =>
             `${id}: finished=${r.finished} died=${r.died} t=${r.seconds.toFixed(1)}s kills=${r.kills}/${r.killsTotal} damage=${r.damageTaken.toFixed(0)}`,
@@ -576,6 +679,13 @@ describe('a headless playthrough', () => {
   it.each(played)('%s can be walked from the spawn to the exit', (_id, report) => {
     // Not a flood fill. A body with a radius, moving under the real swept
     // collision, through doors it has to find the keys for.
+    expect(report.finished, `bot stalled after ${report.seconds.toFixed(0)}s`).toBe(true)
+  })
+
+  it.each(shakerOnly)('%s can be finished alive with the Salt Shaker alone', (_id, report) => {
+    // Dying restarts a level with nothing but the Shaker, so a level that
+    // needs more than that is unwinnable for anyone who died on it.
+    expect(report.died).toBe(false)
     expect(report.finished, `bot stalled after ${report.seconds.toFixed(0)}s`).toBe(true)
   })
 

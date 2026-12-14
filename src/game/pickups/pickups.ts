@@ -1,6 +1,6 @@
 import { overlapsDisc } from '../engine/collision.ts'
 import { addArmour, heal, type PlayerHealth } from '../player/health.ts'
-import { addAmmo, giveWeapon, type Arsenal } from '../weapons/arsenal.ts'
+import { addAmmo, giveWeapon, takeUp, type Arsenal } from '../weapons/arsenal.ts'
 import type { Level } from '../world/level.ts'
 import { ITEMS } from './definitions.ts'
 import type { ItemDef } from './types.ts'
@@ -101,6 +101,7 @@ export function collect(def: ItemDef, into: Collector): CollectResult {
       // owned. Both halves are evaluated, then the results are combined.
       const isNew = giveWeapon(into.arsenal, effect.weapon)
       const rounds = addAmmo(into.arsenal, effect.ammo, effect.amount)
+      if (isNew) takeUp(into.arsenal, effect.weapon)
       return isNew || rounds > 0 ? { taken: true, message: got } : refused
     }
 
