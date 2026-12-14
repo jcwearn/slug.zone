@@ -142,7 +142,8 @@ takes, who runs, who the Shellback shields). Things that depend on the level
 the state machine and passed in.
 
 - A lone Grub runs until it meets company, or has been out of sight for two
-  seconds; after that it fights alone without running again.
+  seconds; after that it fights alone, and does not run again until it has had
+  company and lost it.
 - A Spitter's retreat that the away map cannot serve breaks for whichever
   direction gains ground, past the player if need be. `habits.test.ts` walks
   the player at every placed Spitter and fails if one stays put for a second.

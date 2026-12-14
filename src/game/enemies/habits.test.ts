@@ -7,8 +7,8 @@ import { isSolid, parseLevel, type Level } from '../world/level.ts'
 import { LEVELS } from '../world/levels/index.ts'
 import { updateCreatures, type CreatureEvent } from './creatures.ts'
 import { ENEMIES } from './definitions.ts'
-import { armourScale, brineEnemy, hitEnemy, spawnEnemy, updateEnemy, type Enemy } from './enemy.ts'
-import { activeDef, damage, douse } from './fsm.ts'
+import { armourScale, brineEnemy, hitEnemy, spawnEnemy, tell, type Enemy } from './enemy.ts'
+import { damage, douse, hear } from './fsm.ts'
 import { Globs } from './projectiles.ts'
 
 /**
@@ -269,6 +269,7 @@ describe('a Spitter', () => {
   it('is never pinned for a second as the player walks at it', () => {
     const pinned: string[] = []
     let approaches = 0
+    let ducked = 0
     for (const source of LEVELS) {
       for (const placed of source.entities.filter((e) => e.type === 'spitter')) {
         for (const [ox, oz] of [
@@ -284,6 +285,8 @@ describe('a Spitter', () => {
           if (!hasLineOfSight(level, placed.x, placed.z, at.x, at.z)) continue
           approaches++
           const spitter = hunting('spitter', placed.x, placed.z, at)
+          const w = world(level, [spitter], at)
+          let sought = false
           const trail: { x: number; z: number }[] = []
           for (let t = 0; t < 6; t += STEP) {
             const distance = apart(spitter, at)
@@ -298,10 +301,14 @@ describe('a Spitter', () => {
                 PLAYER_RADIUS,
               )
             }
-            updateEnemy(spitter, level, at.x, at.z, STEP, PLAYER_RADIUS)
+            w.player.x = at.x
+            w.player.z = at.z
+            updateCreatures(w, STEP)
             // Waiting in cover, and winding up a throw, are standing still on
             // purpose.
-            if (spitter.duck || spitter.mind.state === 'attack') trail.length = 0
+            const waiting = spitter.duck?.phase === 'wait'
+            sought ||= spitter.duck !== null
+            if (waiting || spitter.mind.state === 'attack') trail.length = 0
             trail.push({ x: spitter.x, z: spitter.z })
             if (trail.length <= 60) continue
             const [from] = trail.splice(0, 1)
@@ -311,10 +318,13 @@ describe('a Spitter', () => {
               break
             }
           }
+          if (sought) ducked++
         }
       }
     }
     expect(approaches).toBeGreaterThan(20)
+    // Some made for cover after a throw, which only the whole tick sends them to.
+    expect(ducked).toBeGreaterThan(0)
     expect(pinned).toEqual([])
   })
 })
@@ -455,11 +465,24 @@ describe('a Brute', () => {
     }
   })
 
-  it('recovers twice as fast below half health', () => {
-    const { brute } = facing(6)
-    expect(activeDef(brute.mind, brute.def).attackCooldown).toBe(ENEMIES.brute.attackCooldown)
-    brute.mind.hp = ENEMIES.brute.hp / 2 - 1
-    expect(activeDef(brute.mind, brute.def).attackCooldown).toBe(ENEMIES.brute.attackCooldown / 2)
+  it('charges again twice as soon below half health', () => {
+    /** Seconds from the end of one charge to the paw of the next. */
+    const rest = (hp: number) => {
+      const { brute, w } = facing(6)
+      brute.mind.hp = hp
+      const until = (done: () => boolean) => {
+        let ticks = 0
+        for (; !done() && ticks < 600; ticks++) updateCreatures(w, STEP)
+        return ticks * STEP
+      }
+      until(() => brute.mind.state === 'charge')
+      until(() => brute.mind.state !== 'charge')
+      // Back where it started, with the same room to run at them again.
+      brute.x = player.x - 6
+      return until(() => brute.mind.state === 'paw')
+    }
+    expect(rest(ENEMIES.brute.hp)).toBeCloseTo(1.6, 1)
+    expect(rest(ENEMIES.brute.hp / 2 - 1)).toBeCloseTo(0.8, 1)
   })
 })
 
@@ -488,6 +511,19 @@ describe('a Shellback', () => {
       expect(Math.abs(angleDelta(from, enemy.facing))).toBeCloseTo(turned, 1)
       expect(tells(events).includes('scrape')).toBe(type === 'shellback')
     }
+  })
+
+  it('does not scrape while it is only going to see about a noise', () => {
+    // A wall between them, and the noise behind where it is looking.
+    const level = room(['##########', '#........#', '##########', '#........#', '##########'])
+    const enemy = spawnEnemy('shellback', 4.5, 3.5)
+    enemy.facing = Math.atan2(-1, 0)
+    tell(enemy, 1.5, 3.5)
+    hear(enemy.mind)
+    const from = enemy.facing
+    const events = run(world(level, [enemy], { x: 1.5, z: 1.5 }), 3)
+    expect(Math.abs(angleDelta(from, enemy.facing))).toBeGreaterThan(2)
+    expect(tells(events)).not.toContain('scrape')
   })
 
   it('shuts itself in after three hits to the front within a second', () => {

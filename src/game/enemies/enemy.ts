@@ -330,6 +330,9 @@ export function updateEnemy(
     enemy.facing += Math.abs(delta) <= maxTurn ? delta : Math.sign(delta) * maxTurn
     if (
       enemy.def.habit?.kind === 'wall' &&
+      // Walking its own way it turns at every corner, and tells are heard
+      // from anywhere on the level.
+      contact &&
       Math.abs(delta) > SCRAPE_ANGLE &&
       enemy.scrapeWait <= 0
     ) {

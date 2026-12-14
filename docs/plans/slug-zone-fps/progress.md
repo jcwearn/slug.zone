@@ -20,7 +20,7 @@
 | Gunplay pass                  | Complete    | 2026-12-14 | Weapon feel and jobs, the Sprinkler, the Ice Melter and the Salt Lick                    |
 | World repaint                 | Complete    | 2026-12-14 | Palette textures, per-level themes, baked lamp light, banded fog, palette pass, props    |
 | New creatures                 | Complete    | 2026-12-14 | Six slug and snail models, painted skins, attack tells, salt-crusted deaths              |
-| Enemy brain                   | In Progress | 2026-12-14 | Paths, hearing, memory and calls; personalities and the Matriarch's brood follow         |
+| Enemy brain                   | In Progress | 2026-12-14 | Paths, hearing, memory, calls and personalities; the Matriarch's brood follows           |
 | G9. Mobile controls           | Not Started | —          | —                                                                                        |
 | G10. Polish                   | Not Started | —          | —                                                                                        |
 | Final. DNS cutover            | Not Started | —          | Blocked on the friend who controls DNS                                                   |
