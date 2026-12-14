@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import { WEAPONS } from './definitions.ts'
+import type { Grain as GrainStyle } from './types.ts'
 
 /**
  * Salt grains in flight and the puffs they leave on impact.
@@ -16,7 +18,11 @@ import * as THREE from 'three'
 const MAX_GRAINS = 512
 const PUFF_LIFETIME = 0.3
 
+/** Spray that no weapon threw, such as a burst or a spent glob, is plain salt. */
+const SALT = WEAPONS.saltshaker.grain
+
 interface Grain {
+  gravity: number
   alive: boolean
   age: number
   x: number
@@ -32,18 +38,23 @@ export class Tracers {
   readonly mesh: THREE.InstancedMesh
   private readonly grains: Grain[] = []
   private readonly dummy = new THREE.Object3D()
+  private readonly tint = new THREE.Color()
   private next = 0
 
   constructor() {
     const geo = new THREE.BoxGeometry(1, 1, 1)
-    const mat = new THREE.MeshBasicMaterial({ color: 0xfdfbf0, fog: false })
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false })
     this.mesh = new THREE.InstancedMesh(geo, mat, MAX_GRAINS)
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
     this.mesh.frustumCulled = false
     this.mesh.count = MAX_GRAINS
 
     for (let i = 0; i < MAX_GRAINS; i++) {
+      // The instance colour attribute has to exist before the first draw, or
+      // the material compiles without it.
+      this.mesh.setColorAt(i, this.tint.setHex(SALT.colour))
       this.grains.push({
+        gravity: 0,
         alive: false,
         age: 0,
         x: 0,
@@ -79,6 +90,7 @@ export class Tracers {
     toX: number,
     toY: number,
     toZ: number,
+    style: GrainStyle,
     rng: () => number,
   ): void {
     const dx = toX - fromX
@@ -95,17 +107,16 @@ export class Tracers {
     // than along it.
     const px = -uz
     const pz = ux
-    const TRAVEL = 0.11
 
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < style.count; i++) {
       // Grains fall short by varying amounts, which gives the spray a tail
       // instead of a solid bar.
       const reach = 0.45 + rng() * 0.55
-      const life = TRAVEL * (0.55 + rng() * 0.45)
-      const speed = (distance * reach) / TRAVEL
+      const life = style.travel * (0.55 + rng() * 0.45)
+      const speed = (distance * reach) / style.travel
 
-      const spreadSide = (rng() - 0.5) * 0.09
-      const spreadUp = (rng() - 0.5) * 0.09
+      const spreadSide = (rng() - 0.5) * style.scatter
+      const spreadUp = (rng() - 0.5) * style.scatter
 
       this.spawn(
         fromX + ux * 0.05,
@@ -114,8 +125,9 @@ export class Tracers {
         (ux + px * spreadSide) * speed,
         (uy + spreadUp) * speed,
         (uz + pz * spreadSide) * speed,
-        0.055 + rng() * 0.075,
+        style.size * (1 + rng() * 1.3),
         life,
+        style,
       )
     }
 
@@ -129,14 +141,25 @@ export class Tracers {
         ux * (0.4 + rng()) + (rng() - 0.5) * 0.8,
         0.4 + rng() * 0.6,
         uz * (0.4 + rng()) + (rng() - 0.5) * 0.8,
-        0.05 + rng() * 0.04,
+        // Smaller than the grains in flight: these fall right past the eye,
+        // where the Grinder's full size would be a slab across the screen.
+        Math.min(style.size, SALT.size) * (1 + rng()),
         0.45,
+        style,
       )
     }
   }
 
   /** Grains scattering off a surface. */
-  emitImpact(x: number, y: number, z: number, nx: number, nz: number, rng: () => number): void {
+  emitImpact(
+    x: number,
+    y: number,
+    z: number,
+    nx: number,
+    nz: number,
+    rng: () => number,
+    style: GrainStyle = SALT,
+  ): void {
     for (let i = 0; i < 10; i++) {
       this.spawn(
         x,
@@ -145,8 +168,9 @@ export class Tracers {
         nx * (0.8 + rng() * 2.2) + (rng() - 0.5) * 1.6,
         1.4 + rng() * 2.2,
         nz * (0.8 + rng() * 2.2) + (rng() - 0.5) * 1.6,
-        0.05 + rng() * 0.05,
+        style.size * (1 + rng()),
         PUFF_LIFETIME,
+        style,
       )
     }
   }
@@ -160,11 +184,15 @@ export class Tracers {
     vz: number,
     scale: number,
     lifetime: number,
+    style: GrainStyle,
   ): void {
     // Round-robin. When the pool is exhausted the oldest grain is overwritten,
     // which is the right failure mode: a dropped particle nobody notices,
     // rather than a growing array nobody bounded.
     const grain = this.grains[this.next]
+    this.mesh.setColorAt(this.next, this.tint.setHex(style.colour))
+    this.mesh.instanceColor!.needsUpdate = true
+    grain.gravity = style.gravity
     this.next = (this.next + 1) % MAX_GRAINS
     grain.alive = true
     grain.age = lifetime
@@ -185,7 +213,7 @@ export class Tracers {
         grain.alive = false
         continue
       }
-      grain.vy -= 9 * dt
+      grain.vy -= grain.gravity * dt
       grain.x += grain.vx * dt
       grain.y += grain.vy * dt
       grain.z += grain.vz * dt

@@ -11,6 +11,7 @@ import {
   LOWER_TIME,
   selectSlot,
   selectWeapon,
+  takeUp,
   tickArsenal,
   type Arsenal,
 } from './arsenal.ts'
@@ -274,5 +275,49 @@ describe('definitions', () => {
 
   it('reports the definition of the held weapon', () => {
     expect(definition(arsenal).id).toBe('saltshaker')
+  })
+})
+
+describe('the salt shaker under a mashed trigger', () => {
+  it('deals about 31 damage a second', () => {
+    // The rate chosen when the gunplay plan was approved: slow enough that
+    // the rest of the arsenal is worth its ammo.
+    let shots = 0
+    for (let tick = 0; tick < 60 * 30; tick++) {
+      if (fire(arsenal, rng).fired) shots++
+      tickArsenal(arsenal, STEP)
+    }
+    const perSecond = (shots * WEAPONS.saltshaker.damage) / 30
+    expect(perSecond).toBeGreaterThan(30)
+    expect(perSecond).toBeLessThan(32.5)
+  })
+})
+
+describe('taking up a found weapon', () => {
+  it('redirects a switch that is already putting a weapon away', () => {
+    giveWeapon(arsenal, 'grinder')
+    selectWeapon(arsenal, 'grinder')
+    advance(arsenal, 1)
+    selectWeapon(arsenal, 'saltshaker')
+    takeUp(arsenal, 'grinder')
+    advance(arsenal, 1)
+    expect(arsenal.current).toBe('grinder')
+    expect(arsenal.phase).toBe('ready')
+  })
+
+  it('interrupts a weapon that is still coming up', () => {
+    giveWeapon(arsenal, 'grinder')
+    selectWeapon(arsenal, 'grinder')
+    advance(arsenal, LOWER_TIME + STEP)
+    expect(arsenal.phase).toBe('raising')
+    takeUp(arsenal, 'saltshaker')
+    advance(arsenal, 1)
+    expect(arsenal.current).toBe('saltshaker')
+  })
+
+  it('will not bring up something not owned', () => {
+    takeUp(arsenal, 'grinder')
+    advance(arsenal, 1)
+    expect(arsenal.current).toBe('saltshaker')
   })
 })

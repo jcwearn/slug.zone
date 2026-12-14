@@ -23,8 +23,9 @@
 
 ## Where things stand
 
-**Everything through G8 is merged. No PRs of ours are open.** 780 tests across 40
-test files, 59 source files. The six open PRs on the repo are all dependabot
+**Everything through G8 is merged.** After it, the first piece of a gunplay pass
+gave the Salt Shaker and the Grinder their own feel and job; 828 tests across 42
+test files. The six open PRs on the repo are all dependabot
 bumps against the deleted 2019 browserify tree and can be closed unread.
 
 **The episode is finishable end to end.** Five levels, 89 creatures, a boss, a
@@ -45,10 +46,10 @@ moved off zero and no Slimebloat had ever exploded. Whether it still holds is
 genuinely unknown and is worth asking again before anything is tuned on the
 strength of it.
 
-The ceiling underneath any enemy tuning is unchanged: the Salt Shaker is 48 dps
-with infinite ammo, near-zero spread and vertical autoaim. Nothing has been done
-about the weapon economy, deliberately — it was scoped out early and never
-revisited.
+The Salt Shaker was slowed from 48 to about 31 damage a second, still with
+infinite ammo, near-zero spread and vertical autoaim, so it no longer does the
+Grinder's job. The bot takes more damage for it with the Shaker alone. No person
+has played the change yet.
 
 ## Next up, in the order I would do it
 
@@ -96,13 +97,16 @@ reached.
 PLAY_OUT=/tmp/play.txt npx vitest run src/game/playthrough.test.ts && cat /tmp/play.txt
 ```
 
-| level | time  | kills | damage |
-| ----- | ----- | ----- | ------ |
-| E1M1  | 8.9s  | 5/15  | 11     |
-| E1M2  | 14.8s | 7/16  | 22     |
-| E1M3  | 33.1s | 16/19 | 131    |
-| E1M4  | 36.0s | 9/18  | 142    |
-| E1M5  | 21.3s | 10/21 | 47     |
+| level | time  | kills | damage | Shaker only: time | kills | damage |
+| ----- | ----- | ----- | ------ | ----------------- | ----- | ------ |
+| E1M1  | 10.3s | 5/15  | 22     | 10.3s             | 5/15  | 22     |
+| E1M2  | 14.6s | 7/16  | 23     | 15.1s             | 6/16  | 33     |
+| E1M3  | 29.8s | 16/19 | 84     | 36.4s             | 12/19 | 141    |
+| E1M4  | 22.7s | 8/18  | 24     | 25.2s             | 6/18  | 45     |
+| E1M5  | 22.2s | 9/21  | 42     | 22.5s             | 8/21  | 42     |
+
+From E1M2 the first run arrives holding the Grinder with 20 coarse salt and uses
+it inside 4 cells; the second leaves every weapon on the floor.
 
 **Read the damage column as the cost of the bot's ROUTE, not as difficulty.** It
 sprints between fights, walks inside them, and shoots only what gets in the way,
@@ -113,8 +117,9 @@ to compare a level against itself either side of a change. It is not a ranking.
 
 The bot does not fight the Matriarch — she guards the middle of the nest rather
 than the doorway, so it runs past her. `duel()` in the same file is what proves
-she is beatable: an empty room, a player circling and shooting, 32 seconds, 95
-health, reaching phase two.
+she is beatable: an empty room, a player circling with the Salt Shaker, 57
+seconds, reaching phase two and finishing with little health left. It also fights
+each weapon against each creature; `DUEL_OUT=<file>` dumps the scores.
 
 ### Known gaps, in the order they will bite
 

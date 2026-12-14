@@ -3,6 +3,7 @@ import { LIME } from '../data/palette.ts'
 import type { Arsenal } from './arsenal.ts'
 import { LOWER_TIME } from './arsenal.ts'
 import { WEAPONS } from './definitions.ts'
+import type { WeaponDef } from './types.ts'
 import { Crosshair } from '../ui/crosshair.ts'
 
 /**
@@ -26,6 +27,8 @@ export class Viewmodel {
   private readonly crosshair = new Crosshair()
   private flashTimer = 0
   private kick = 0
+  private recover = 0
+  private readonly crank: THREE.Group
 
   constructor() {
     this.camera.position.set(0, 0, 0)
@@ -35,7 +38,9 @@ export class Viewmodel {
     this.scene.add(key)
 
     this.shaker = buildSaltShaker()
-    this.grinder = buildGrinder()
+    const grinder = buildGrinder()
+    this.grinder = grinder.group
+    this.crank = grinder.crank
     this.grinder.visible = false
     this.root.add(this.shaker, this.grinder)
 
@@ -51,10 +56,10 @@ export class Viewmodel {
     // most of the weapon's own height -- so every shot painted a big pale
     // diamond straight over the gun instead of flashing at its muzzle.
     // Additive blending is what makes it read as light rather than a card.
+    // One unit across, so the weapon's flash size is the scale.
     this.flash = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.05, 0.05),
+      new THREE.PlaneGeometry(1, 1),
       new THREE.MeshBasicMaterial({
-        color: 0xfff4c0,
         transparent: true,
         opacity: 0.9,
         blending: THREE.AdditiveBlending,
@@ -71,9 +76,11 @@ export class Viewmodel {
     this.scene.add(this.crosshair.mesh)
   }
 
-  onFire(): void {
+  onFire(def: WeaponDef): void {
     this.flashTimer = FLASH_TIME
-    this.kick = 1
+    this.kick = def.recoil.kick
+    this.recover = def.recoil.recover
+    ;(this.flash.material as THREE.MeshBasicMaterial).color.setHex(def.flash.colour)
   }
 
   update(arsenal: Arsenal, dt: number, bobPhase: number, moving: boolean): void {
@@ -93,10 +100,16 @@ export class Viewmodel {
       const t = this.flashTimer / FLASH_TIME
       const mat = this.flash.material as THREE.MeshBasicMaterial
       mat.opacity = 0.9 * t
-      this.flash.scale.setScalar(0.7 + (1 - t) * 0.6 + Math.random() * 0.25)
+      const size = WEAPONS[arsenal.current].flash.size
+      this.flash.scale.setScalar(size * (0.7 + (1 - t) * 0.6 + Math.random() * 0.25))
     }
 
-    this.kick = Math.max(0, this.kick - dt * 9)
+    // Exponential, so a heavy kick snaps back fast at first and then settles.
+    this.kick *= Math.exp(-this.recover * dt)
+
+    const def = WEAPONS[arsenal.current]
+    // One full turn over the cooldown, coming to rest as the weapon is ready.
+    this.crank.rotation.y = def.crank ? (arsenal.cooldown / def.cooldown) * Math.PI * 2 : 0
 
     // Lowered fully at the bottom of a switch, back up when ready.
     let switchDrop = 0
@@ -168,7 +181,7 @@ function buildSaltShaker(): THREE.Group {
 }
 
 /** The Grinder: a twin-barrel pepper mill. */
-function buildGrinder(): THREE.Group {
+function buildGrinder(): { group: THREE.Group; crank: THREE.Group } {
   const group = new THREE.Group()
 
   const wood = metal(0x6b4a2a)
@@ -186,13 +199,24 @@ function buildGrinder(): THREE.Group {
   knob.position.set(0, 0.15, 0)
   group.add(knob)
 
+  // The arm is what makes a turn visible: a round knob spinning on its own
+  // axis looks exactly like a still one.
+  const crank = new THREE.Group()
+  crank.position.set(0, 0.17, 0)
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.012, 0.014), metal(0x8a8f98))
+  arm.position.set(0.04, 0, 0)
+  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.035, 0.02), metal(0xd8d0c0))
+  handle.position.set(0.085, 0.016, 0)
+  crank.add(arm, handle)
+  group.add(crank)
+
   const grip = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.09, 0.05), metal(0x4a3220))
   grip.position.set(0, -0.13, 0.02)
   grip.rotation.x = 0.25
   group.add(grip)
 
   group.rotation.x = -0.35
-  return group
+  return { group, crank }
 }
 
 export const VIEWMODEL_ACCENT = LIME

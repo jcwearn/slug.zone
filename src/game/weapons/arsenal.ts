@@ -84,6 +84,21 @@ export function selectWeapon(arsenal: Arsenal, id: string): boolean {
   return true
 }
 
+/**
+ * Bring up a weapon that has just been picked up.
+ *
+ * Unlike `selectWeapon` it is never refused: a switch already in flight is
+ * redirected, because a find that stays put away is one the player may not
+ * know they have.
+ */
+export function takeUp(arsenal: Arsenal, id: string): void {
+  if (!arsenal.owned.has(id)) return
+  arsenal.pending = id
+  if (arsenal.phase === 'lowering') return
+  arsenal.phase = 'lowering'
+  arsenal.timer = LOWER_TIME
+}
+
 export function selectSlot(arsenal: Arsenal, slot: number): boolean {
   const id = BY_SLOT.get(slot)
   return id ? selectWeapon(arsenal, id) : false

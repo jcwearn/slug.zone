@@ -196,6 +196,27 @@ export function playDryFire(): void {
   osc.stop(now + 0.05)
 }
 
+/** A crank seating: two dry ticks, so the Grinder is heard to be ready. */
+export function playReadyClick(): void {
+  const a = audio()
+  if (!a) return
+  const { ac, out, now } = a
+  for (const [at, pitch] of [
+    [0, 1500],
+    [0.045, 950],
+  ]) {
+    const osc = ac.createOscillator()
+    osc.type = 'square'
+    osc.frequency.setValueAtTime(pitch, now + at)
+    const gain = ac.createGain()
+    gain.gain.setValueAtTime(0.09, now + at)
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + at + 0.025)
+    osc.connect(gain).connect(out)
+    osc.start(now + at)
+    osc.stop(now + at + 0.03)
+  }
+}
+
 /** Weapon raise: a short upward chirp. */
 export function playSwitch(): void {
   const a = audio()

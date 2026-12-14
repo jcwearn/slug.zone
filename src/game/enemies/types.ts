@@ -38,6 +38,12 @@ export interface EnemyDef {
    * be killed mid-swing; it just cannot have the swing taken off it.
    */
   commitAt: number
+  /**
+   * Damage in one volley at or above this cancels an attack even past
+   * `commitAt`, or null if nothing can. Set high enough that only a heavy
+   * blast reaches it, or the stagger loop `commitAt` closes comes back.
+   */
+  breakAt: number | null
   /** Seconds the death animation runs before the corpse settles. */
   dyingTime: number
   /** Half-angle of its forward vision, radians. */

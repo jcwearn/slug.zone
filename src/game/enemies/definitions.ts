@@ -42,6 +42,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     // the shortest. A late one: the swarm is meant to punish standing still,
     // not to be unstoppable once it has started.
     commitAt: 0.3,
+    breakAt: null,
     dyingTime: 0.45,
     // Nearly all-round awareness: a swarmer that can be walked behind is not a
     // swarmer.
@@ -82,6 +83,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     // shot at for the whole of its long wind-up, which is exactly the
     // situation the stagger loop was eating.
     commitAt: 0.35,
+    breakAt: null,
     dyingTime: 0.6,
     sightCone: 1.2,
     sightRange: 18,
@@ -123,6 +125,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     painChance: 0.15,
     painTime: 0.2,
     commitAt: 0.4,
+    breakAt: null,
     dyingTime: 0.5,
     sightCone: 2.0,
     sightRange: 12,
@@ -164,6 +167,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     // so reading the tell and reacting is rewarded -- what is gone is stopping
     // it by holding the trigger down and never looking at it.
     commitAt: 0.3,
+    breakAt: 50,
     dyingTime: 0.7,
     sightCone: 1.4,
     sightRange: 16,
@@ -203,6 +207,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     painChance: 0.5,
     painTime: 0.25,
     commitAt: 0.35,
+    breakAt: null,
     dyingTime: 0.6,
     // Narrow: the plating faces where it is looking, so its blind spot and its
     // soft spot are the same place and getting behind it does two jobs.
@@ -259,6 +264,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     painChance: 0.2,
     painTime: 0.25,
     commitAt: 0.3,
+    breakAt: null,
     dyingTime: 1.4,
     sightCone: 1.6,
     sightRange: 24,
@@ -292,6 +298,8 @@ export const ENEMIES: Record<string, EnemyDef> = {
         damage: 30,
         painChance: 0.05,
         reactionTime: 0.2,
+        // Only once the shell is off: a full blast can still stop her lunge.
+        breakAt: 60,
       },
     },
   },

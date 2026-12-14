@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { armourScale } from './enemy.ts'
+import { armourScale, spawnEnemy } from './enemy.ts'
 import {
   activeDef,
   canSee,
@@ -259,7 +259,7 @@ describe('damage and death', () => {
 
 /**
  * Design floors for "does it get to fight back", measured at the attack range
- * under continuous Salt Shaker fire.
+ * under fire every quarter second, which outpaces every wind-up in the roster.
  *
  * These are targets, not observations: a creature that lands a hit in fewer
  * engagements than this is a target rather than an enemy. Each sits between
@@ -275,8 +275,8 @@ const FIGHTS_BACK: Record<string, number> = {
   slimebloat: 0.9,
   brute: 0.8,
   shellback: 0.7,
-  // Seven hundred health at forty-eight damage a second: she is never in any
-  // danger of dying before she has answered.
+  // Seven hundred health: she is never in any danger of dying before she has
+  // answered.
   matriarch: 0.95,
 }
 
@@ -441,16 +441,7 @@ describe('a second phase', () => {
     // Read through the active def, so the plating is part of the phase rather
     // than a fixed property of the body.
     const front = { x: 5, z: 4 }
-    const healthy = {
-      def: boss,
-      mind: hurt(1),
-      x: 5,
-      z: 5,
-      facing: 0,
-      age: 0,
-      lungeX: null,
-      lungeZ: null,
-    }
+    const healthy = { ...spawnEnemy('matriarch', 5, 5), mind: hurt(1) }
     const split = { ...healthy, mind: hurt(0.1) }
     expect(armourScale(healthy, front.x, front.z)).toBeLessThan(1)
     expect(armourScale(split, front.x, front.z)).toBe(1)

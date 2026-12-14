@@ -37,6 +37,11 @@ camera basis rather than a second derivation, because a hand-written expectation
 can be wrong in exactly the way the implementation is wrong — which is how both
 the WASD bug and the inverted-aim bug survived review.
 
+**A hit cylinder has a top.** A shot aimed down at something short and close
+clears the near side and enters through the top face. Testing only the sides
+let a Grub at arm's length be aimed at and missed, which a fast Salt Shaker hid
+by killing it on the way in.
+
 **Vertical autoaim is not a nicety.** A Grub is 1.4 units tall and the player's
 eye is at 2.2, so a level shot passes over its head. `verticalAutoAim()` keeps
 the horizontal aim exactly — spread still matters — and snaps only the vertical,
@@ -98,8 +103,20 @@ rather than a health problem. `def.commitAt` is the fraction of the wind-up past
 which the stagger is refused. It is two-sided and both halves are tested: at 0
 the creature becomes unstoppable once it twitches, at 1 the bug is back.
 
+The one exception is `def.breakAt`: a single volley of that much or more takes
+the swing off the creature at any point, with no pain roll. Only the Brute and
+the Matriarch's second phase have one. It has to stay out of reach of one Salt
+Shaker shot, or the loop above is back.
+
+**Every shot that lands goes through `hitEnemy`.** It applies the damage, starts
+the white flash and pushes the creature by `WeaponDef.knockback` per point of
+damage, divided by its radius squared; `updateEnemy` plays the push out as a
+slide through `moveWithCollision`. main.ts, the bot and the duels all call it, so
+a second path to `damage` for a shot would skip the flash and the push. The dead
+do not slide. A burst calls `damage` itself: it flashes and does not push.
+
 **A volley is ONE hit.** `resolveVolley` sums a shotgun's pellets per creature
-and applies the total in a single `damage` call. Applying pellets individually
+and applies the total in a single `hitEnemy` call. Applying pellets individually
 made the largest single damage instance in the game 12, against a lowest
 `gibThreshold` of 38 -- so gibbing was unreachable and `playGib` was dead code --
 and it rolled the pain chance eight times per blast, which fed the loop above.
@@ -212,8 +229,22 @@ still standing.
 level you are on with a fresh arsenal (`restart()`), while finishing one carries
 health, armour, weapons and ammo forward and drops the keycards
 (`campaign.ts`). So a level that can only be finished with the Grinder you found
-on the previous one is unwinnable for anyone who died on it. No test can check
-this.
+on the previous one is unwinnable for anyone who died on it.
+`playthrough.test.ts` holds it by running each level a second time with every
+weapon left on the floor.
+
+**No weapon may replace another.** The same file fights each weapon against each
+creature from 3 cells and from 12, scoring seconds plus health lost, and holds
+that every weapon wins somewhere and none wins everywhere. Averaging the two
+distances together hides the Salt Shaker's job, which is the long one. A new
+weapon has to earn its place in that matrix; a number that makes it fail is the
+weapon's problem before it is the test's.
+
+**Picking up a new weapon switches to it** through `takeUp`, which unlike a key
+press is never refused. Ammo and duplicates do not switch.
+
+**Recoil and shake are picture only.** `weapons/feel.ts` tips the drawn camera
+and offsets the view; neither moves the aim, so neither takes a random draw.
 
 **A resized canvas needs a NEW texture.** three.js allocates a texture's GPU
 storage once, with `texStorage2D`, and that allocation is immutable -- every

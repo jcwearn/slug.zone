@@ -16,7 +16,9 @@ export const WEAPONS: Record<string, WeaponDef> = {
     // still has a way to kill a Grub, so a level is never unwinnable.
     ammo: null,
     ammoPerShot: 0,
-    cooldown: 0.25,
+    // 23 ticks, about 31 damage a second. Much faster and it does everything
+    // the rest of the arsenal can, with no ammo to run out of.
+    cooldown: 0.3833,
     pellets: 1,
     spread: 0.012,
     damage: 12,
@@ -24,6 +26,12 @@ export const WEAPONS: Record<string, WeaponDef> = {
     falloff: 0.55,
     automatic: false,
     raiseTime: 0.25,
+    recoil: { kick: 0.6, recover: 12, climb: 0.008 },
+    shake: { pixels: 0, seconds: 0 },
+    flash: { size: 0.045, colour: 0xfff4c0 },
+    grain: { size: 0.04, count: 18, travel: 0.09, scatter: 0.022, colour: 0xfdfbf0, gravity: 4 },
+    knockback: 0,
+    crank: false,
   },
 
   grinder: {
@@ -42,6 +50,14 @@ export const WEAPONS: Record<string, WeaponDef> = {
     falloff: 0.3,
     automatic: false,
     raiseTime: 0.4,
+    recoil: { kick: 2.2, recover: 5, climb: 0.05 },
+    shake: { pixels: 2, seconds: 0.12 },
+    flash: { size: 0.08, colour: 0xffc860 },
+    grain: { size: 0.09, count: 6, travel: 0.14, scatter: 0.09, colour: 0x9c9890, gravity: 14 },
+    // A point-blank volley of about 70 moves a Brute two thirds of a cell and
+    // the Matriarch hardly at all.
+    knockback: 0.0018,
+    crank: true,
   },
 }
 

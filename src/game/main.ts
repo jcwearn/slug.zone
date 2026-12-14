@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { RetroRenderer } from './engine/renderer.ts'
+import { RetroRenderer, RT_HEIGHT, RT_WIDTH } from './engine/renderer.ts'
 import { Loop } from './engine/loop.ts'
 import { Input } from './engine/input.ts'
 import { mulberry32 } from './engine/math.ts'
@@ -28,13 +28,14 @@ import {
   burstChain,
   burstDamage,
   enemyCylinder,
+  hitEnemy,
   separateEnemies,
   targetable,
   updateEnemy,
   type Enemy,
 } from './enemies/enemy.ts'
 import { poseEnemy } from './enemies/render.ts'
-import { damage as damageEnemy, isAlive } from './enemies/fsm.ts'
+import { isAlive } from './enemies/fsm.ts'
 import { nearestHit, verticalAutoAim } from './enemies/hitscan.ts'
 import { Globs } from './enemies/projectiles.ts'
 import { GlobRenderer } from './enemies/globrender.ts'
@@ -44,9 +45,12 @@ import {
   damageAtRange,
   definition,
   fire,
+  hasAmmoFor,
   selectSlot,
   tickArsenal,
 } from './weapons/arsenal.ts'
+import type { WeaponDef } from './weapons/types.ts'
+import { createFeel, kickFeel, shakeOffset, tickFeel } from './weapons/feel.ts'
 import { Viewmodel } from './weapons/viewmodel.ts'
 import { Tracers } from './weapons/tracers.ts'
 import {
@@ -63,6 +67,7 @@ import {
   playSplat,
   playSpit,
   playSwitch,
+  playReadyClick,
   playPickup,
   playKeyPickup,
   playDoor,
@@ -166,6 +171,7 @@ function expressionNow(): Expression {
   return 'neutral'
 }
 const viewmodel = new Viewmodel()
+const feel = createFeel()
 
 /**
  * The top-of-screen notice, and how long it has left.
@@ -233,6 +239,7 @@ function beginLevel(): void {
   notice = { text: '', colour: '' }
   noticeTimer = 0
   snarlTimer = 0
+  Object.assign(feel, createFeel())
   itemClock = 0
   previousYaw = player.yaw
   lastPhase = arsenal.phase
@@ -340,6 +347,9 @@ function lockedMessage(key: string): string {
  */
 function completeLevel(): void {
   finishLevel(session)
+  // Nothing ticks the feel behind the tally, so a shake or a climb caught
+  // mid-flight would hold the frozen picture askew.
+  Object.assign(feel, createFeel())
   // The record is written here, before the world can move on, so it can only
   // ever land under the id of the level that was actually played.
   const records = loadRecords(store)
@@ -446,20 +456,20 @@ function shootPellet(angleOffset: number): PelletHit | null {
     const hx = muzzleX + dir.x * struck.distance
     const hy = muzzleY + dir.y * struck.distance
     const hz = muzzleZ + dir.z * struck.distance
-    tracers.emitShot(muzzleX, muzzleY, muzzleZ, hx, hy, hz, rng)
-    tracers.emitImpact(hx, hy, hz, -dir.x, -dir.z, rng)
+    tracers.emitShot(muzzleX, muzzleY, muzzleZ, hx, hy, hz, def.grain, rng)
+    tracers.emitImpact(hx, hy, hz, -dir.x, -dir.z, rng, def.grain)
 
     // Damage is NOT applied here. See `resolveVolley`.
     return { target: struck.target, damage: dealt, shield }
   }
 
-  tracers.emitShot(muzzleX, muzzleY, muzzleZ, endX, endY, endZ, rng)
+  tracers.emitShot(muzzleX, muzzleY, muzzleZ, endX, endY, endZ, def.grain, rng)
 
   if (end.stoppedBy !== 'range') {
     // Scatter off whatever was actually hit, using that surface's normal.
     const nx = end.stoppedBy === 'wall' && wallHit ? wallHit.normalX : 0
     const nz = end.stoppedBy === 'wall' && wallHit ? wallHit.normalZ : 0
-    tracers.emitImpact(endX, endY, endZ, nx, nz, rng)
+    tracers.emitImpact(endX, endY, endZ, nx, nz, rng, def.grain)
     playImpact()
   }
   return null
@@ -484,7 +494,7 @@ function shootPellet(angleOffset: number): PelletHit | null {
  * -- every pellet in a volley therefore hits the same plating from the same
  * side, and averaging them would only reintroduce rounding.
  */
-function resolveVolley(angles: number[]): void {
+function resolveVolley(weapon: WeaponDef, angles: number[]): void {
   const totals = new Map<Enemy, { damage: number; shield: number }>()
   for (const angle of angles) {
     const hit = shootPellet(angle)
@@ -496,7 +506,7 @@ function resolveVolley(angles: number[]): void {
 
   for (const [enemy, total] of totals) {
     const wasAlive = isAlive(enemy.mind)
-    damageEnemy(enemy.mind, enemy.def, total.damage, rng)
+    hitEnemy(enemy, total.damage, weapon.knockback, player.x, player.z, rng)
 
     if (wasAlive && enemy.mind.justDied) {
       if (enemy.mind.gibbed) playGib()
@@ -521,6 +531,7 @@ new Loop({
 
     if (health.dead) {
       session.phase = 'dead'
+      Object.assign(feel, createFeel())
       deathScreen?.classList.remove('hidden')
       // Fire restarts. The button is already down from whatever killed you, so
       // it has to be released first or the click that killed you also skips
@@ -651,8 +662,9 @@ new Loop({
     if (input.isDown('fire')) {
       const result = fire(arsenal, rng)
       if (result.fired) {
-        resolveVolley(result.angles!)
-        viewmodel.onFire()
+        resolveVolley(result.def!, result.angles!)
+        viewmodel.onFire(result.def!)
+        kickFeel(feel, result.def!)
         snarlTimer = 0.35
         if (result.def!.id === 'grinder') playGrinderBlast(rng())
         else playSaltBlast(rng())
@@ -778,7 +790,12 @@ new Loop({
       }
     }
 
+    const cooling = arsenal.cooldown > 0
     tickArsenal(arsenal, dt)
+    const held = definition(arsenal)
+    if (cooling && arsenal.cooldown === 0 && held.crank && hasAmmoFor(arsenal, held)) {
+      playReadyClick()
+    }
     if (lastPhase === 'lowering' && arsenal.phase === 'raising') playSwitch()
     lastPhase = arsenal.phase
 
@@ -806,6 +823,7 @@ new Loop({
     screen.update(health, arsenal, keys, expressionNow(), notice, promptNow())
     previousYaw = player.yaw
     viewmodel.update(arsenal, dt, player.bobPhase, moving)
+    tickFeel(feel, dt)
     tracers.update(dt)
     globRenderer.sync(globs, world.s)
   },
@@ -813,7 +831,14 @@ new Loop({
   render() {
     const eyeY = world.space.eyeY(EYE_HEIGHT + player.eyeOffset)
     view.camera.position.set(player.x * world.s, eyeY, player.z * world.s)
-    view.camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ')
+    view.camera.rotation.set(player.pitch + feel.climb, player.yaw, 0, 'YXZ')
+    // A view offset rather than a moved camera, so the shake is whole pixels
+    // of the low-resolution picture and the HUD stays put.
+    const shake = shakeOffset(feel)
+    if (shake.x === 0 && shake.y === 0) view.camera.clearViewOffset()
+    else {
+      view.camera.setViewOffset(RT_WIDTH, RT_HEIGHT, shake.x, shake.y, RT_WIDTH, RT_HEIGHT)
+    }
     lantern.position.copy(view.camera.position)
     view.render(viewmodel, screen)
   },

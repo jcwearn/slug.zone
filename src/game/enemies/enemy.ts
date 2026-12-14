@@ -46,12 +46,35 @@ export interface Enemy {
    */
   lungeX: number | null
   lungeZ: number | null
+  /** Grid units of knockback still to travel. */
+  shoveX: number
+  shoveZ: number
+  /** Seconds left to travel them in. */
+  shoveTime: number
+  /** Ticks since it was last hit, which is what the white flash reads. */
+  hitAge: number
 }
+
+/** How long a knockback takes to play out. */
+export const SHOVE_SECONDS = 0.15
 
 export function spawnEnemy(type: string, x: number, z: number): Enemy {
   const def = ENEMIES[type]
   if (!def) throw new Error(`unknown enemy type: ${type}`)
-  return { def, mind: createMind(def), x, z, facing: 0, age: 0, lungeX: null, lungeZ: null }
+  return {
+    def,
+    mind: createMind(def),
+    x,
+    z,
+    facing: 0,
+    age: 0,
+    lungeX: null,
+    lungeZ: null,
+    shoveX: 0,
+    shoveZ: 0,
+    shoveTime: 0,
+    hitAge: Infinity,
+  }
 }
 
 /** Turn rate in radians per second. Slower than the player, deliberately. */
@@ -67,6 +90,7 @@ export function updateEnemy(
   playerRadius = 0,
 ): void {
   enemy.age += dt
+  enemy.hitAge++
 
   const dx = playerX - enemy.x
   const dz = playerZ - enemy.z
@@ -126,6 +150,8 @@ export function updateEnemy(
     enemy.z = moved.z
   }
 
+  slide(enemy, level, dt)
+
   // Push out of the player rather than merely stopping short of them: a slug
   // can end up inside the player by the player backing into it, and something
   // has to resolve that. The player side only blocks, so this is the only
@@ -140,6 +166,66 @@ export function updateEnemy(
     ])
     enemy.x = clear.x
     enemy.z = clear.z
+  }
+}
+
+/**
+ * Land one volley on a creature: the damage, the flash and the knockback.
+ *
+ * Here rather than in main.ts so the game, the bot and the duels apply a hit
+ * the same way. `knockback` is the weapon's, and the shove is divided by the
+ * creature's radius squared, so a wide body barely moves. The dead are not
+ * shoved: a corpse that slides reads as a bug.
+ */
+export function hitEnemy(
+  enemy: Enemy,
+  amount: number,
+  knockback: number,
+  fromX: number,
+  fromZ: number,
+  rng: () => number,
+): void {
+  if (!isAlive(enemy.mind)) return
+  damage(enemy.mind, enemy.def, amount, rng)
+  enemy.hitAge = 0
+  if (knockback <= 0) return
+
+  const dx = enemy.x - fromX
+  const dz = enemy.z - fromZ
+  const distance = Math.hypot(dx, dz)
+  if (distance < 1e-6) return
+  const push = (amount * knockback) / enemy.def.radius ** 2
+  enemy.shoveX += (dx / distance) * push
+  enemy.shoveZ += (dz / distance) * push
+  enemy.shoveTime = SHOVE_SECONDS
+}
+
+/** Play out this tick's share of a knockback, stopped by walls like any move. */
+function slide(enemy: Enemy, level: Level, dt: number): void {
+  if (enemy.shoveTime <= 0) return
+  let share = 1
+  // A creature that died mid-slide stops where it is.
+  if (isAlive(enemy.mind)) {
+    share = Math.min(1, dt / enemy.shoveTime)
+    const moved = moveWithCollision(
+      level,
+      enemy.x,
+      enemy.z,
+      enemy.shoveX * share,
+      enemy.shoveZ * share,
+      enemy.def.radius,
+    )
+    enemy.x = moved.x
+    enemy.z = moved.z
+  }
+  enemy.shoveX *= 1 - share
+  enemy.shoveZ *= 1 - share
+  enemy.shoveTime -= dt
+  // A sliver of a tick left over is float error, not another step.
+  if (share === 1 || enemy.shoveTime < 1e-9) {
+    enemy.shoveX = 0
+    enemy.shoveZ = 0
+    enemy.shoveTime = 0
   }
 }
 
@@ -200,7 +286,10 @@ export function burstChain(source: Enemy, roster: Iterable<Enemy>, rng: () => nu
   for (const other of roster) {
     if (other === source || !isAlive(other.mind)) continue
     const splash = burstDamage(source, other.x, other.z)
-    if (splash > 0) damage(other.mind, other.def, splash, rng)
+    if (splash > 0) {
+      damage(other.mind, other.def, splash, rng)
+      other.hitAge = 0
+    }
   }
 }
 

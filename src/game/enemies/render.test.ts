@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { buildEnemyView, poseEnemy } from './render.ts'
-import { spawnEnemy } from './enemy.ts'
+import { hitEnemy, spawnEnemy, updateEnemy } from './enemy.ts'
 import { damage, step } from './fsm.ts'
 import { ENEMIES } from './definitions.ts'
+import { parseLevel } from '../world/level.ts'
+import e1m1 from '../world/levels/e1m1.ts'
 
 /**
  * Enemy meshes are built from primitives with plain colour materials -- no
@@ -81,6 +83,67 @@ describe.each(Object.values(ENEMIES).map((d) => [d.id, d] as const))('%s posing'
     expect(view.group.position.x).toBe(3.5 * CELL)
     expect(view.group.position.z).toBe(6.5 * CELL)
     expect(view.group.position.y).toBe(0)
+  })
+})
+
+/**
+ * The approved gunplay plan: a creature that is hit flashes white for two
+ * frames, and one knocked back squashes as it slides.
+ */
+describe.each(Object.keys(ENEMIES))('%s being hit', (id) => {
+  const level = parseLevel(e1m1)
+  const colours = (group: THREE.Object3D) => {
+    const seen: number[] = []
+    group.traverse((part) => {
+      if (!(part instanceof THREE.Mesh)) return
+      seen.push((part.material as THREE.MeshBasicMaterial).color.getHex())
+    })
+    return seen
+  }
+  /** Pupils are the only parts that keep their own colour through a flash. */
+  const whites = (group: THREE.Object3D) => colours(group).filter((c) => c === 0xffffff).length
+
+  it('flashes white for two frames and then has its own colours back', () => {
+    const enemy = spawnEnemy(id, 3.5, 1.5)
+    const view = buildEnemyView(enemy.def)
+    const frame = () => {
+      updateEnemy(enemy, level, 1.5, 1.5, STEP)
+      poseEnemy(view, enemy, CELL, ROOM, STEP)
+    }
+    frame()
+    const own = colours(view.group)
+    const resting = whites(view.group)
+
+    hitEnemy(enemy, 5, 0, 1.5, 1.5, () => 1)
+    frame()
+    expect(whites(view.group)).toBeGreaterThan(resting)
+    frame()
+    expect(whites(view.group)).toBeGreaterThan(resting)
+    frame()
+    expect(colours(view.group)).toEqual(own)
+  })
+
+  it('squashes while knocked back, stays on the floor and recovers', () => {
+    const enemy = spawnEnemy(id, 3.5, 1.5)
+    const view = buildEnemyView(enemy.def)
+    const height = () => new THREE.Box3().setFromObject(view.group).max.y
+    const frame = () => {
+      updateEnemy(enemy, level, 1.5, 1.5, STEP)
+      poseEnemy(view, enemy, CELL, ROOM, STEP)
+      view.group.updateMatrixWorld(true)
+    }
+    frame()
+    const resting = height()
+
+    hitEnemy(enemy, 10, 0.002, 1.5, 1.5, () => 0)
+    frame()
+    const squashed = height()
+    expect(squashed).toBeLessThan(resting * 0.9)
+    expect(lowestPoint(view.group)).toBeGreaterThanOrEqual(-1e-6)
+
+    for (let t = 0; t < enemy.def.painTime + 0.5; t += STEP) frame()
+    // Not back to `resting` exactly: a creature that has woken poses itself.
+    expect(height()).toBeGreaterThan(squashed * 1.15)
   })
 })
 
