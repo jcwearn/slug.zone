@@ -67,7 +67,7 @@ export function barLine(fight: Fight): void {
     // The bar the last threat showed in was cleared by the branch above, so
     // this counts only bars that were quiet from start to finish.
     fight.quietBars++
-    if (fight.quietBars > HOLD_BARS) fight.joined = false
+    if (fight.quietBars >= HOLD_BARS) fight.joined = false
   }
   fight.seen = false
 }

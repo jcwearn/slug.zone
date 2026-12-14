@@ -115,8 +115,9 @@ describe('the fight layer', () => {
 
   it('leaves after four whole quiet bars', () => {
     const fight = justCleared()
-    // The first line closes the bar the threat was in.
-    expect(quietBars(fight, 6)).toEqual([true, true, true, true, true, false])
+    // The first line closes the bar the threat was in. Four bars with no threat
+    // then play with the layer, and the fifth line takes it out.
+    expect(quietBars(fight, 5)).toEqual([true, true, true, true, false])
   })
 
   it('counts its quiet bars again after another threat', () => {
@@ -124,7 +125,7 @@ describe('the fight layer', () => {
     quietBars(fight, 3)
     sense(fight, true)
     sense(fight, false)
-    expect(quietBars(fight, 6)).toEqual([true, true, true, true, true, false])
+    expect(quietBars(fight, 5)).toEqual([true, true, true, true, false])
   })
 
   it('joins a song restarted mid-fight at its first bar line', () => {
