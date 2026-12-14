@@ -242,6 +242,11 @@ searches six seconds, goes back to its post and stays on guard for the rest of
 the level (cone 1.5x wider, reaction halved). Noticing takes the sight cone;
 keeping track of you once fighting takes only an unbroken line.
 
+`mind.noticed` is the one thing that does not wear off: set the first time a
+creature knows where you are, by sight, a hit or a call, and never cleared.
+The boss theme starts on it, so losing the Matriarch does not drop her music.
+Hearing a shot does not set it.
+
 A search sweeps its facing 1.2 rad to each side of the way it arrived, and the
 cone is capped while it does (`SEARCH_CONE` in `fsm.ts`) so that directly behind
 it stays unseen. Widening either takes away the hiding place: a Grub's own cone
@@ -419,10 +424,10 @@ drum patterns. There is no seed and no randomness. To change how a song sounds,
 change its notes; a level picks its song by the `music` id, which
 `audio/songs/index.ts` maps. The boss theme, the level-clear jingle and the
 ending are songs in the same registry that no level names: `audio/cue.ts`
-decides which id plays now, from the tally, death and whether the Matriarch is
-provoked, and `main.ts` asks it every tick. That is why `startMusic` ignores an
-id it was already asked for, even one still starting; restarting on every ask
-would never get as far as playing. Only the jingle has `loop: false`.
+decides which id plays now, from the tally, death and whether the Matriarch has
+noticed the player, and `main.ts` asks it every tick. That is why `startMusic`
+ignores an id it was already asked for, even one still starting; restarting on
+every ask would never get as far as playing. Only the jingle has `loop: false`.
 
 `/sound-test/` lists everything in that registry with play and stop, for
 listening on a preview link; nothing links to it. Every level's song takes up

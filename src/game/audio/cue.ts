@@ -24,6 +24,6 @@ export function trackFor(
   if (cleared) return cleared.kind === 'finished' ? 'ending' : 'clear'
   if (dead) return levelMusic
 
-  const boss = enemies.find(({ def, mind }) => def.id in THEMES && mind.provoked && isAlive(mind))
+  const boss = enemies.find(({ def, mind }) => def.id in THEMES && mind.noticed && isAlive(mind))
   return boss ? THEMES[boss.def.id] : levelMusic
 }
