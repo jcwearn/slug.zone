@@ -196,8 +196,8 @@ export function activeDef(mind: EnemyMind, def: EnemyDef): EnemyDef {
  * the roster still left it silent in 91%. It is a race between the wind-up and
  * the trigger, so the fix belongs at the wind-up.
  *
- * This holds against the pain roll only: a `breakAt` volley still takes the
- * swing, see `damage`.
+ * This holds off the pain roll, and a Shellback's shut until its bite has
+ * landed (`platingHit`). A `breakAt` volley still takes the swing, see `damage`.
  */
 function committed(mind: EnemyMind, def: EnemyDef): boolean {
   if (mind.state === 'charge') return true
