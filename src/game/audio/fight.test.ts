@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { damage } from '../enemies/fsm.ts'
-import { spawnEnemy } from '../enemies/enemy.ts'
+import { damage, hear, step } from '../enemies/fsm.ts'
+import { hitEnemy, spawnEnemy } from '../enemies/enemy.ts'
 import {
   barLine,
   createFight,
@@ -16,39 +16,61 @@ import { cellar } from './songs/cellar.ts'
 import { cold } from './songs/cold.ts'
 
 /**
- * Asked for: the drums and chords join at the next bar when a provoked, living
- * creature is near the player, and leave a few bars after the last one dies.
+ * Asked for: the drums and chords join at the next bar when a living creature
+ * that is after the player is near, and leave a few bars after the last one
+ * dies.
  */
 
-/** A real creature that has been shot, which is one of the ways it is provoked. */
-function provoked(type: string, x: number, z: number) {
+/** A real creature that has been shot, which is one of the ways it starts hunting. */
+function hunting(type: string, x: number, z: number) {
   const enemy = spawnEnemy(type, x, z)
-  damage(enemy.mind, enemy.def, 1, () => 1)
+  hitEnemy(enemy, 1, 0, 1, 1, () => 1)
   return enemy
 }
 
 describe('a threat', () => {
-  it('is a provoked, living creature near the player', () => {
-    expect(threatNear([provoked('grub', 4, 1)], 1, 1)).toBe(true)
+  it('is a living creature near the player and after them', () => {
+    expect(threatNear([hunting('grub', 4, 1)], 1, 1)).toBe(true)
+  })
+
+  it('is one that has just spotted you', () => {
+    const grub = spawnEnemy('grub', 2, 1)
+    step(grub.mind, grub.def, { distance: 1, hasLineOfSight: true, angleToPlayer: 0 }, 1 / 60)
+    expect(threatNear([grub], 1, 1)).toBe(true)
   })
 
   it('is not a creature that has yet to notice you', () => {
     expect(threatNear([spawnEnemy('grub', 2, 1)], 1, 1)).toBe(false)
   })
 
+  it('is not a creature that has only heard a shot', () => {
+    const grub = spawnEnemy('grub', 2, 1)
+    hear(grub.mind)
+    expect(threatNear([grub], 1, 1)).toBe(false)
+  })
+
+  it('is not a creature that has lost you and gone looking', () => {
+    const grub = hunting('grub', 2, 1)
+    const gone = { distance: 30, hasLineOfSight: false, angleToPlayer: 0, arrived: true }
+    // Nothing to see where it expected you, so it starts looking around.
+    step(grub.mind, grub.def, gone, 1)
+    expect(grub.mind.state).toBe('search')
+    expect(threatNear([grub], 1, 1)).toBe(false)
+  })
+
   it('is not a creature you have killed', () => {
-    const grub = provoked('grub', 2, 1)
+    const grub = hunting('grub', 2, 1)
     damage(grub.mind, grub.def, grub.def.hp, () => 1)
     expect(threatNear([grub], 1, 1)).toBe(false)
   })
 
   it('is not a creature left far behind', () => {
-    expect(threatNear([provoked('grub', 1 + FIGHT_RADIUS, 1)], 1, 1)).toBe(true)
-    expect(threatNear([provoked('grub', 1.1 + FIGHT_RADIUS, 1)], 1, 1)).toBe(false)
+    expect(threatNear([hunting('grub', 1 + FIGHT_RADIUS, 1)], 1, 1)).toBe(true)
+    expect(threatNear([hunting('grub', 1.1 + FIGHT_RADIUS, 1)], 1, 1)).toBe(false)
   })
 
   it('is any one of a crowd', () => {
-    const crowd = [spawnEnemy('grub', 2, 1), provoked('spitter', 40, 1), provoked('brute', 1, 5)]
+    const crowd = [spawnEnemy('grub', 2, 1), hunting('spitter', 40, 1), hunting('brute', 1, 5)]
     expect(threatNear(crowd, 1, 1)).toBe(true)
   })
 })

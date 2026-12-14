@@ -7,7 +7,7 @@
  * the player in `music.ts` only says where the bar lines fall.
  */
 
-import { isAlive, type EnemyMind } from '../enemies/fsm.ts'
+import { isAlive, isUnaware, type EnemyMind } from '../enemies/fsm.ts'
 import { STEPS_PER_BAR } from './notation.ts'
 import type { Song } from './song.ts'
 
@@ -24,14 +24,15 @@ interface Creature {
 }
 
 /**
- * Is anything alive, provoked and near the player?
+ * Is anything alive, hunting the player and near?
  *
- * Nearness matters because `provoked` never resets: without it, one creature
- * left behind would hold the fight music for the rest of the level.
+ * One that has only heard a shot, or lost the player and gone looking, is not.
+ * Nearness matters because a hunter follows the last sighting from any
+ * distance: without it, one left far behind would hold the fight music.
  */
 export function threatNear(creatures: readonly Creature[], x: number, z: number): boolean {
   return creatures.some(
-    (c) => c.mind.provoked && isAlive(c.mind) && Math.hypot(c.x - x, c.z - z) <= FIGHT_RADIUS,
+    (c) => isAlive(c.mind) && !isUnaware(c.mind) && Math.hypot(c.x - x, c.z - z) <= FIGHT_RADIUS,
   )
 }
 
