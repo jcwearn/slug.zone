@@ -217,6 +217,8 @@ describe('losing the player', () => {
   function fooled() {
     const level = room(grid)
     const grub = spawnEnemy('grub', post.x, post.z)
+    // A lone Grub runs for help first; this one has had that fright already.
+    grub.braved = true
     grub.facing = toward(grub, lastSeen.x, lastSeen.z)
     const player = { ...lastSeen }
     const w = world(level, [grub], player)
@@ -378,6 +380,8 @@ describe('updateCreatures', () => {
   it('hurts the player with a strike on the tick it lands', () => {
     const level = corridor(8)
     const grub = spawnEnemy('grub', 2.6, 1.5)
+    // Alone, it would run for help between bites.
+    grub.braved = true
     grub.facing = toward(grub, 1.5, 1.5)
     const w = world(level, [grub], { x: 1.5, z: 1.5 })
     const events = run(w, grub.def.reactionTime + grub.def.attackWindup + 0.2)

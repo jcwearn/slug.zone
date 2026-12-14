@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { buildEnemyView, poseEnemy, type EnemyView } from './render.ts'
 import type { SkinUniforms } from './skin.ts'
-import { CALL_POSE_SECONDS, hitEnemy, spawnEnemy, updateEnemy } from './enemy.ts'
+import {
+  CALL_POSE_SECONDS,
+  HOP_SECONDS,
+  hitEnemy,
+  spawnEnemy,
+  updateEnemy,
+  type Enemy,
+} from './enemy.ts'
 import { damage, douse, step } from './fsm.ts'
 import { ENEMIES } from './definitions.ts'
 import { parseLevel } from '../world/level.ts'
@@ -205,6 +212,53 @@ describe.each(Object.keys(ENEMIES))('%s thinking', (id) => {
     for (let left = CALL_POSE_SECONDS; left >= 0; left -= 0.05) {
       expect(posed('idle', 0, left).bottom, `call with ${left} left`).toBeCloseTo(0, 2)
     }
+  })
+})
+
+/**
+ * The approved personalities plan: each creature's new move has a pose of its
+ * own, so it can be read before it lands.
+ */
+const MOVES: [move: string, type: string, make: (enemy: Enemy) => void][] = [
+  ['a fuse', 'slimebloat', (e) => Object.assign(e.mind, { state: 'attack', timer: 0.2 })],
+  ['pawing', 'brute', (e) => (e.mind.state = 'paw')],
+  ['charging', 'brute', (e) => (e.mind.state = 'charge')],
+  ['dazed', 'brute', (e) => (e.mind.state = 'daze')],
+  ['tucked in', 'shellback', (e) => (e.mind.state = 'tuck')],
+  ['fleeing', 'grub', (e) => (e.fleeing = true)],
+  ['chittering', 'grub', (e) => (e.chatterTime = 0.3)],
+  ['gurgling in cover', 'spitter', (e) => (e.duck = { ...COVER, phase: 'wait' })],
+  ['sidestepping', 'spitter', (e) => (e.hop = { x: 1, z: 0, time: HOP_SECONDS / 2 })],
+  ['scraping round', 'shellback', (e) => (e.scrapeTime = 0.3)],
+]
+
+const COVER = { cover: { x: 0, z: 0 }, peek: { x: 0, z: 0 }, time: 0 }
+
+describe.each(MOVES)('%s', (move, type, make) => {
+  const posed = (change?: (enemy: Enemy) => void) => {
+    const enemy = spawnEnemy(type, 3.5, 3.5)
+    // A moment at which none of the oscillating poses is crossing zero.
+    enemy.age = 0.3
+    enemy.mind.state = 'chase'
+    change?.(enemy)
+    const view = buildEnemyView(enemy.def)
+    poseEnemy(view, enemy, CELL, ROOM)
+    view.group.updateMatrixWorld(true)
+    const box = new THREE.Box3().setFromObject(view.body, true)
+    const eyes = view.glints.slice(0, 2).map((g) => g.getWorldPosition(new THREE.Vector3()))
+    const size = box.getSize(new THREE.Vector3())
+    return { box, size, outline: [...box.min, ...box.max, ...eyes.flatMap((eye) => [...eye])] }
+  }
+
+  it('shows, and stays on the floor or above it', () => {
+    const resting = posed()
+    const moving = posed(make)
+    const changed = Math.max(...moving.outline.map((v, i) => Math.abs(v - resting.outline[i])))
+    expect(changed, move).toBeGreaterThan(0.1)
+    // A fuse glows like any wind-up; what sets it apart is that it blows up.
+    if (move === 'a fuse') expect(moving.size.x).toBeGreaterThan(resting.size.x * 1.3)
+    if (move === 'sidestepping') expect(moving.box.min.y).toBeGreaterThan(0.5)
+    else expect(moving.box.min.y).toBeCloseTo(0, 2)
   })
 })
 

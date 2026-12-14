@@ -1,9 +1,19 @@
 import type { Level } from '../world/level.ts'
 import { worldSpace } from '../world/space.ts'
-import { EYE_HEIGHT } from '../player/controller.ts'
+import { EYE_HEIGHT, pushPlayer, type PlayerState } from '../player/controller.ts'
 import { damagePlayer, type PlayerHealth } from '../player/health.ts'
-import { burstChain, burstDamage, separateEnemies, tell, updateEnemy, type Enemy } from './enemy.ts'
-import { activeDef, isAlive, isUnaware, rouse } from './fsm.ts'
+import {
+  burstChain,
+  burstDamage,
+  separateEnemies,
+  tell,
+  TELL_SECONDS,
+  updateEnemy,
+  type Enemy,
+  type Tell,
+} from './enemy.ts'
+import { activeDef, isAlive, isUnaware, rouse, shrivelled } from './fsm.ts'
+import { findCover, orderGroups } from './habits.ts'
 import { cellOf, pathsFor } from './paths.ts'
 import type { Globs } from './projectiles.ts'
 
@@ -21,7 +31,7 @@ export const CALL_RANGE = 6
 export interface CreatureWorld {
   level: Level
   enemies: Enemy[]
-  player: { x: number; z: number }
+  player: { x: number; z: number; push?: PlayerState['push'] }
   playerRadius: number
   health: PlayerHealth
   globs: Globs
@@ -34,6 +44,7 @@ export type CreatureEvent =
   | { kind: 'alert'; enemy: Enemy }
   | { kind: 'call'; enemy: Enemy }
   | { kind: 'spit'; enemy: Enemy }
+  | { kind: 'tell'; tell: Tell; enemy: Enemy }
   /** Brine has just finished it. */
   | { kind: 'shrivel'; enemy: Enemy }
   | { kind: 'hurt'; died: boolean }
@@ -47,6 +58,8 @@ export function updateCreatures(world: CreatureWorld, dt: number): CreatureEvent
     const result = damagePlayer(health, amount)
     if (result.died || result.applied) events.push({ kind: 'hurt', died: result.died })
   }
+
+  orderGroups(level, enemies, player.x, player.z, dt)
 
   for (const enemy of enemies) {
     // Deaths are read BEFORE the machine steps, and that order is the whole of
@@ -69,9 +82,17 @@ export function updateCreatures(world: CreatureWorld, dt: number): CreatureEvent
     }
 
     const wasAlive = isAlive(enemy.mind)
+    const wasShrivelled = shrivelled(enemy.mind)
     updateEnemy(enemy, level, player.x, player.z, dt, playerRadius)
-    // Alive before its own step and not after means the brine finished it.
-    if (wasAlive && !isAlive(enemy.mind)) events.push({ kind: 'shrivel', enemy })
+    // Alive before its own step and brined after means the brine finished it.
+    if (wasAlive && !wasShrivelled && shrivelled(enemy.mind)) {
+      events.push({ kind: 'shrivel', enemy })
+    }
+    if (enemy.tell) {
+      if (enemy.tell === 'chitter') enemy.chatterTime = TELL_SECONDS
+      events.push({ kind: 'tell', tell: enemy.tell, enemy })
+      enemy.tell = null
+    }
 
     const unaware = isUnaware(enemy.mind)
     if (enemy.wasUnaware && !unaware && isAlive(enemy.mind)) events.push({ kind: 'alert', enemy })
@@ -82,20 +103,39 @@ export function updateCreatures(world: CreatureWorld, dt: number): CreatureEvent
       call(level, enemy, enemies, player.x, player.z)
     }
 
+    // A charge lands where it ran into you, not at the end of any wind-up.
+    const habit = enemy.def.habit
+    if (enemy.gored && habit?.kind === 'bull') {
+      hurt(habit.damage)
+      pushPlayer(player, enemy.lungeX! * habit.push, enemy.lungeZ! * habit.push)
+    }
+
     // `didStrike`, by contrast, is SET by `step` rather than cleared by it, so
     // it has to be read on the other side. The strike lands at the end of the
     // wind-up, and the state machine has already decided it is in range.
     if (enemy.mind.didStrike) {
       const def = activeDef(enemy.mind, enemy.def)
       if (def.projectile) {
+        let aimX = player.x
+        let aimZ = player.z
+        if (habit?.kind === 'sniper') {
+          enemy.throws++
+          if (enemy.throws % habit.leadEvery === 0) {
+            // Where they will be when it gets there, if they keep going.
+            const flight = Math.hypot(aimX - enemy.x, aimZ - enemy.z) / def.projectile.speed
+            aimX += enemy.velocityX * flight
+            aimZ += enemy.velocityZ * flight
+          }
+          enemy.duck = findCover(level, enemy, player.x, player.z, habit.cover.within)
+        }
         // Launched from the creature's own height toward the player's chest, so
         // the arc is visible against the floor rather than skimming it.
         const glob = globs.spawn(
           enemy.x,
           enemy.z,
           def.height * level.wallHeight * 0.8,
-          player.x,
-          player.z,
+          aimX,
+          aimZ,
           space.eyeY(EYE_HEIGHT) - 0.35,
           def.projectile.speed,
           def.damage,
@@ -106,6 +146,12 @@ export function updateCreatures(world: CreatureWorld, dt: number): CreatureEvent
         }
       } else {
         hurt(def.damage)
+        if (habit?.kind === 'wall') {
+          const dx = player.x - enemy.x
+          const dz = player.z - enemy.z
+          const distance = Math.hypot(dx, dz) || 1
+          pushPlayer(player, (dx / distance) * habit.push, (dz / distance) * habit.push)
+        }
       }
     }
   }

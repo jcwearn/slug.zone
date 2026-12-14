@@ -1,6 +1,7 @@
 import {
   hasLineOfSight,
   moveWithCollision,
+  PLAYER_RADIUS,
   pushOutOfDiscs,
   type Disc,
 } from '../engine/collision.ts'
@@ -12,8 +13,10 @@ import {
   createMind,
   damage,
   douse,
+  endCharge,
   hear,
   isAlive,
+  platingHit,
   rouse,
   shrivelled,
   SEARCH_SECONDS,
@@ -22,9 +25,14 @@ import {
   type EnemyMind,
   type Perception,
 } from './fsm.ts'
+import { canCharge, habitMove, type Duck, type Move, type Spot } from './habits.ts'
 import type { Cylinder } from './hitscan.ts'
 import { cellOf, headingAway, headingTo, pathsFor } from './paths.ts'
 import type { EnemyDef } from './types.ts'
+
+/** A new move announcing itself, which the caller turns into a sound. */
+export type Tell =
+  'chitter' | 'squeal' | 'gurgle' | 'slip' | 'hiss' | 'snort' | 'daze' | 'clack' | 'scrape'
 
 /**
  * A live enemy: the pure state machine plus a position in the level.
@@ -76,6 +84,52 @@ export interface Enemy {
   callTime: number
   /** It had noticed nothing on the last tick, which is what the growl reads. */
   wasUnaware: boolean
+  /** Where the player was while it could see them, and how fast they were going. */
+  seen: Spot | null
+  velocityX: number
+  velocityZ: number
+  /** Raised for one tick's worth of `updateCreatures` to report. */
+  tell: Tell | null
+  /** Seconds left of the pose that goes with a chitter, and until the next. */
+  chatterTime: number
+  chatterWait: number
+  /** Seconds left of the pose that goes with a scrape, and until the next. */
+  scrapeTime: number
+  scrapeWait: number
+
+  // A Grub: the side of the player it has taken, as a bearing from them, how
+  // long it has been working round to it, and whether it is running.
+  slot: number | null
+  circling: number
+  fleeing: boolean
+  /** It has run and hidden once since it last had company. */
+  braved: boolean
+  /** Seconds since it last had a line to the player. */
+  unseen: number
+
+  // A Spitter.
+  throws: number
+  duck: Duck | null
+  strafeSide: 1 | -1
+  strafed: number
+  /** Where it was at the last check that a retreat is getting anywhere. */
+  retreatX: number
+  retreatZ: number
+  retreatTime: number
+  /** Seconds left of getting out of a corner sideways. */
+  escape: number
+  /** Seconds it goes on backing off after losing sight of a player on top of it. */
+  backing: number
+  /** Where the shot that just hit it came from. */
+  flinched: Spot | null
+  /** Cells and seconds left of a sidestep, and seconds until the next. */
+  hop: { x: number; z: number; time: number } | null
+  hopWait: number
+
+  /** A Shellback: where to stand to shield a Spitter. */
+  escort: Spot | null
+  /** A Brute: its charge has just run into the player. */
+  gored: boolean
 }
 
 /** How long a knockback takes to play out. */
@@ -116,11 +170,48 @@ export function spawnEnemy(type: string, x: number, z: number): Enemy {
     stuckTime: 0,
     callTime: 0,
     wasUnaware: true,
+    seen: null,
+    velocityX: 0,
+    velocityZ: 0,
+    tell: null,
+    chatterTime: 0,
+    chatterWait: 0,
+    scrapeTime: 0,
+    scrapeWait: 0,
+    slot: null,
+    circling: 0,
+    fleeing: false,
+    braved: false,
+    unseen: 0,
+    throws: 0,
+    duck: null,
+    strafeSide: 1,
+    strafed: 0,
+    retreatX: x,
+    retreatZ: z,
+    retreatTime: 0,
+    escape: 0,
+    backing: 0,
+    flinched: null,
+    hop: null,
+    hopWait: 0,
+    escort: null,
+    gored: false,
   }
 }
 
-/** Turn rate in radians per second. Slower than the player, deliberately. */
-const TURN_SPEED = 4.5
+/** How long a sidestep takes. */
+export const HOP_SECONDS = 0.2
+/** How long the chitter and the scrape are posed. */
+export const TELL_SECONDS = 0.6
+/** A slow turner scrapes when the player is this far off where it looks. */
+const SCRAPE_ANGLE = 0.6
+const SCRAPE_EVERY = 2
+/** How much short of touching a charge still counts as running into you. */
+const GORE_REACH = 0.05
+
+/** States whose line is latched as they begin. */
+const COMMITTED = new Set(['attack', 'paw', 'charge'])
 
 export function updateEnemy(
   enemy: Enemy,
@@ -134,6 +225,11 @@ export function updateEnemy(
   enemy.age += dt
   enemy.hitAge++
   enemy.callTime = Math.max(0, enemy.callTime - dt)
+  enemy.chatterTime = Math.max(0, enemy.chatterTime - dt)
+  enemy.chatterWait = Math.max(0, enemy.chatterWait - dt)
+  enemy.scrapeTime = Math.max(0, enemy.scrapeTime - dt)
+  enemy.scrapeWait = Math.max(0, enemy.scrapeWait - dt)
+  enemy.gored = false
 
   const dx = playerX - enemy.x
   const dz = playerZ - enemy.z
@@ -145,16 +241,21 @@ export function updateEnemy(
   const bearing = Math.atan2(-dx, -dz)
 
   const returning = enemy.mind.state === 'return'
+  enemy.mind.ducking = enemy.duck !== null
   const perception: Perception = {
     distance,
     hasLineOfSight: hasLineOfSight(level, enemy.x, enemy.z, playerX, playerZ),
     angleToPlayer: Math.abs(angleDelta(enemy.facing, bearing)),
+    // Running or hiding, it has not come to the end of a trail.
     arrived:
-      enemy.stuckTime >= STUCK_SECONDS ||
-      Math.hypot(
-        (returning ? enemy.postX : enemy.goalX) - enemy.x,
-        (returning ? enemy.postZ : enemy.goalZ) - enemy.z,
-      ) <= ARRIVED,
+      !enemy.fleeing &&
+      !enemy.mind.ducking &&
+      (enemy.stuckTime >= STUCK_SECONDS ||
+        Math.hypot(
+          (returning ? enemy.postX : enemy.goalX) - enemy.x,
+          (returning ? enemy.postZ : enemy.goalZ) - enemy.z,
+        ) <= ARRIVED),
+    canCharge: canCharge(level, enemy, playerX, playerZ),
   }
 
   const before = enemy.mind.state
@@ -163,12 +264,26 @@ export function updateEnemy(
   if (enemy.mind.contact) {
     enemy.goalX = playerX
     enemy.goalZ = playerZ
+    enemy.velocityX = enemy.seen ? (playerX - enemy.seen.x) / dt : 0
+    enemy.velocityZ = enemy.seen ? (playerZ - enemy.seen.z) / dt : 0
+    enemy.seen = { x: playerX, z: playerZ }
+  } else {
+    enemy.seen = null
+    enemy.velocityX = 0
+    enemy.velocityZ = 0
+  }
+  if (enemy.mind.state !== before) {
+    if (enemy.mind.state === 'paw') enemy.tell = 'snort'
+    // The shut it put off until its bite landed.
+    if (enemy.mind.state === 'tuck') enemy.tell = 'clack'
+    if (enemy.mind.state === 'attack' && enemy.def.habit?.kind === 'bomb') enemy.tell = 'hiss'
   }
 
   // Latch the lunge line on the tick the wind-up starts, and drop it the tick
-  // the attack ends -- a stale direction would steer the next one.
-  if (enemy.mind.state === 'attack') {
-    if (before !== 'attack' && distance > 1e-4) {
+  // the attack ends -- a stale direction would steer the next one. A charge
+  // keeps the line it pawed on.
+  if (COMMITTED.has(enemy.mind.state)) {
+    if (!COMMITTED.has(before) && distance > 1e-4) {
       enemy.lungeX = dx / distance
       enemy.lungeZ = dz / distance
     }
@@ -184,43 +299,65 @@ export function updateEnemy(
   // A charger travels its latched line instead of the live one to the player,
   // so it lunges where you WERE. Everything else finds its way afresh every
   // tick: forward along the paths to its target, or away along the other map,
-  // which is how a Spitter gives ground without ever turning its back.
-  let heading: { x: number; z: number } | null = null
+  // which is how a Spitter gives ground without ever turning its back. A habit
+  // may then send it somewhere else.
+  let plain: Move = { heading: null, speed: Math.abs(intent.velocity) }
   if (intent.velocity !== 0) {
     if (enemy.lungeX !== null && enemy.lungeZ !== null) {
-      heading = { x: enemy.lungeX, z: enemy.lungeZ }
+      plain.heading = { x: enemy.lungeX, z: enemy.lungeZ }
     } else if (intent.velocity > 0) {
-      heading = headingTo(level, enemy.x, enemy.z, targetX, targetZ, enemy.def.radius)
+      plain.heading = headingTo(level, enemy.x, enemy.z, targetX, targetZ, enemy.def.radius)
     } else {
-      heading = headingAway(level, enemy.x, enemy.z, playerX, playerZ, enemy.def.radius)
+      plain.heading = headingAway(level, enemy.x, enemy.z, playerX, playerZ, enemy.def.radius)
     }
   }
+  const move = habitMove(enemy, level, playerX, playerZ, intent, plain, dt)
+  const heading = move.speed > 0 ? move.heading : null
 
-  if (enemy.mind.state === 'search') {
+  const { state } = enemy.mind
+  if (state === 'search') {
     if (before !== 'search') enemy.searchFacing = enemy.facing
     const elapsed = SEARCH_SECONDS - enemy.mind.timer
     enemy.facing = enemy.searchFacing + SEARCH_SWEEP * Math.sin(elapsed * SWEEP_RATE)
-  } else if (intent.turn) {
+  } else if ((state === 'paw' || state === 'charge') && enemy.lungeX !== null) {
+    enemy.facing = Math.atan2(-enemy.lungeX, -(enemy.lungeZ ?? 0))
+  } else if (intent.turn || (heading && state === 'chase')) {
     // At the player while it can see them; otherwise where it is walking, so
-    // the sight cone looks down the path rather than through the wall.
-    const look = contact || !heading ? bearing : Math.atan2(-heading.x, -heading.z)
+    // the sight cone looks down the path rather than through the wall. One
+    // running away looks where it runs.
+    const look =
+      (contact && !enemy.fleeing) || !heading ? bearing : Math.atan2(-heading.x, -heading.z)
     const delta = angleDelta(enemy.facing, look)
-    const maxTurn = TURN_SPEED * dt
+    const maxTurn = enemy.def.turnSpeed * dt
     enemy.facing += Math.abs(delta) <= maxTurn ? delta : Math.sign(delta) * maxTurn
+    if (
+      enemy.def.habit?.kind === 'wall' &&
+      // Walking its own way it turns at every corner, and tells are heard
+      // from anywhere on the level.
+      contact &&
+      Math.abs(delta) > SCRAPE_ANGLE &&
+      enemy.scrapeWait <= 0
+    ) {
+      enemy.tell = 'scrape'
+      enemy.scrapeTime = TELL_SECONDS
+      enemy.scrapeWait = SCRAPE_EVERY
+    }
   }
 
   if (heading) {
-    const travel = Math.abs(intent.velocity) * dt
     const moved = moveWithCollision(
       level,
       enemy.x,
       enemy.z,
-      heading.x * travel,
-      heading.z * travel,
+      (heading.x * move.speed + (move.sway?.x ?? 0)) * dt,
+      (heading.z * move.speed + (move.sway?.z ?? 0)) * dt,
       enemy.def.radius,
     )
     enemy.x = moved.x
     enemy.z = moved.z
+    if (enemy.mind.state === 'charge') {
+      endOfCharge(enemy, playerX, playerZ, playerRadius, moved.hitX || moved.hitZ)
+    }
   }
 
   // Walking somewhere it cannot see the player, and getting nowhere: a body too
@@ -229,6 +366,8 @@ export function updateEnemy(
   const travelling = enemy.mind.state === before && intent.velocity > 0 && !contact
   if (
     !travelling ||
+    enemy.duck ||
+    enemy.fleeing ||
     Math.hypot(enemy.x - enemy.anchorX, enemy.z - enemy.anchorZ) > STUCK_DISTANCE
   ) {
     enemy.anchorX = enemy.x
@@ -238,6 +377,7 @@ export function updateEnemy(
     enemy.stuckTime += dt
   }
 
+  sidestep(enemy, level, dt)
   slide(enemy, level, dt)
 
   // Push out of the player rather than merely stopping short of them: a slug
@@ -257,6 +397,81 @@ export function updateEnemy(
   }
 }
 
+/** A charge ends on whatever it runs into: the player, or a wall that dazes it. */
+function endOfCharge(
+  enemy: Enemy,
+  playerX: number,
+  playerZ: number,
+  playerRadius: number,
+  wall: boolean,
+): void {
+  const habit = enemy.def.habit
+  if (habit?.kind !== 'bull') return
+  const reach = enemy.def.radius + (playerRadius || PLAYER_RADIUS) + GORE_REACH
+  if (Math.hypot(playerX - enemy.x, playerZ - enemy.z) <= reach) {
+    enemy.gored = true
+    endCharge(enemy.mind, enemy.def)
+  } else if (wall) {
+    endCharge(enemy.mind, enemy.def)
+    enemy.mind.state = 'daze'
+    enemy.mind.timer = habit.daze
+    enemy.tell = 'daze'
+  }
+}
+
+/** Start the sidestep a hit asks for, and play out this tick's share of it. */
+function sidestep(enemy: Enemy, level: Level, dt: number): void {
+  const habit = enemy.def.habit
+  enemy.hopWait = Math.max(0, enemy.hopWait - dt)
+  const from = enemy.flinched
+  enemy.flinched = null
+  if (!isAlive(enemy.mind)) {
+    enemy.hop = null
+    return
+  }
+  if (from && habit?.kind === 'sniper' && enemy.hopWait <= 0) {
+    const dx = enemy.x - from.x
+    const dz = enemy.z - from.z
+    const distance = Math.hypot(dx, dz)
+    if (distance > 1e-4) {
+      const length = habit.sidestep.distance
+      const to = (side: number) => ({
+        x: (-dz / distance) * length * side,
+        z: (dx / distance) * length * side,
+      })
+      const room = (side: number) => {
+        const way = to(side)
+        const end = moveWithCollision(level, enemy.x, enemy.z, way.x, way.z, enemy.def.radius)
+        return Math.hypot(end.x - enemy.x, end.z - enemy.z)
+      }
+      const side = enemy.strafeSide
+      const other = side === 1 ? -1 : 1
+      enemy.hop = { ...to(room(side) >= room(other) ? side : other), time: HOP_SECONDS }
+      enemy.hopWait = habit.sidestep.every
+      enemy.tell = 'slip'
+    }
+  }
+
+  const hop = enemy.hop
+  if (!hop) return
+  const share = Math.min(1, dt / hop.time)
+  const moved = moveWithCollision(
+    level,
+    enemy.x,
+    enemy.z,
+    hop.x * share,
+    hop.z * share,
+    enemy.def.radius,
+  )
+  enemy.x = moved.x
+  enemy.z = moved.z
+  hop.x *= 1 - share
+  hop.z *= 1 - share
+  hop.time -= dt
+  // A sliver of a tick left over is float error, not another step.
+  if (share === 1 || hop.time < 1e-9) enemy.hop = null
+}
+
 /**
  * Land one volley on a creature: the damage, the flash and the knockback.
  *
@@ -274,8 +489,12 @@ export function hitEnemy(
   rng: () => number,
 ): void {
   if (!isAlive(enemy.mind)) return
+  const plated = onPlating(enemy, fromX, fromZ)
   damage(enemy.mind, enemy.def, amount, rng)
-  enemy.hitAge = 0
+  // A shot that a shut shell turned away shows nothing.
+  if (amount > 0) enemy.hitAge = 0
+  if (plated) strikePlating(enemy)
+  if (enemy.def.habit?.kind === 'sniper') enemy.flinched = { x: fromX, z: fromZ }
   // Being hit says where it was fired from.
   if (isAlive(enemy.mind) && !enemy.mind.contact) {
     tell(enemy, fromX, fromZ)
@@ -293,12 +512,19 @@ export function hitEnemy(
   enemy.shoveTime = SHOVE_SECONDS
 }
 
+function strikePlating(enemy: Enemy): void {
+  const open = enemy.mind.state !== 'tuck'
+  platingHit(enemy.mind, enemy.def)
+  if (open && enemy.mind.state === 'tuck') enemy.tell = 'clack'
+}
+
 /**
  * Land one droplet on a creature. No flash and no knockback: at twenty a
  * second the flash would hold it solid white and hide that it is brined.
  * Like a shot, it says where it was fired from.
  */
 export function brineEnemy(enemy: Enemy, amount: number, fromX: number, fromZ: number): void {
+  if (onPlating(enemy, fromX, fromZ)) strikePlating(enemy)
   douse(enemy.mind, enemy.def, amount)
   if (isAlive(enemy.mind) && !enemy.mind.contact) {
     tell(enemy, fromX, fromZ)
@@ -376,14 +602,21 @@ function slide(enemy: Enemy, level: Level, dt: number): void {
  * rewarded for staying out of its cone.
  */
 export function armourScale(enemy: Enemy, fromX: number, fromZ: number): number {
+  if (!onPlating(enemy, fromX, fromZ)) return 1
+  // Shut, nothing gets through the front at all.
+  return enemy.mind.state === 'tuck' ? 0 : activeDef(enemy.mind, enemy.def).armour!.multiplier
+}
+
+/** Whether a shot from (fromX, fromZ) lands on the plated side. */
+function onPlating(enemy: Enemy, fromX: number, fromZ: number): boolean {
   // Through the active def, so plating can be part of a phase rather than a
   // fixed property. A shell that survives to the end of a boss fight is a
   // shell the player spends the whole fight walking around; one that cracks
   // is a reward for having got that far.
   const armour = activeDef(enemy.mind, enemy.def).armour
-  if (!armour) return 1
+  if (!armour) return false
   const bearing = Math.atan2(-(fromX - enemy.x), -(fromZ - enemy.z))
-  return Math.abs(angleDelta(enemy.facing, bearing)) <= armour.arc ? armour.multiplier : 1
+  return Math.abs(angleDelta(enemy.facing, bearing)) <= armour.arc
 }
 
 /**

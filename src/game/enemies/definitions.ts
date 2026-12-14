@@ -24,6 +24,13 @@ export const ENEMIES: Record<string, EnemyDef> = {
     // flimsiest thing in the roster; the swarm is the threat, not the Grub.
     hp: 28,
     speed: 2.4,
+    turnSpeed: 4.5,
+    habit: {
+      kind: 'pack',
+      ring: 1.4,
+      weave: { beyond: 3, reach: 0.4 },
+      alone: { within: 6, meets: 2, speed: 1.3, hidden: 2 },
+    },
     radius: 0.3,
     height: 0.35,
     damage: 6,
@@ -66,6 +73,14 @@ export const ENEMIES: Record<string, EnemyDef> = {
     // Five shots at its preferred range, where falloff has taken 12 down to 11.
     hp: 55,
     speed: 1.5,
+    turnSpeed: 4.5,
+    habit: {
+      kind: 'sniper',
+      strafe: 1.2,
+      leadEvery: 2,
+      cover: { within: 3, wait: 1 },
+      sidestep: { distance: 1, every: 2 },
+    },
     radius: 0.36,
     height: 0.5,
     damage: 11,
@@ -107,19 +122,20 @@ export const ENEMIES: Record<string, EnemyDef> = {
     // is the one weapon that puts you inside its burst.
     hp: 90,
     speed: 1.1,
+    turnSpeed: 4.5,
+    habit: { kind: 'bomb', rush: { within: 4, speed: 2 } },
     radius: 0.46,
     height: 0.55,
-    // Low, because the burst is the threat and being nibbled on the way in
-    // should not be.
-    damage: 5,
-    attackRange: 1.0,
+    // It never strikes: the wind-up is a fuse, and the burst is all it does.
+    damage: 0,
+    attackRange: 1.2,
     attackCooldown: 1.4,
-    attackWindup: 0.35,
-    // Barely flinches. A creature you can stunlock never gets close enough to
+    attackWindup: 1,
+    // Never flinches. A creature you can stunlock never gets close enough to
     // matter, and getting close is the entire point of it.
-    painChance: 0.15,
+    painChance: 0,
     painTime: 0.2,
-    commitAt: 0.4,
+    commitAt: 0,
     breakAt: null,
     dyingTime: 0.5,
     sightCone: 2.0,
@@ -131,9 +147,9 @@ export const ENEMIES: Record<string, EnemyDef> = {
     armour: null,
     standoff: 0,
     charge: null,
+    enrage: null,
     // Hurts more than a Grub's bite and reaches further than melee, so
     // popping one in a doorway you are standing in is a real mistake.
-    enrage: null,
     deathBurst: { damage: 32, radius: 2.6 },
     projectile: null,
   },
@@ -146,6 +162,18 @@ export const ENEMIES: Record<string, EnemyDef> = {
     hp: 80,
     // Slow to walk, fast to lunge. The gap between the two is the tell.
     speed: 1.6,
+    turnSpeed: 4.5,
+    habit: {
+      kind: 'bull',
+      from: 3,
+      to: 8,
+      paw: 0.6,
+      speed: 6,
+      length: 8,
+      damage: 22,
+      push: 1.5,
+      daze: 1.5,
+    },
     radius: 0.44,
     height: 0.75,
     damage: 22,
@@ -178,7 +206,8 @@ export const ENEMIES: Record<string, EnemyDef> = {
     // lunge stopped homing: `enemy.ts` latches the direction when the wind-up
     // begins, so this travels the line you were standing on.
     charge: 4.5,
-    enrage: null,
+    // Hurt past halfway it comes back twice as often.
+    enrage: { below: 0.5, def: { attackCooldown: 0.8 } },
     deathBurst: null,
     projectile: null,
   },
@@ -190,6 +219,14 @@ export const ENEMIES: Record<string, EnemyDef> = {
     // the front is a different weapon entirely.
     hp: 65,
     speed: 1.2,
+    // Slow enough that a sprinting player can get round behind it.
+    turnSpeed: 1.2,
+    habit: {
+      kind: 'wall',
+      tuck: { hits: 3, within: 1, seconds: 1.5, rest: 1 },
+      push: 1,
+      escort: { of: 'spitter', within: 6, stand: 1.5 },
+    },
     radius: 0.42,
     height: 0.5,
     damage: 14,
@@ -243,6 +280,8 @@ export const ENEMIES: Record<string, EnemyDef> = {
     // three salt blocks and finishing with the Grinder took under eight.
     hp: 560,
     speed: 0.9,
+    turnSpeed: 4.5,
+    habit: null,
     radius: 0.7,
     // Nearly the full height of the room. The silhouette is most of what a
     // boss is at this resolution.

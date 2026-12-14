@@ -8,6 +8,8 @@
  * because sound that fails should never take gameplay down with it.
  */
 
+import type { Tell } from '../enemies/enemy.ts'
+
 let ctx: AudioContext | null = null
 let master: GainNode | null = null
 let noiseBuffer: AudioBuffer | null = null
@@ -428,7 +430,7 @@ type Note = readonly [at: number, length: number, from: number, to: number]
  * What each creature shouts when it has found you. Told apart by shape as much
  * as by pitch, so the ear knows what is coming before the eye does.
  */
-export const CALLS: Record<string, { wave: OscillatorType; gain: number; notes: Note[] }> = {
+export const CALLS: Record<string, Voice> = {
   // Two quick rising chirps.
   grub: {
     wave: 'square',
@@ -479,27 +481,117 @@ export const CALLS: Record<string, { wave: OscillatorType; gain: number; notes: 
   },
 }
 
-export function playCall(type: string): void {
+/** `noise` is filtered hiss swept between the pitches, for breath and scraping. */
+interface Voice {
+  wave: OscillatorType | 'noise'
+  gain: number
+  notes: Note[]
+}
+
+/**
+ * What each move sounds like as it begins, so it can be answered without being
+ * watched.
+ */
+export const TELLS: Record<Tell, Voice> = {
+  // A Grub taking its side: a dry rattle.
+  chitter: {
+    wave: 'square',
+    gain: 0.05,
+    notes: [
+      [0, 0.03, 1500, 1300],
+      [0.05, 0.03, 1700, 1500],
+      [0.1, 0.03, 1500, 1300],
+      [0.15, 0.03, 1800, 1600],
+    ],
+  },
+  // A Grub left alone: one high wail that falls.
+  squeal: { wave: 'sawtooth', gain: 0.07, notes: [[0, 0.3, 1400, 700]] },
+  // A Spitter in cover, about to step out.
+  gurgle: {
+    wave: 'sine',
+    gain: 0.2,
+    notes: [
+      [0, 0.08, 260, 520],
+      [0.1, 0.08, 220, 470],
+      [0.2, 0.08, 300, 600],
+      [0.3, 0.14, 240, 700],
+    ],
+  },
+  // A Spitter jerking aside.
+  slip: { wave: 'sine', gain: 0.18, notes: [[0, 0.16, 900, 250]] },
+  // A Slimebloat's fuse, as long as the fuse is.
+  hiss: { wave: 'noise', gain: 0.5, notes: [[0, 1, 700, 6000]] },
+  // A Brute about to charge: two hard breaths.
+  snort: {
+    wave: 'noise',
+    gain: 0.9,
+    notes: [
+      [0, 0.14, 500, 220],
+      [0.25, 0.22, 600, 180],
+    ],
+  },
+  // A Brute meeting a wall.
+  daze: { wave: 'sine', gain: 0.45, notes: [[0, 0.35, 120, 45]] },
+  // A Shellback's shell taking a shot.
+  clack: {
+    wave: 'triangle',
+    gain: 0.3,
+    notes: [
+      [0, 0.04, 1100, 800],
+      [0.05, 0.05, 700, 500],
+    ],
+  },
+  // A Shellback dragging itself round.
+  scrape: { wave: 'noise', gain: 0.35, notes: [[0, 0.4, 2400, 1700]] },
+}
+
+function voice({ wave, gain: peak, notes }: Voice): void {
   const a = audio()
-  const call = CALLS[type]
-  if (!a || !call) return
+  if (!a) return
   const { ac, out, now } = a
 
-  for (const [at, length, from, to] of call.notes) {
-    const osc = ac.createOscillator()
-    osc.type = call.wave
-    osc.frequency.setValueAtTime(from, now + at)
-    osc.frequency.exponentialRampToValueAtTime(to, now + at + length)
+  for (const [at, length, from, to] of notes) {
+    let source: AudioScheduledSourceNode
+    let tail: AudioNode
+    let pitch: AudioParam
+    if (wave === 'noise') {
+      const noise = noiseSource(ac)
+      if (!noise) return
+      const filter = ac.createBiquadFilter()
+      filter.type = 'bandpass'
+      filter.Q.value = 3
+      noise.connect(filter)
+      source = noise
+      tail = filter
+      pitch = filter.frequency
+    } else {
+      const osc = ac.createOscillator()
+      osc.type = wave
+      source = osc
+      tail = osc
+      pitch = osc.frequency
+    }
+    pitch.setValueAtTime(from, now + at)
+    pitch.exponentialRampToValueAtTime(to, now + at + length)
 
     const gain = ac.createGain()
     gain.gain.setValueAtTime(0.0001, now + at)
-    gain.gain.exponentialRampToValueAtTime(call.gain, now + at + 0.012)
+    gain.gain.exponentialRampToValueAtTime(peak, now + at + 0.012)
     gain.gain.exponentialRampToValueAtTime(0.0001, now + at + length)
 
-    osc.connect(gain).connect(out)
-    osc.start(now + at)
-    osc.stop(now + at + length + 0.02)
+    tail.connect(gain).connect(out)
+    source.start(now + at)
+    source.stop(now + at + length + 0.02)
   }
+}
+
+export function playCall(type: string): void {
+  const call = CALLS[type]
+  if (call) voice(call)
+}
+
+export function playTell(tell: Tell): void {
+  voice(TELLS[tell])
 }
 
 /** Taking a hit: a short, dull thud with a grunt under it. */

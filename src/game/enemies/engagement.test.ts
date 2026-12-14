@@ -338,7 +338,8 @@ describe('a lunge', () => {
    * `moveTo` puts them.
    */
   const lunge = (moveTo: { x: number; z: number }) => {
-    const enemy = spawnEnemy('brute', ROOM_X, 1.5)
+    // Inside three cells, where it lunges rather than charges.
+    const enemy = spawnEnemy('brute', ROOM_X, 2)
     let px = ROOM_X
     let pz = 4.5
     enemy.facing = facing(enemy.x, enemy.z, px, pz)

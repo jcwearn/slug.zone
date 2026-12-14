@@ -20,7 +20,7 @@
 | Gunplay pass                  | Complete    | 2026-12-14 | Weapon feel and jobs, the Sprinkler, the Ice Melter and the Salt Lick                    |
 | World repaint                 | Complete    | 2026-12-14 | Palette textures, per-level themes, baked lamp light, banded fog, palette pass, props    |
 | New creatures                 | Complete    | 2026-12-14 | Six slug and snail models, painted skins, attack tells, salt-crusted deaths              |
-| Enemy brain                   | In Progress | 2026-12-14 | Paths, hearing, memory and calls; personalities and the Matriarch's brood follow         |
+| Enemy brain                   | In Progress | 2026-12-14 | Paths, hearing, memory, calls and personalities; the Matriarch's brood follows           |
 | G9. Mobile controls           | Not Started | —          | —                                                                                        |
 | G10. Polish                   | Not Started | —          | —                                                                                        |
 | Final. DNS cutover            | Not Started | —          | Blocked on the friend who controls DNS                                                   |
@@ -37,7 +37,12 @@ eyes: a leopard slug, a nudibranch, a sea hare, a reared banana slug, a whelk an
 a frilled Matriarch who loses her spined shell when enraged.
 Then every creature got one shared brain: it walks round
 corners, hears shots, searches where it lost you and calls others nearby.
-1177 tests across 55 test files. The six open PRs on the repo
+On top of it each regular creature now moves, attacks and defends its own way:
+Grubs take separate sides and run when alone, Spitters duck into cover and lead
+a walking target, Slimebloats rush and light a fuse, Brutes charge where there
+is room to step aside, and Shellbacks turn slowly, shut under fire and guard
+Spitters.
+1225 tests across 56 test files. The six open PRs on the repo
 are all dependabot
 bumps against the deleted 2019 browserify tree and can be closed unread.
 
@@ -94,6 +99,12 @@ health and damage unchanged, and the bot pays more on most levels. Calls and hea
 rooms, so E1M1 gained a door on row 8 and E1M3 a second yellow door. No person
 has played this either, and the feel of it is the open question.
 
+The separate behaviours keep health and damage where they were and ask more of
+the player's aim and footwork. The bot, which does neither, pays less on E1M1,
+E1M3 and E1M5 and somewhat more on E1M2 and E1M4: lone Grubs run from it and
+Slimebloats now burst on their own. Only a person can say which way it feels.
+Nobody has played it.
+
 ## Next up, in the order I would do it
 
 1. **Play the new weapons.** The Sprinkler, the Ice Melter and the Salt Lick
@@ -144,18 +155,21 @@ PLAY_OUT=/tmp/play.txt npx vitest run src/game/playthrough.test.ts && cat /tmp/p
 
 | level | time  | kills | damage | Shaker only: time | kills | damage |
 | ----- | ----- | ----- | ------ | ----------------- | ----- | ------ |
-| E1M1  | 12.1s | 8/15  | 39     | 12.1s             | 8/15  | 39     |
-| E1M2  | 17.0s | 8/16  | 25     | 20.1s             | 9/16  | 98     |
-| E1M3  | 33.6s | 15/19 | 99     | died              | 12/19 | 213    |
-| E1M4  | 34.5s | 13/18 | 77     | 33.9s             | 13/18 | 137    |
-| E1M5  | 24.7s | 14/21 | 102    | 27.1s             | 10/21 | 116    |
+| E1M1  | 11.1s | 6/15  | 28     | 11.1s             | 6/15  | 28     |
+| E1M2  | 16.4s | 8/16  | 31     | 15.9s             | 8/16  | 22     |
+| E1M3  | 34.2s | 15/19 | 84     | 35.1s             | 15/19 | 165    |
+| E1M4  | 28.6s | 13/18 | 90     | 27.5s             | 12/18 | 116    |
+| E1M5  | 24.0s | 11/21 | 93     | 28.1s             | 10/21 | 118    |
 
 The table is one seed. A pistol start is judged over eight, and since the shared
-brain it can fail: over forty seeds the Shaker-only bot did not get out of E1M2
-5 times, E1M3 7, E1M4 once and E1M5 20, measured before the Salt Lick. Without
-the brain it failed E1M3 3 times and the other levels never. The bot never goes
-out of its way for health, so a person should do better, but that has not been
-tried.
+brain it can fail: over forty seeds the Shaker-only bot did not get out of E1M4
+twice and E1M5 9 times, and always got out of the other three. The bot never
+goes out of its way for health, so a person should do better, but that has not
+been tried.
+
+In the duels a single Grub runs from the player, so an Ice Melter, which cannot
+reach it, takes far longer or never kills it there. In a level it runs to its
+friends.
 
 From E1M2 the first run arrives holding the Grinder with 20 coarse salt and uses
 it inside 4 cells, and from E1M3 the Sprinkler with 40 fine, which it takes up

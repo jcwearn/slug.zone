@@ -266,10 +266,11 @@ describe('damage and death', () => {
  * These are targets, not observations: a creature that lands a hit in fewer
  * engagements than this is a target rather than an enemy. Each sits between
  * the rate WITHOUT the commit rule and the rate with it, so removing the rule
- * breaks them -- except the Slimebloat, which barely flinches by design
- * (`painChance` 0.15) and was never a victim of the stagger loop. Its entry is
- * a floor on the design, not a guard on the rule, and it is listed rather than
- * skipped so a future change that DOES make it staggerable gets caught.
+ * breaks them -- except the Slimebloat, which never flinches by design
+ * (`painChance` 0, the approved enemy plan) and fights back by bursting when
+ * its fuse ends. Its entry is a floor on the design, not a guard on the rule,
+ * and it is listed rather than skipped so a future change that DOES make it
+ * staggerable gets caught.
  */
 const FIGHTS_BACK: Record<string, number> = {
   grub: 0.35,
@@ -303,7 +304,10 @@ describe('attack commitment', () => {
 
   const each = Object.values(ENEMIES).map((d) => [d.id, d] as const)
 
-  it.each(each)('%s can still be staggered early in the wind-up', (_id, def) => {
+  // Not the fuse: the approved enemy plan takes the Slimebloat's flinch away.
+  const flinches = each.filter(([, def]) => def.habit?.kind !== 'bomb')
+
+  it.each(flinches)('%s can still be staggered early in the wind-up', (_id, def) => {
     // Commitment is a point in the wind-up, not a blanket immunity. Reading
     // the tell and shooting in time has to still work, or the creature is
     // simply unstoppable once it starts -- which is the opposite bug.
@@ -362,7 +366,8 @@ describe('attack commitment', () => {
       let nextShot = 0
       for (let t = 0; isAlive(m) && t < 30; t += STEP) {
         step(m, def, p, STEP)
-        if (m.didStrike) struck = true
+        // A death in the step itself, unshot and unbrined, is the fuse ending.
+        if (m.didStrike || m.justDied) struck = true
         if (t >= nextShot) {
           damage(m, def, SHOT_DAMAGE, rng)
           nextShot = t + SHOT_INTERVAL
@@ -456,7 +461,8 @@ describe('every enemy definition', () => {
     (_id, def) => {
       const m = createMind(def)
       for (let i = 0; i < 2000; i++) step(m, def, seeing(0.5), STEP)
-      expect(['chase', 'attack']).toContain(m.state)
+      // A bomb left beside the player has burst long since; the rest still fight.
+      expect(def.habit?.kind === 'bomb' ? ['dead'] : ['chase', 'attack']).toContain(m.state)
       damage(m, def, 9999, never)
       for (let i = 0; i < 2000; i++) step(m, def, seeing(0.5), STEP)
       expect(m.state).toBe('dead')
