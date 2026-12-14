@@ -90,11 +90,26 @@ empty room, one player circling and shooting, and assertions that she dies, that
 it takes between eight and seventy-five seconds, and that the fight reaches its
 second phase before it ends.
 
-**A new enemy type is not a new colour.** `buildEnemyView` branches on
-`def.shape`; a type that reuses another's body is a reskin however different
-its numbers are, because at 320x200 through fog the silhouette is nearly all
-the player gets. `render.test.ts` iterates `ENEMIES`, so every new type
-inherits the floor-clearance property automatically.
+**A new enemy type is not a new colour.** Each `def.shape` has its own animal
+in `enemies/bestiary.ts`, grown from three forms in `enemies/anatomy.ts`: a body
+lofted along a spine, a tapered tube and a coiled shell. A type that reuses
+another's shape is a reskin however different its numbers are, because at
+320x200 through fog the silhouette is nearly all the player gets;
+`render.test.ts` holds that no two outlines match. It also iterates `ENEMIES`,
+so every new type inherits the floor-clearance property. `render.ts` scales each
+model to one unit high and centres it, so `def.height` is its size; a tall part
+such as a spine or a tentacle shrinks everything under it.
+
+**Everything done to a creature's skin goes through `enemies/skin.ts`.** Tint,
+salt crust and the attack glow are uniforms each creature owns, over geometry
+and textures its type shares. `condition()` in `render.ts` decides them, and the
+squash, in one place. A new effect belongs there: swapping a material or
+colouring a shared one reaches every creature of the type. Eyes are outside the
+hook so they stay dark through a white flash.
+
+**The Matriarch's two looks are both built up front** and `poseEnemy` shows one,
+by `activeDef`. Skins are `DataTexture`s painted from palette ramps in
+`enemies/skins.ts`, not canvases, so the models build in node.
 
 **Pain must not be able to delete a committed attack.** `damage()` moves an
 enemy into `pain` from any live state, and `pain` overwrites `mind.timer` --
@@ -133,9 +148,9 @@ the seconds left; `step` takes the damage and the slow from it. It ignores
 plating because plating is applied at the shot and brine is not a shot (the
 droplet's own 1 point is, and plating does take that). A creature that is dead
 with brine left is `shrivelled`: no burst, no gib. A corpse keeps its brine for
-exactly that reason, so nothing may wind it down after death. `render.ts` poses
-a brined creature from a bleached copy of each material, which has to be passed
-through `lightMaterial` again because `clone()` drops the shader hook.
+exactly that reason, so nothing may wind it down after death. `condition()` in
+`render.ts` bleaches and shrinks a brined creature and draws its corpse in,
+through the skin hook.
 
 **A weapon's cooldown is compared against an epsilon.** 0.05 s is three ticks,
 and three subtractions of 1/60 leave a positive residue, which made the Ice

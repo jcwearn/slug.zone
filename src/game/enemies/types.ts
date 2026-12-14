@@ -1,5 +1,7 @@
 export type EnemyState = 'idle' | 'alert' | 'chase' | 'attack' | 'pain' | 'dying' | 'dead'
 
+export type EnemyShape = 'slug' | 'nudibranch' | 'bloat' | 'brute' | 'shell' | 'matriarch'
+
 export interface EnemyDef {
   id: string
   name: string
@@ -62,13 +64,11 @@ export interface EnemyDef {
   gibThreshold: number
   /** Seconds after alerting before it starts moving. */
   reactionTime: number
-  color: number
-  darkColor: number
   /**
    * Which body the renderer builds. Colour and scale alone make a recoloured
    * Grub, not a new creature.
    */
-  shape: 'slug' | 'bloat' | 'brute' | 'shell' | 'matriarch'
+  shape: EnemyShape
   /**
    * Armour that only covers one side, or null for a soft-all-over slug.
    *

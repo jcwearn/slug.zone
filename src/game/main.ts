@@ -882,7 +882,7 @@ new Loop({
     lastPhase = arsenal.phase
 
     for (const entry of world.live)
-      poseEnemy(entry.view, entry.enemy, world.s, world.level.wallHeight, dt)
+      poseEnemy(entry.view, entry.enemy, world.s, world.level.wallHeight)
 
     // One clock for every item, so a room full of them pulses together rather
     // than each bobbing on its own phase.
