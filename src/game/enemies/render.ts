@@ -2,8 +2,8 @@ import * as THREE from 'three'
 import { RAMPS } from '../data/palette.ts'
 import { lightMaterial } from '../world/lighting.ts'
 import { BESTIARY, type Anatomy, type Creature } from './bestiary.ts'
-import { CALL_POSE_SECONDS, type Enemy } from './enemy.ts'
-import { activeDef } from './fsm.ts'
+import { CALL_POSE_SECONDS, HOP_SECONDS, type Enemy } from './enemy.ts'
+import { activeDef, isAlive } from './fsm.ts'
 import { createSkinUniforms, skinned, type SkinUniforms } from './skin.ts'
 import { paintShell, paintSkin, type Painted } from './skins.ts'
 import type { EnemyDef, EnemyShape } from './types.ts'
@@ -339,7 +339,13 @@ function condition(enemy: Enemy): Condition {
     // The wind-up rears the body and lights it up, so there is something to react to.
     const t = 1 - Math.max(0, enemy.mind.timer) / def.attackWindup
     look.glow = t
-    look.scale = [1 - t * 0.15, 1 + t * 0.35, 1 - t * 0.2]
+    const { swell } = poseChannels(enemy)
+    look.scale =
+      def.habit?.kind === 'bomb'
+        ? [1 + swell * SWELL, 1 + swell * SWELL, 1 + swell * SWELL]
+        : [1 - t * 0.15, 1 + t * 0.35, 1 - t * 0.2]
+  } else if (state === 'paw' && def.habit?.kind === 'bull') {
+    look.glow = 1 - Math.max(0, enemy.mind.timer) / def.habit.paw
   } else {
     // Stretch and squash as it oozes, faster while it is getting somewhere.
     const moving = state === 'chase' || state === 'investigate' || state === 'return'
@@ -352,24 +358,55 @@ function condition(enemy: Enemy): Condition {
 }
 
 /**
- * What the thinking states look like, as named amounts from -1 to 1. A new body
- * has only to honour these three to keep the tells.
+ * What the thinking states and each creature's own moves look like, as named
+ * amounts. A new body has only to honour these to keep the tells.
  */
 export interface PoseChannels {
   /** Over on one side: it heard something and is going to see. */
   tilt: number
-  /** Turning to and fro: it has lost you and is looking. */
+  /** Turning to and fro, -1 to 1: it has lost you and is looking. */
   look: number
   /** Up on its tail: it is calling the others. */
   rear: number
+  /** Blowing up, 0 to 1: a fuse is burning. */
+  swell: number
+  /** Head down and rocking: a charge is coming. */
+  paw: number
+  /** Stretched out low: it is charging. */
+  charge: number
+  /** Reeling, -1 to 1: it ran into a wall. */
+  daze: number
+  /** Drawn into its shell. */
+  tuck: number
+  /** Thrashing, -1 to 1: it is running away. */
+  panic: number
+  /** Throat bulging: it is about to step out of cover. */
+  gurgle: number
+  /** How high a sidestep has it, 0 to 1. */
+  slip: number
+  /** Head shaking, -1 to 1: it is telling its pack. */
+  chitter: number
+  /** Rocking on its shell, -1 to 1: it is dragging itself round. */
+  scrape: number
 }
 
 export function poseChannels(enemy: Enemy): PoseChannels {
-  const { mind } = enemy
+  const { mind, def, age } = enemy
+  const fusing = mind.state === 'attack' && def.habit?.kind === 'bomb'
   return {
     tilt: mind.state === 'investigate' ? 1 : 0,
-    look: mind.state === 'search' ? Math.sin(enemy.age * 3.5) : 0,
+    look: mind.state === 'search' ? Math.sin(age * 3.5) : 0,
     rear: Math.sin((Math.PI * enemy.callTime) / CALL_POSE_SECONDS),
+    swell: fusing ? 1 - Math.max(0, mind.timer) / activeDef(mind, def).attackWindup : 0,
+    paw: mind.state === 'paw' ? 1 : 0,
+    charge: mind.state === 'charge' ? 1 : 0,
+    daze: mind.state === 'daze' ? Math.sin(age * 7) : 0,
+    tuck: mind.state === 'tuck' ? 1 : 0,
+    panic: enemy.fleeing ? Math.sin(age * 18) : 0,
+    gurgle: enemy.duck?.phase === 'wait' ? 1 : 0,
+    slip: enemy.hop ? Math.sin(Math.PI * (1 - enemy.hop.time / HOP_SECONDS)) : 0,
+    chitter: enemy.chatterTime > 0 ? Math.sin(age * 30) : 0,
+    scrape: enemy.scrapeTime > 0 ? Math.sin(age * 25) : 0,
   }
 }
 
@@ -377,6 +414,12 @@ export function poseChannels(enemy: Enemy): PoseChannels {
 const TILT = 0.35
 const LOOK = 0.75
 const REAR = 0.5
+/** How far a charger drops its head to paw, and to run. */
+const PAW = 0.3
+/** How much bigger a fuse has a body by the time it bursts. */
+const SWELL = 0.55
+/** How far off the floor a sidestep lifts a body, in body heights. */
+const SLIP = 0.35
 
 /** How low the drawn body reaches as turned and scaled, before any lift. */
 function lowestPoint(view: EnemyView): number {
@@ -428,13 +471,27 @@ export function poseEnemy(
 
   view.body.rotation.set(0, 0, 0)
   view.body.position.y = 0
-  // A blow, a stagger, a wind-up and a death are their own poses.
+  if (!isAlive(enemy.mind)) return
+  const pose = poseChannels(enemy)
+  turn(view, enemy, pose)
+  // Whatever else it is doing, a sidestep leaves the floor.
+  view.body.position.y += pose.slip * SLIP
+}
+
+/** Roll, swing and reshape a living body for what it is doing. */
+function turn(view: EnemyView, enemy: Enemy, pose: PoseChannels): void {
+  // A blow, a stagger and a wind-up are their own poses.
   const { state } = enemy.mind
-  if (enemy.shoveTime > 0 || ['pain', 'attack', 'dying', 'dead'].includes(state)) return
-  const { tilt, look: turn, rear } = poseChannels(enemy)
-  if (tilt === 0 && turn === 0 && rear === 0) return
-  view.body.rotation.set(rear * REAR, turn * LOOK, tilt * TILT)
-  view.body.scale.y *= 1 + rear * 0.25
+  if (enemy.shoveTime > 0 || state === 'pain' || state === 'attack') return
+  const { tilt, look, rear, paw, charge, daze, tuck, panic, gurgle, chitter, scrape } = pose
+  const x = rear * REAR - paw * PAW * (1 + 0.6 * Math.sin(enemy.age * 20)) - charge * PAW * 0.6
+  const y = look * LOOK + daze * 0.4 + panic * 0.3 + chitter * 0.3
+  const z = tilt * TILT + daze * 0.35 + scrape * 0.14 + panic * 0.15
+  view.body.scale.y *= 1 + rear * 0.25 - charge * 0.2 - tuck * 0.4 + gurgle * 0.12
+  view.body.scale.x *= 1 + tuck * 0.1 + gurgle * (0.2 + 0.08 * Math.sin(enemy.age * 16))
+  view.body.scale.z *= 1 + charge * 0.3 - tuck * 0.3
+  if (x === 0 && y === 0 && z === 0) return
+  view.body.rotation.set(x, y, z)
   // Every model stands with its foot at 0. Rolling or rearing swings one edge
   // under the floor, so the body is moved until its lowest point is on it
   // again: neither through the floor nor hovering over it.

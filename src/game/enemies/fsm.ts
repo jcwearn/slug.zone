@@ -14,6 +14,8 @@ import type { EnemyDef, EnemyState } from './types.ts'
  *   idle -> investigate (heard a shot) -> search -> return -> idle
  *   chase (lost the player, reached where it last saw them) -> search
  *   investigate, search, return -> alert on sight
+ *   chase -> paw -> charge -> chase or daze   (a Brute)
+ *   any live state -> tuck -> chase           (a Shellback)
  *   any live state -> pain -> chase
  *   any live state -> dying -> dead
  *
@@ -69,6 +71,10 @@ export interface EnemyMind {
   gibbed: boolean
   /** Seconds of brine left on it. A corpse keeps what it died with. */
   brine: number
+  /** Gone behind cover on purpose, so coming back out is not spotting anyone. */
+  ducking: boolean
+  /** How long ago, in seconds, each recent hit on the plating landed. */
+  plated: number[]
 }
 
 /**
@@ -92,6 +98,8 @@ export interface Perception {
   angleToPlayer: number
   /** It has reached where it was walking, or can get no nearer. */
   arrived?: boolean
+  /** A charge has the range and the room to be sidestepped. */
+  canCharge?: boolean
 }
 
 export function createMind(def: EnemyDef): EnemyMind {
@@ -109,6 +117,8 @@ export function createMind(def: EnemyDef): EnemyMind {
     justDied: false,
     gibbed: false,
     brine: 0,
+    ducking: false,
+    plated: [],
   }
 }
 
@@ -156,8 +166,8 @@ export function rouse(mind: EnemyMind): void {
  *
  * Everything that reads a stat goes through here, so a phase change reaches
  * the whole machine at once rather than the three places somebody remembered.
- * Returns the def itself when there is no second phase, which is every
- * creature but one -- so this costs nothing for the ones that do not use it.
+ * Returns the def itself when there is no second phase, which is most of the
+ * roster -- so this costs nothing for the ones that do not use it.
  */
 export function activeDef(mind: EnemyMind, def: EnemyDef): EnemyDef {
   const rage = def.enrage
@@ -184,9 +194,14 @@ export function activeDef(mind: EnemyMind, def: EnemyDef): EnemyDef {
  * swing, see `damage`.
  */
 function committed(mind: EnemyMind, def: EnemyDef): boolean {
-  if (mind.state !== 'attack' || def.attackWindup <= 0) return false
-  const progress = 1 - mind.timer / def.attackWindup
-  return progress >= def.commitAt
+  if (mind.state === 'charge') return true
+  const windup =
+    mind.state === 'attack'
+      ? def.attackWindup
+      : mind.state === 'paw' && def.habit?.kind === 'bull'
+        ? def.habit.paw
+        : 0
+  return windup > 0 && 1 - mind.timer / windup >= def.commitAt
 }
 
 /**
@@ -209,8 +224,11 @@ export function damage(mind: EnemyMind, base: EnemyDef, amount: number, rng: () 
   // Read BEFORE the damage lands, so the hit that crosses the threshold is
   // still governed by the phase it was dealt into.
   const def = activeDef(mind, base)
-  const breaks = mind.state === 'attack' && def.breakAt !== null && amount >= def.breakAt
-  const locked = committed(mind, def)
+  const attacking = mind.state === 'attack' || mind.state === 'paw' || mind.state === 'charge'
+  const breaks = attacking && def.breakAt !== null && amount >= def.breakAt
+  // A shut shell and a dazed Brute cannot be staggered out of it: that would
+  // hand back the turn and the attack it has just given up.
+  const locked = mind.state === 'tuck' || mind.state === 'daze' || committed(mind, def)
 
   mind.hp -= amount
 
@@ -225,6 +243,20 @@ export function damage(mind: EnemyMind, base: EnemyDef, amount: number, rng: () 
     mind.state = 'pain'
     mind.timer = def.painTime
   }
+}
+
+/**
+ * A hit on the plating. Enough of them close together and it shuts itself in,
+ * dropping whatever it was doing.
+ */
+export function platingHit(mind: EnemyMind, def: EnemyDef): void {
+  if (def.habit?.kind !== 'wall' || !isAlive(mind) || mind.state === 'tuck') return
+  const { tuck } = def.habit
+  mind.plated = [...mind.plated.filter((age) => age <= tuck.within), 0]
+  if (mind.plated.length < tuck.hits) return
+  mind.plated = []
+  mind.state = 'tuck'
+  mind.timer = tuck.seconds
 }
 
 /**
@@ -262,6 +294,12 @@ export interface Intent {
 const HOLD: Intent = { velocity: 0, turn: false }
 const WATCH: Intent = { velocity: 0, turn: true }
 
+/** Back to hunting, with the cooldown a finished attack starts. */
+export function endCharge(mind: EnemyMind, base: EnemyDef): void {
+  mind.state = 'chase'
+  mind.attackCooldown = activeDef(mind, base).attackCooldown
+}
+
 /**
  * Advance one fixed step. Returns what the enemy wants to do; the caller owns
  * actually moving it, because movement needs the level and collision.
@@ -272,6 +310,7 @@ export function step(mind: EnemyMind, base: EnemyDef, perception: Perception, dt
   mind.didCall = false
   const hadContact = mind.contact
   mind.contact = false
+  if (mind.plated.length > 0) mind.plated = mind.plated.map((age) => age + dt)
 
   const brined = isAlive(mind) && mind.brine > 0
   if (brined) {
@@ -323,13 +362,17 @@ function act(
     mind.state === 'alert' ||
     mind.state === 'chase' ||
     mind.state === 'attack' ||
+    mind.state === 'paw' ||
+    mind.state === 'charge' ||
+    mind.state === 'daze' ||
+    mind.state === 'tuck' ||
     (mind.state === 'pain' && hadContact)
   mind.contact = sees || (fighting && tracks)
   if (mind.contact) mind.noticed = true
   // Here rather than in any one state: it calls when it spots the player, which
   // is the reaction beat for one that notices and mid-chase for one that was
   // told where to look.
-  if (mind.contact && !hadContact && mind.callCooldown <= 0) {
+  if (mind.contact && !hadContact && !mind.ducking && mind.callCooldown <= 0) {
     mind.didCall = true
     mind.callCooldown = CALL_SECONDS
   }
@@ -392,10 +435,20 @@ function act(
       // Attacking is tested FIRST, before giving ground. The other order lets
       // a cornered kiter back into a wall and stay there refusing to shoot,
       // which turns the most dangerous thing in the room into a free kill.
-      if (perception.distance <= def.attackRange && mind.attackCooldown <= 0) {
+      // A brined bomb cannot light its fuse.
+      if (
+        perception.distance <= def.attackRange &&
+        mind.attackCooldown <= 0 &&
+        !(def.habit?.kind === 'bomb' && mind.brine > 0)
+      ) {
         mind.state = 'attack'
         mind.timer = def.attackWindup
         return WATCH
+      }
+      if (def.habit?.kind === 'bull' && perception.canCharge && mind.attackCooldown <= 0) {
+        mind.state = 'paw'
+        mind.timer = def.habit.paw
+        return HOLD
       }
       // Too close for comfort: back off between shots rather than letting the
       // player walk into its face and stay there.
@@ -409,9 +462,42 @@ function act(
       }
       return { velocity: def.speed, turn: true }
 
+    case 'paw':
+      mind.timer -= dt
+      if (mind.timer <= 0 && def.habit?.kind === 'bull') {
+        mind.state = 'charge'
+        mind.timer = def.habit.length / def.habit.speed
+      }
+      return HOLD
+
+    // Where it goes, and what ends it early, is the caller's: both need the level.
+    case 'charge':
+      mind.timer -= dt
+      if (mind.timer <= 0 || def.habit?.kind !== 'bull') {
+        endCharge(mind, def)
+        return HOLD
+      }
+      return { velocity: def.habit.speed, turn: false }
+
+    case 'daze':
+    case 'tuck':
+      mind.timer -= dt
+      if (mind.timer <= 0) mind.state = 'chase'
+      return HOLD
+
     case 'attack':
+      if (def.habit?.kind === 'bomb' && mind.brine > 0) {
+        mind.state = 'chase'
+        mind.attackCooldown = def.attackCooldown
+        return WATCH
+      }
       mind.timer -= dt
       if (mind.timer <= 0) {
+        if (def.habit?.kind === 'bomb') {
+          mind.hp = 0
+          die(mind, def, 0)
+          return HOLD
+        }
         // The strike lands at the END of the windup, which is what makes the
         // telegraph mean something: step out of range during it and it misses.
         mind.didStrike = perception.distance <= def.attackRange && perception.hasLineOfSight

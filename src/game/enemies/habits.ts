@@ -1,0 +1,450 @@
+import { circleFits, hasLineOfSight, moveWithCollision } from '../engine/collision.ts'
+import { angleDelta, clamp } from '../engine/math.ts'
+import { isSolid, type Level } from '../world/level.ts'
+import type { Enemy } from './enemy.ts'
+import { activeDef, BRINE, isAlive, type Intent } from './fsm.ts'
+import { cellOf, clearWalk, headingAway, headingTo, pathsFor, type Heading } from './paths.ts'
+import type { Habit } from './types.ts'
+
+/**
+ * How each creature's habit moves it. The state machine decides what it is
+ * doing; this decides where its feet go while it does it.
+ */
+
+type Of<K extends Habit['kind']> = Extract<Habit, { kind: K }>
+
+/** How near a spot counts as standing on it. */
+const AT = 0.15
+
+/** A Grub on its side of the player goes straight in. */
+const LINED_UP = 0.35
+/** The most of the way round it tries to go in one stride, radians. */
+const ARC = 0.9
+const RING_FAR = 4
+/** It stops circling after this long without a bite, so a wall cannot hold it off. */
+const PATIENCE = 3
+/** The least time between one Grub's chitters, so a pack does not stutter. */
+const CHATTER_EVERY = 4
+/** Radians of its weave a second. */
+const WEAVE_RATE = 4
+
+/** A Spitter that has got less than this far in `CHECK` seconds of retreat is pinned. */
+const PINNED = 0.25
+const CHECK = 0.4
+/** How long a pinned Spitter goes sideways before trying to back off again. */
+const ESCAPE = 0.8
+/** The nearest the player can be to a cover it waits in. */
+const COVER_CLEAR = 2
+/** It gives up on reaching a cover, or on stepping out of it, after this long. */
+const COVER_TIMEOUT = 4
+
+const NEIGHBOURS = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+] as const
+
+export interface Spot {
+  x: number
+  z: number
+}
+
+/** A Spitter's trip into cover and back out, between throws. */
+export interface Duck {
+  phase: 'go' | 'wait' | 'out'
+  cover: Spot
+  /** The cell beside the cover that can see the player. */
+  peek: Spot
+  time: number
+}
+
+export interface Move {
+  heading: Heading | null
+  speed: number
+  /** Sideways sway on top of the walk, cells a second. */
+  sway?: { x: number; z: number }
+}
+
+const centre = (level: Level, cell: number): Spot => ({
+  x: (cell % level.width) + 0.5,
+  z: Math.floor(cell / level.width) + 0.5,
+})
+
+const slowed = (enemy: Enemy) => (enemy.mind.brine > 0 ? BRINE.speed : 1)
+
+/**
+ * The move a habit makes in place of the plain one the state machine asked for,
+ * or `plain` when it has nothing to add.
+ */
+export function habitMove(
+  enemy: Enemy,
+  level: Level,
+  playerX: number,
+  playerZ: number,
+  intent: Intent,
+  plain: Move,
+  dt: number,
+): Move {
+  const habit = enemy.def.habit
+  if (!habit) return plain
+  switch (habit.kind) {
+    case 'pack':
+      return packMove(enemy, habit, level, playerX, playerZ, intent, plain, dt)
+    case 'sniper':
+      return sniperMove(enemy, habit, level, playerX, playerZ, intent, plain, dt)
+    case 'bomb': {
+      const near = Math.hypot(playerX - enemy.x, playerZ - enemy.z) <= habit.rush.within
+      const rushing = near && enemy.mind.contact && intent.velocity > 0
+      return rushing ? { ...plain, speed: habit.rush.speed * slowed(enemy) } : plain
+    }
+    case 'wall':
+      return escortMove(enemy, level, playerX, playerZ, intent, plain)
+    case 'bull':
+      return plain
+  }
+}
+
+function packMove(
+  enemy: Enemy,
+  habit: Of<'pack'>,
+  level: Level,
+  playerX: number,
+  playerZ: number,
+  intent: Intent,
+  plain: Move,
+  dt: number,
+): Move {
+  const { mind } = enemy
+  if (mind.state === 'attack') enemy.circling = 0
+  if (mind.state !== 'chase') return plain
+  const speed = activeDef(mind, enemy.def).speed * slowed(enemy)
+
+  if (enemy.fleeing) {
+    // From where it last knew the player to be, once it has lost sight of them.
+    const fromX = mind.contact ? playerX : enemy.goalX
+    const fromZ = mind.contact ? playerZ : enemy.goalZ
+    const away = headingAway(level, enemy.x, enemy.z, fromX, fromZ, enemy.def.radius)
+    // Nowhere better to be: cornered, it fights.
+    return away ? { heading: away, speed: speed * habit.alone.speed } : plain
+  }
+  if (!mind.contact || intent.velocity < 0) return plain
+
+  const distance = Math.hypot(enemy.x - playerX, enemy.z - playerZ)
+  let move = plain
+
+  if (enemy.slot !== null && enemy.circling < PATIENCE && distance > enemy.def.attackRange) {
+    const bearing = Math.atan2(enemy.z - playerZ, enemy.x - playerX)
+    const off = angleDelta(bearing, enemy.slot)
+    if (distance > habit.ring + AT || Math.abs(off) >= LINED_UP) {
+      const out = clamp(distance * 0.6, habit.ring, RING_FAR)
+      const angle = bearing + clamp(off, -ARC, ARC)
+      const x = playerX + Math.cos(angle) * out
+      const z = playerZ + Math.sin(angle) * out
+      // A side of the player that is inside a wall is no side to come from.
+      if (
+        !isSolid(level, Math.floor(x), Math.floor(z)) &&
+        hasLineOfSight(level, playerX, playerZ, x, z)
+      ) {
+        enemy.circling += dt
+        move = { heading: headingTo(level, enemy.x, enemy.z, x, z, enemy.def.radius), speed }
+      }
+    }
+  }
+
+  if (
+    move.heading &&
+    move.speed > 0 &&
+    distance > habit.weave.beyond &&
+    clearWalk(level, enemy.x, enemy.z, playerX, playerZ, enemy.def.radius)
+  ) {
+    // The sideways speed whose swing reaches `reach` either side of the line.
+    const phase = enemy.postX * 7 + enemy.postZ * 13
+    const rate =
+      habit.weave.reach * WEAVE_RATE * Math.cos(enemy.age * WEAVE_RATE + phase) * slowed(enemy)
+    move = { ...move, sway: { x: -move.heading.z * rate, z: move.heading.x * rate } }
+  }
+  return move
+}
+
+/** Step to one side of the line to the player, turning back after a leg or at a wall. */
+function strafe(
+  enemy: Enemy,
+  habit: Of<'sniper'>,
+  level: Level,
+  playerX: number,
+  playerZ: number,
+  dt: number,
+): Move {
+  const dx = playerX - enemy.x
+  const dz = playerZ - enemy.z
+  const distance = Math.hypot(dx, dz)
+  if (distance < 1e-4) return { heading: null, speed: 0 }
+  const speed = activeDef(enemy.mind, enemy.def).speed * slowed(enemy)
+  const side = () => ({
+    x: (-dz / distance) * enemy.strafeSide,
+    z: (dx / distance) * enemy.strafeSide,
+  })
+
+  const ahead = side()
+  const step = speed * dt
+  const moved = moveWithCollision(
+    level,
+    enemy.x,
+    enemy.z,
+    ahead.x * step,
+    ahead.z * step,
+    enemy.def.radius,
+  )
+  if (
+    Math.hypot(moved.x - enemy.x, moved.z - enemy.z) < step / 2 ||
+    enemy.strafed >= habit.strafe
+  ) {
+    enemy.strafeSide = enemy.strafeSide === 1 ? -1 : 1
+    enemy.strafed = 0
+  }
+  enemy.strafed += step
+  return { heading: side(), speed }
+}
+
+function sniperMove(
+  enemy: Enemy,
+  habit: Of<'sniper'>,
+  level: Level,
+  playerX: number,
+  playerZ: number,
+  intent: Intent,
+  plain: Move,
+  dt: number,
+): Move {
+  const { mind, duck } = enemy
+  if (mind.state !== 'chase') return plain
+  const distance = Math.hypot(enemy.x - playerX, enemy.z - playerZ)
+  const speed = activeDef(mind, enemy.def).speed * slowed(enemy)
+
+  if (duck) {
+    const towards = (spot: Spot): Move => ({
+      heading: headingTo(level, enemy.x, enemy.z, spot.x, spot.z, enemy.def.radius),
+      speed,
+    })
+    const reached = (spot: Spot) => Math.hypot(spot.x - enemy.x, spot.z - enemy.z) < AT
+    duck.time += dt
+    // Found out at close quarters, cover is no use.
+    if (mind.contact && distance <= COVER_CLEAR && duck.phase !== 'out') enemy.duck = null
+    else if (duck.phase === 'go') {
+      if (reached(duck.cover)) {
+        duck.phase = 'wait'
+        duck.time = 0
+        enemy.tell = 'gurgle'
+      } else if (duck.time > COVER_TIMEOUT) enemy.duck = null
+      else return towards(duck.cover)
+      if (enemy.duck) return { heading: null, speed: 0 }
+    } else if (duck.phase === 'wait') {
+      if (duck.time < habit.cover.wait) return { heading: null, speed: 0 }
+      duck.phase = 'out'
+      duck.time = 0
+      return towards(duck.peek)
+    } else {
+      if (mind.contact || reached(duck.peek) || duck.time > COVER_TIMEOUT) enemy.duck = null
+      else return towards(duck.peek)
+    }
+  }
+
+  if (intent.velocity < 0) {
+    if (enemy.escape > 0) {
+      enemy.escape -= dt
+      return strafe(enemy, habit, level, playerX, playerZ, dt)
+    }
+    enemy.retreatTime += dt
+    if (enemy.retreatTime >= CHECK) {
+      if (Math.hypot(enemy.x - enemy.retreatX, enemy.z - enemy.retreatZ) < PINNED) {
+        enemy.escape = ESCAPE
+      }
+      enemy.retreatX = enemy.x
+      enemy.retreatZ = enemy.z
+      enemy.retreatTime = 0
+    }
+    return plain.heading ? plain : strafe(enemy, habit, level, playerX, playerZ, dt)
+  }
+  enemy.retreatX = enemy.x
+  enemy.retreatZ = enemy.z
+  enemy.retreatTime = 0
+  enemy.escape = 0
+
+  if (mind.contact && intent.velocity === 0 && mind.attackCooldown > 0) {
+    return strafe(enemy, habit, level, playerX, playerZ, dt)
+  }
+  return plain
+}
+
+/**
+ * The nearest cell the player cannot see that is beside one they can, within
+ * `within` steps of the creature.
+ */
+export function findCover(
+  level: Level,
+  enemy: Enemy,
+  playerX: number,
+  playerZ: number,
+  within: number,
+): Duck | null {
+  const start = cellOf(level, enemy.x, enemy.z)
+  const seen = (cell: number) => {
+    const at = centre(level, cell)
+    return hasLineOfSight(level, at.x, at.z, playerX, playerZ)
+  }
+  const open = (cell: number) =>
+    NEIGHBOURS.map(([dx, dz]) => cell + dz * level.width + dx).filter(
+      (next) => !isSolid(level, next % level.width, Math.floor(next / level.width)),
+    )
+
+  let ring = [start]
+  const visited = new Set(ring)
+  for (let steps = 1; steps <= within; steps++) {
+    ring = ring.flatMap(open).filter((cell) => !visited.has(cell) && visited.add(cell))
+    for (const cell of ring) {
+      const at = centre(level, cell)
+      if (seen(cell) || Math.hypot(at.x - playerX, at.z - playerZ) <= COVER_CLEAR) continue
+      if (!circleFits(level, at.x, at.z, enemy.def.radius)) continue
+      const peek = open(cell).find(seen)
+      if (peek === undefined) continue
+      return { phase: 'go', cover: at, peek: centre(level, peek), time: 0 }
+    }
+  }
+  return null
+}
+
+/** Whether a Brute's charge has the range and the player the room to avoid it. */
+export function canCharge(level: Level, enemy: Enemy, playerX: number, playerZ: number): boolean {
+  const habit = enemy.def.habit
+  if (habit?.kind !== 'bull') return false
+  const dx = playerX - enemy.x
+  const dz = playerZ - enemy.z
+  const distance = Math.hypot(dx, dz)
+  if (distance < habit.from || distance > habit.to) return false
+  if (!clearWalk(level, enemy.x, enemy.z, playerX, playerZ, enemy.def.radius)) return false
+  // Open floor a cell to either side of them, across the line it will run.
+  return [1, -1].every(
+    (side) =>
+      !isSolid(
+        level,
+        Math.floor(playerX - (dz / distance) * side),
+        Math.floor(playerZ + (dx / distance) * side),
+      ),
+  )
+}
+
+function escortMove(
+  enemy: Enemy,
+  level: Level,
+  playerX: number,
+  playerZ: number,
+  intent: Intent,
+  plain: Move,
+): Move {
+  const spot = enemy.escort
+  const { mind } = enemy
+  if (!spot || mind.state !== 'chase' || !mind.contact) return plain
+  // Holding in reach to bite beats standing guard.
+  const inReach = Math.hypot(playerX - enemy.x, playerZ - enemy.z) <= enemy.def.attackRange
+  if (inReach && intent.velocity === 0) return plain
+  if (Math.hypot(spot.x - enemy.x, spot.z - enemy.z) < AT) return { heading: null, speed: 0 }
+  return {
+    heading: headingTo(level, enemy.x, enemy.z, spot.x, spot.z, enemy.def.radius),
+    speed: activeDef(mind, enemy.def).speed * slowed(enemy),
+  }
+}
+
+/**
+ * What the creatures' habits make of each other, before any of them moves: who
+ * runs, which side of the player each Grub takes, and who shields whom.
+ */
+export function orderGroups(
+  level: Level,
+  enemies: readonly Enemy[],
+  playerX: number,
+  playerZ: number,
+  dt: number,
+): void {
+  const living = enemies.filter((e) => isAlive(e.mind))
+  const paths = pathsFor(level)
+  /** Path distance from `from` to each other living creature that has one. */
+  const around = (from: Enemy) => {
+    const steps = paths.toward(cellOf(level, from.x, from.z))
+    return living
+      .filter((other) => other !== from)
+      .map((other) => ({ other, away: steps[cellOf(level, other.x, other.z)] }))
+      .filter(({ away }) => away >= 0)
+  }
+
+  const hunters: Enemy[] = []
+  for (const enemy of living) {
+    const habit = enemy.def.habit
+    if (habit?.kind === 'pack') {
+      const nearest = Math.min(...around(enemy).map(({ away }) => away))
+      const company = nearest <= habit.alone.within
+      enemy.unseen = hasLineOfSight(level, enemy.x, enemy.z, playerX, playerZ)
+        ? 0
+        : enemy.unseen + dt
+      if (company) enemy.braved = false
+      if (nearest <= (enemy.fleeing ? habit.alone.meets : habit.alone.within)) {
+        enemy.fleeing = false
+      } else if (enemy.fleeing && enemy.unseen >= habit.alone.hidden) {
+        // It has had its fright: alone or not, it fights until it has had company.
+        enemy.fleeing = false
+        enemy.braved = true
+      } else if (!enemy.fleeing && !enemy.braved && enemy.mind.contact) {
+        enemy.fleeing = true
+        enemy.tell = 'squeal'
+      }
+      if (enemy.mind.contact && !enemy.fleeing) hunters.push(enemy)
+      else {
+        enemy.slot = null
+        enemy.circling = 0
+      }
+    } else if (habit?.kind === 'wall') {
+      enemy.escort = null
+      if (!enemy.mind.contact) continue
+      const ward = around(enemy)
+        .filter(
+          ({ other, away }) => other.def.id === habit.escort.of && away <= habit.escort.within,
+        )
+        .sort((a, b) => a.away - b.away)[0]?.other
+      if (!ward) continue
+      const dx = playerX - ward.x
+      const dz = playerZ - ward.z
+      const distance = Math.hypot(dx, dz)
+      // With the player that close there is no line left to stand on.
+      if (distance <= habit.escort.stand) continue
+      const x = ward.x + (dx / distance) * habit.escort.stand
+      const z = ward.z + (dz / distance) * habit.escort.stand
+      if (circleFits(level, x, z, enemy.def.radius)) enemy.escort = { x, z }
+    }
+  }
+  spread(hunters, playerX, playerZ)
+}
+
+/** Share the circle round the player evenly, moving each as little as it can. */
+function spread(hunters: Enemy[], playerX: number, playerZ: number): void {
+  if (hunters.length < 2) {
+    for (const enemy of hunters) enemy.slot = null
+    return
+  }
+  const bearing = (e: Enemy) => Math.atan2(e.z - playerZ, e.x - playerX)
+  const round = [...hunters].sort((a, b) => bearing(a) - bearing(b))
+  const gap = (Math.PI * 2) / round.length
+  let sin = 0
+  let cos = 0
+  round.forEach((enemy, i) => {
+    sin += Math.sin(bearing(enemy) - i * gap)
+    cos += Math.cos(bearing(enemy) - i * gap)
+  })
+  const first = Math.atan2(sin, cos)
+  round.forEach((enemy, i) => {
+    if (enemy.slot === null && enemy.chatterWait <= 0) {
+      enemy.tell = 'chitter'
+      enemy.chatterWait = CHATTER_EVERY
+    }
+    enemy.slot = first + i * gap
+  })
+}

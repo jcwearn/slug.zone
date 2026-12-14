@@ -30,6 +30,16 @@ export interface PlayerState {
   pitch: number
   bobPhase: number
   eyeOffset: number
+  /** Cells still to be thrown by a blow, and the seconds left to travel them. */
+  push: { x: number; z: number; time: number } | null
+}
+
+/** How long a blow takes to throw the player. */
+const PUSH_SECONDS = 0.15
+
+/** Throw the player (x, z) cells. Walls still stop them. */
+export function pushPlayer(player: { push?: PlayerState['push'] }, x: number, z: number): void {
+  player.push = { x, z, time: PUSH_SECONDS }
 }
 
 export function createPlayer(level: Level): PlayerState {
@@ -40,6 +50,7 @@ export function createPlayer(level: Level): PlayerState {
     pitch: 0,
     bobPhase: 0,
     eyeOffset: 0,
+    push: null,
   }
 }
 
@@ -73,6 +84,8 @@ export function updatePlayer(
   player.z = clear.z
 
   const travelled = Math.hypot(player.x - before.x, player.z - before.z)
+  // After the walk is measured, so being thrown does not swing the head bob.
+  thrown(player, level, dt)
   if (travelled > 1e-5) {
     player.bobPhase += travelled * BOB_FREQUENCY
     player.eyeOffset = Math.sin(player.bobPhase) * BOB_AMPLITUDE
@@ -80,6 +93,27 @@ export function updatePlayer(
     // Settle back to level rather than freezing mid-bob.
     player.eyeOffset += (0 - player.eyeOffset) * Math.min(1, dt * 8)
   }
+}
+
+function thrown(player: PlayerState, level: Level, dt: number): void {
+  const push = player.push
+  if (!push) return
+  const share = Math.min(1, dt / push.time)
+  const moved = moveWithCollision(
+    level,
+    player.x,
+    player.z,
+    push.x * share,
+    push.z * share,
+    PLAYER_RADIUS,
+  )
+  player.x = moved.x
+  player.z = moved.z
+  push.x *= 1 - share
+  push.z *= 1 - share
+  push.time -= dt
+  // A sliver of a tick left over is float error, not another step.
+  if (share === 1 || push.time < 1e-9) player.push = null
 }
 
 /**

@@ -34,6 +34,7 @@ import {
   type Enemy,
 } from './enemies/enemy.ts'
 import { updateCreatures } from './enemies/creatures.ts'
+import type { Tell } from './enemies/enemy.ts'
 import { poseEnemy } from './enemies/render.ts'
 import { isAlive, shrivelled } from './enemies/fsm.ts'
 import { nearestHit, verticalAutoAim, type HitCandidate } from './enemies/hitscan.ts'
@@ -86,6 +87,7 @@ import {
   playSecret,
   playExit,
   playTallyTick,
+  playTell,
   unlockAudio,
 } from './audio/sfx.ts'
 import { musicVolume, setMusicVolume, startMusic, toggleMusic, wakeMusic } from './audio/music.ts'
@@ -823,6 +825,7 @@ new Loop({
     // One of each kind of call per tick: a room spotting you at once is a
     // chord, not six copies of one sound stacked on each other.
     const calls = new Set<string>()
+    const tells = new Set<Tell>()
     for (const event of events) {
       if (event.kind === 'hurt') {
         if (event.died) playDeath()
@@ -833,6 +836,8 @@ new Loop({
         playAlert(rng())
       } else if (event.kind === 'call') {
         calls.add(event.enemy.def.id)
+      } else if (event.kind === 'tell') {
+        tells.add(event.tell)
       } else if (event.kind === 'spit') {
         playSpit(rng())
       } else {
@@ -851,6 +856,7 @@ new Loop({
       }
     }
     for (const type of calls) playCall(type)
+    for (const tell of tells) playTell(tell)
 
     // A wisp every fourth tick off anything still brined, corpses excepted.
     for (const { enemy } of world.live) {

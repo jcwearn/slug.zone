@@ -6,11 +6,70 @@ export type EnemyState =
   | 'search'
   | 'return'
   | 'attack'
+  /** A Brute pawing the floor, running its charge, or stunned at the end of one. */
+  | 'paw'
+  | 'charge'
+  | 'daze'
+  /** A Shellback shut in its shell. */
+  | 'tuck'
   | 'pain'
   | 'dying'
   | 'dead'
 
 export type EnemyShape = 'slug' | 'nudibranch' | 'bloat' | 'brute' | 'shell' | 'matriarch'
+
+/**
+ * The one thing a creature does that no other does. Distances are grid cells,
+ * speeds cells a second, times seconds.
+ */
+export type Habit =
+  /** The Grub. */
+  | {
+      kind: 'pack'
+      /** How far out each takes its own side before it goes in to bite. */
+      ring: number
+      weave: { beyond: number; reach: number }
+      /**
+       * With no other creature within `within` it runs, until it comes within
+       * `meets` of one or has been out of sight for `hidden`. Two distances, or
+       * a creature on the edge of one would turn it round every tick.
+       */
+      alone: { within: number; meets: number; speed: number; hidden: number }
+    }
+  /** The Spitter. */
+  | {
+      kind: 'sniper'
+      /** The length of one strafing leg. */
+      strafe: number
+      /** Every nth glob is aimed where the player is going. */
+      leadEvery: number
+      cover: { within: number; wait: number }
+      sidestep: { distance: number; every: number }
+    }
+  /** The Slimebloat: its wind-up is a fuse, and when it ends it bursts and dies. */
+  | { kind: 'bomb'; rush: { within: number; speed: number } }
+  /** The Banana Brute. */
+  | {
+      kind: 'bull'
+      /** It charges only from between `from` and `to`. */
+      from: number
+      to: number
+      paw: number
+      speed: number
+      length: number
+      damage: number
+      push: number
+      daze: number
+    }
+  /** The Shellback. */
+  | {
+      kind: 'wall'
+      /** This many hits on the plating inside `within` shut it for `seconds`. */
+      tuck: { hits: number; within: number; seconds: number }
+      /** How far its bite throws the player. */
+      push: number
+      escort: { of: string; within: number; stand: number }
+    }
 
 export interface EnemyDef {
   id: string
@@ -18,6 +77,9 @@ export interface EnemyDef {
   hp: number
   /** Grid units per second. */
   speed: number
+  /** Radians per second. */
+  turnSpeed: number
+  habit: Habit | null
   /** Collision and hit radius, grid units. */
   radius: number
   /** Height as a fraction of the room height. */
