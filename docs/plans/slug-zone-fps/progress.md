@@ -20,6 +20,7 @@
 | Gunplay pass                  | In Progress | 2026-12-14 | Weapon feel and jobs, the Sprinkler, the Ice Melter; the Salt Lick follows               |
 | World repaint                 | Complete    | 2026-12-14 | Palette textures, per-level themes, baked lamp light, banded fog, palette pass, props    |
 | New creatures                 | Complete    | 2026-12-14 | Six slug and snail models, painted skins, attack tells, salt-crusted deaths              |
+| Enemy brain                   | In Progress | 2026-12-14 | Paths, hearing, memory and calls; personalities and the Matriarch's brood follow         |
 | G9. Mobile controls           | Not Started | —          | —                                                                                        |
 | G10. Polish                   | Not Started | —          | —                                                                                        |
 | Final. DNS cutover            | Not Started | —          | Blocked on the friend who controls DNS                                                   |
@@ -33,8 +34,10 @@ the Sprinkler and the third the Ice Melter. The art pass has begun: the world is
 props nothing collides with. The six creatures are now slugs and snails with a
 body of their own each, in place of stacked spheres and boxes and the googly
 eyes: a leopard slug, a nudibranch, a sea hare, a reared banana slug, a whelk and
-a frilled Matriarch who loses her spined shell when enraged. 1031 tests across 50
-test files. The six open PRs on the repo
+a frilled Matriarch who loses her spined shell when enraged.
+Then every creature got one shared brain: it walks round
+corners, hears shots, searches where it lost you and calls others nearby.
+1112 tests across 53 test files. The six open PRs on the repo
 are all dependabot
 bumps against the deleted 2019 browserify tree and can be closed unread.
 
@@ -75,6 +78,11 @@ best answer to a Shellback at range and to a Slimebloat inside its burst radius;
 farther out the Grinder still kills a bloat faster. It does nothing useful
 against the Matriarch alone. **Only E1M3 places the weapon**, so a player who
 dies on E1M4 or later restarts without it. No person has played it.
+
+The shared brain makes the fights harder again, by choice: creature health and
+damage are unchanged, and the bot pays more on most levels. Calls and hearing join
+rooms, so E1M1 gained a door on row 8 and E1M3 a second yellow door. No person
+has played this either, and the feel of it is the open question.
 
 ## Next up, in the order I would do it
 
@@ -126,11 +134,17 @@ PLAY_OUT=/tmp/play.txt npx vitest run src/game/playthrough.test.ts && cat /tmp/p
 
 | level | time  | kills | damage | Shaker only: time | kills | damage |
 | ----- | ----- | ----- | ------ | ----------------- | ----- | ------ |
-| E1M1  | 10.3s | 5/15  | 22     | 10.3s             | 5/15  | 22     |
-| E1M2  | 14.6s | 7/16  | 23     | 15.1s             | 6/16  | 33     |
-| E1M3  | 32.4s | 15/19 | 84     | 36.4s             | 12/19 | 141    |
-| E1M4  | 23.8s | 8/18  | 12     | 25.2s             | 6/18  | 45     |
-| E1M5  | 24.0s | 10/21 | 42     | 22.5s             | 8/21  | 42     |
+| E1M1  | 12.1s | 8/15  | 39     | 12.1s             | 8/15  | 39     |
+| E1M2  | 17.0s | 8/16  | 25     | 20.1s             | 9/16  | 98     |
+| E1M3  | 33.6s | 15/19 | 99     | died              | 12/19 | 213    |
+| E1M4  | 39.8s | 12/18 | 142    | 33.9s             | 13/18 | 137    |
+| E1M5  | 24.3s | 13/21 | 91     | 27.1s             | 10/21 | 116    |
+
+The table is one seed. A pistol start is judged over eight, and since the shared
+brain it can fail: over forty seeds the Shaker-only bot did not get out of E1M2
+5 times, E1M3 7, E1M4 once and E1M5 20. Without the brain it failed E1M3 3 times
+and the other levels never. The bot never goes out of its way for health, so a
+person should do better, but that has not been tried.
 
 From E1M2 the first run arrives holding the Grinder with 20 coarse salt and uses
 it inside 4 cells, and from E1M3 the Sprinkler with 40 fine, which it takes up
@@ -143,22 +157,23 @@ nothing about the Sprinkler. The duels are what hold it.
 **Read the damage column as the cost of the bot's ROUTE, not as difficulty.** It
 sprints between fights, walks inside them, and shoots only what gets in the way,
 so a level with a fast line through it scores low however much is in it. E1M5 has
-the most creatures in the episode and the lowest figure of the last three, and
-that is not a bug in the level. Use it to catch a level that costs nothing, and
+the most creatures in the episode and not the highest figure, and that is not a
+bug in the level. Use it to catch a level that costs nothing, and
 to compare a level against itself either side of a change. It is not a ranking.
 
 The bot does not fight the Matriarch — she guards the middle of the nest rather
 than the doorway, so it runs past her. `duel()` in the same file is what proves
-she is beatable: an empty room, a player circling with the Salt Shaker, 57
-seconds, reaching phase two and finishing with little health left. It also fights
+she is beatable: an empty room, a player circling with the Salt Shaker, reaching phase two and finishing with little health left. It also fights
 each weapon against each creature; `DUEL_OUT=<file>` dumps the scores.
 
 ### Known gaps, in the order they will bite
 
-1. **`main.ts` has no tests and holds the whole tick.** Three of the worst bugs
-   this project has had were in it, and all three were found by writing the same
-   logic out a second time somewhere testable rather than by reading it. If
-   something is wrong and the suite is green, look there first.
+1. **`main.ts` has no tests.** The creature tick now lives in the tested
+   `enemies/creatures.ts`; what `main.ts` still holds is the order around
+   `updateCreatures` (shots, globs, sounds), which the bot writes out a second
+   time. Three of the worst bugs this project has had were in this file, all
+   found by writing the same logic out somewhere testable rather than by reading
+   it. If something is wrong and the suite is green, look there first.
 2. **The boss has never been seen by a person.** The phase transition is the kind
    of thing that either lands or does not the moment the shell splits, and no
    test can tell you which.

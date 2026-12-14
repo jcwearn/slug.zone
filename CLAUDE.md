@@ -179,6 +179,10 @@ refusing to shoot, turning the most dangerous thing in the room into a free
 kill. Armour is likewise applied at the shot rather than in `damage`, because
 it is the only rule that depends on where the shot came from.
 
+**Every shot fired goes through `makeNoise`**, hit or miss, and a dry trigger
+does not. A new weapon needs a `noise`, and a new creature type needs a call in
+`CALLS` in `audio/sfx.ts`.
+
 **Door state lives on the `Cell`, not on `cell.door`.** `parseLevel` copies the
 legend spec shallowly, so every `D` cell would otherwise share one object -- the
 one the level module exports, and the one every other parse gets. `world/doors.ts`
@@ -196,6 +200,11 @@ the door cell with no floor, so opening a door revealed a hole through the wall.
 keys the player can actually collect; one pass assumes you hold every card, so a
 key sealed inside the vault it opens ships as an unfinishable level. Secrets are
 impassable to it on purpose -- a secret must never be load-bearing.
+
+**One creature update, in `enemies/creatures.ts`.** `updateCreatures` is the
+tick for deaths, thinking, moving, calls, strikes and separation, and main.ts,
+the bot and the duels all call it. It returns events; sounds and particles are
+the caller's. Put new creature behaviour there or below it, never in main.ts.
 
 **`justDied` must be read BEFORE the machine steps.** `damage` sets it and
 `step` clears it at the top of the next tick, and the player's shots land
@@ -226,20 +235,39 @@ in; with each card beside its own door the bot took the nearer one, skipped half
 the level and finished having taken less damage than either level before it.
 Crossed over, whichever half you walk first you walk the other one afterwards.
 
-**`provoked` never resets, so an undivided room is one encounter.** Once a
-creature has seen the player it keeps coming forever, with or without line of
-sight. A hall with eleven creatures in it is therefore not eleven fights, it is
-one fight with eleven creatures, and it will kill anything that walks into the
-doorway. E1M3's bulkhead across row 9 exists for that reason and no other.
+**A creature knows where you are only while it sees, hears or is called.**
+`mind.contact` is that knowledge and it lasts one tick. Without it a creature
+walks to `goalX/goalZ` -- where it last saw you, or where it was told to look --
+searches six seconds, goes back to its post and stays on guard for the rest of
+the level (cone 1.5x wider, reaction halved). Noticing takes the sight cone;
+keeping track of you once fighting takes only an unbroken line.
+
+A search sweeps its facing 1.2 rad to each side of the way it arrived, and the
+cone is capped while it does (`SEARCH_CONE` in `fsm.ts`) so that directly behind
+it stays unseen. Widening either takes away the hiding place: a Grub's own cone
+swung through the sweep covers all the way round.
+
+A shot is heard `WeaponDef.noise` cells of walking away, through anything open,
+and sends whoever hears it to the SHOT, not to you. A creature calls on spotting
+you -- once, and again only after losing you, three seconds apart at least -- and
+the call reaches six cells and does give your position. Closed doors stop both, so **an undivided space is
+still one encounter**: E1M3's bulkhead and the door at the foot of E1M1's long
+corridor exist to split fights, and removing either joins them.
+
+**Creatures walk distance maps.** `enemies/paths.ts` floods the cells from the
+target and steers straight only when the line is clear at both shoulders. A body
+wider than a cell (the Matriarch) has its own map over the corners where four
+open cells meet, or it takes a one-cell way it cannot fit. A retreat follows a
+second, smoothed map away from the player. `paths.test.ts` chases round corners
+on every shipped level.
 
 **There is a bot.** `playthrough.test.ts` walks each shipped level from spawn to
 exit through the real collision, doors, keys and creatures, with no renderer. It
 answers questions a flood fill cannot: whether a body with a radius fits, whether
 a corridor is corked by something standing in it, whether a key can actually be
-reached and picked up. It found the bug above on its first run. It MIRRORS
-main.ts's tick order rather than calling it, so it cannot catch main.ts being
-reordered -- but writing the order out a second time is what made the first one
-look wrong.
+reached and picked up. It found the bug above on its first run. It calls the same
+`updateCreatures` as main.ts, but writes out the order around it a second time,
+so it cannot catch main.ts being reordered.
 
 **A level must not fight its roster one at a time.** What makes the bestiary
 work is that no two creatures are answered by the same habit, and that only
@@ -271,8 +299,10 @@ level you are on with a fresh arsenal (`restart()`), while finishing one carries
 health, armour, weapons and ammo forward and drops the keycards
 (`campaign.ts`). So a level that can only be finished with the Grinder you found
 on the previous one is unwinnable for anyone who died on it.
-`playthrough.test.ts` holds it by running each level a second time with every
-weapon left on the floor.
+`playthrough.test.ts` holds it by running each level again with every weapon
+left on the floor, over eight seeds, and asks that one of them gets out. One
+seed is not enough: the bot plans again whenever it picks anything up, so a
+single item anywhere on the route changes the whole run.
 
 **No weapon may replace another.** The same file fights each weapon against each
 creature from 3 cells and from 12, scoring seconds plus health lost, and holds

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { separateEnemies, spawnEnemy, updateEnemy, type Enemy } from './enemy.ts'
+import { separateEnemies, spawnEnemy, updateEnemy, type Enemy, tell } from './enemy.ts'
 import { damage } from './fsm.ts'
 import { parseLevel } from '../world/level.ts'
 import { isSolid } from '../world/level.ts'
@@ -127,7 +127,7 @@ describe('separateEnemies', () => {
     ]
     for (const e of pack) {
       e.mind.state = 'chase'
-      e.mind.provoked = true
+      tell(e, 1.5, 1.5)
     }
 
     for (let t = 0; t < 10; t += STEP) {

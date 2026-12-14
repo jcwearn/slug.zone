@@ -421,6 +421,87 @@ export function playAlert(variation = 0): void {
   osc.stop(now + 0.28)
 }
 
+/** One swept note of a call: start, length and the pitch it slides between. */
+type Note = readonly [at: number, length: number, from: number, to: number]
+
+/**
+ * What each creature shouts when it has found you. Told apart by shape as much
+ * as by pitch, so the ear knows what is coming before the eye does.
+ */
+export const CALLS: Record<string, { wave: OscillatorType; gain: number; notes: Note[] }> = {
+  // Two quick rising chirps.
+  grub: {
+    wave: 'square',
+    gain: 0.09,
+    notes: [
+      [0, 0.07, 620, 940],
+      [0.1, 0.07, 700, 1060],
+    ],
+  },
+  // A gargle that climbs.
+  spitter: {
+    wave: 'sawtooth',
+    gain: 0.12,
+    notes: [
+      [0, 0.06, 300, 420],
+      [0.07, 0.06, 340, 500],
+      [0.14, 0.12, 400, 680],
+    ],
+  },
+  // A slow wet bubble.
+  slimebloat: {
+    wave: 'sine',
+    gain: 0.3,
+    notes: [
+      [0, 0.14, 110, 210],
+      [0.18, 0.2, 90, 170],
+    ],
+  },
+  // A short bark that drops.
+  brute: { wave: 'sawtooth', gain: 0.2, notes: [[0, 0.28, 260, 130]] },
+  // Two hollow knocks.
+  shellback: {
+    wave: 'triangle',
+    gain: 0.26,
+    notes: [
+      [0, 0.08, 190, 150],
+      [0.16, 0.08, 190, 150],
+    ],
+  },
+  // One long roar that rises and falls away.
+  matriarch: {
+    wave: 'sawtooth',
+    gain: 0.34,
+    notes: [
+      [0, 0.3, 60, 130],
+      [0.3, 0.5, 130, 45],
+    ],
+  },
+}
+
+export function playCall(type: string): void {
+  const a = audio()
+  const call = CALLS[type]
+  if (!a || !call) return
+  const { ac, out, now } = a
+
+  for (const [at, length, from, to] of call.notes) {
+    const osc = ac.createOscillator()
+    osc.type = call.wave
+    osc.frequency.setValueAtTime(from, now + at)
+    osc.frequency.exponentialRampToValueAtTime(to, now + at + length)
+
+    const gain = ac.createGain()
+    gain.gain.setValueAtTime(0.0001, now + at)
+    gain.gain.exponentialRampToValueAtTime(call.gain, now + at + 0.012)
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + at + length)
+
+    osc.connect(gain).connect(out)
+    osc.start(now + at)
+    osc.stop(now + at + length + 0.02)
+  }
+}
+
 /** Taking a hit: a short, dull thud with a grunt under it. */
 export function playHurt(variation = 0): void {
   const a = audio()

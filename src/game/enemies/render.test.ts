@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { buildEnemyView, poseEnemy, type EnemyView } from './render.ts'
 import type { SkinUniforms } from './skin.ts'
-import { hitEnemy, spawnEnemy, updateEnemy } from './enemy.ts'
+import { CALL_POSE_SECONDS, hitEnemy, spawnEnemy, updateEnemy } from './enemy.ts'
 import { damage, douse, step } from './fsm.ts'
 import { ENEMIES } from './definitions.ts'
 import { parseLevel } from '../world/level.ts'
@@ -148,6 +148,63 @@ describe.each(Object.values(ENEMIES).map((d) => [d.id, d] as const))('%s posing'
     expect(view.group.position.x).toBe(3.5 * CELL)
     expect(view.group.position.z).toBe(6.5 * CELL)
     expect(view.group.position.y).toBe(0)
+  })
+})
+
+/**
+ * The approved brain plan: a creature that heard something tilts, one that lost
+ * you looks about, and one calling rears up. Read off where the eyes and the
+ * top of the body end up, which is what a player can see.
+ */
+describe.each(Object.keys(ENEMIES))('%s thinking', (id) => {
+  const posed = (state: 'idle' | 'investigate' | 'search', age = 0, callTime = 0) => {
+    const enemy = spawnEnemy(id, 3.5, 3.5)
+    enemy.mind.state = state
+    enemy.age = age
+    enemy.callTime = callTime
+    const view = buildEnemyView(enemy.def)
+    poseEnemy(view, enemy, CELL, ROOM)
+    view.group.updateMatrixWorld(true)
+    // The calm look's two eyes come first.
+    const [left, right] = view.glints.map((g) => g.getWorldPosition(new THREE.Vector3()))
+    // Vertex by vertex: the box around a turned mesh reaches lower than the mesh.
+    const box = new THREE.Box3().setFromObject(view.body, true)
+    return { left, right, top: box.max.y, bottom: box.min.y }
+  }
+
+  it('tilts to investigate', () => {
+    const level = posed('idle')
+    const tilted = posed('investigate')
+    expect(Math.abs(level.left.y - level.right.y)).toBeLessThan(0.02)
+    expect(Math.abs(tilted.left.y - tilted.right.y)).toBeGreaterThan(0.08)
+  })
+
+  it('looks to one side and then the other while searching', () => {
+    const middle = ({ left, right }: ReturnType<typeof posed>) => (left.x + right.x) / 2
+    const ahead = middle(posed('idle'))
+    // Either side of the sweep's zero crossings, 3.5 radians a second.
+    const one = middle(posed('search', Math.PI / 7)) - ahead
+    const other = middle(posed('search', (3 * Math.PI) / 7)) - ahead
+    expect(one * other).toBeLessThan(0)
+    expect(Math.abs(one)).toBeGreaterThan(0.2)
+  })
+
+  it('rears up to call', () => {
+    const resting = posed('idle')
+    const calling = posed('idle', 0, CALL_POSE_SECONDS / 2)
+    expect(calling.top).toBeGreaterThan(resting.top * 1.15)
+    // Facing 0 looks down -z, so eyes that swing back and up move toward +z.
+    expect(calling.left.z - resting.left.z).toBeGreaterThan(0.15)
+  })
+
+  it('stays standing where it stood through all three', () => {
+    for (let age = 0; age < 2; age += 0.1) {
+      expect(posed('search', age).bottom, `search at ${age}`).toBeCloseTo(0, 2)
+    }
+    expect(posed('investigate').bottom, 'investigate').toBeCloseTo(0, 2)
+    for (let left = CALL_POSE_SECONDS; left >= 0; left -= 0.05) {
+      expect(posed('idle', 0, left).bottom, `call with ${left} left`).toBeCloseTo(0, 2)
+    }
   })
 })
 

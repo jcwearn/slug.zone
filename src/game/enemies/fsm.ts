@@ -10,12 +10,34 @@ import type { EnemyDef, EnemyState } from './types.ts'
  * during a stagger, losing sight mid-chase -- are unit tests instead of
  * something you hope to notice while playing.
  *
- *   idle -> alert -> chase -> attack
- *     ^                 |       |
- *     +----- (lost) ----+       v
+ *   idle -> alert -> chase <-> attack
+ *   idle -> investigate (heard a shot) -> search -> return -> idle
+ *   chase (lost the player, reached where it last saw them) -> search
+ *   investigate, search, return -> alert on sight
  *   any live state -> pain -> chase
  *   any live state -> dying -> dead
+ *
+ * A creature knows where the player is only while `contact` is set, or when it
+ * is told: by a shot it hears or feels, or by another creature's call. Where it
+ * walks to is the caller's business, which owns positions.
  */
+
+/** How long it looks around where the trail ran out. */
+export const SEARCH_SECONDS = 6
+/** How far a search looks to either side of the way it arrived, radians. */
+export const SEARCH_SWEEP = 1.2
+/** Half the wedge behind it that a whole search never sees, radians. */
+export const SEARCH_BLIND = 0.6
+/**
+ * The widest it watches while searching. A Grub's own cone swung through the
+ * sweep would cover all the way round, so hiding behind it would never work.
+ */
+const SEARCH_CONE = Math.PI - SEARCH_SWEEP - SEARCH_BLIND
+/** The least time between one creature's calls. */
+export const CALL_SECONDS = 3
+/** A creature that has been fooled once watches wider and reacts sooner. */
+export const GUARD_CONE = 1.5
+export const GUARD_REACTION = 0.5
 
 export interface EnemyMind {
   state: EnemyState
@@ -24,8 +46,14 @@ export interface EnemyMind {
   timer: number
   /** Seconds until it may attack again. */
   attackCooldown: number
-  /** Set once it has ever seen the player; it does not go back to idle. */
-  provoked: boolean
+  /** It knows where the player is on this tick. */
+  contact: boolean
+  /** Set once it has searched and given up, for the rest of the level. */
+  guard: boolean
+  /** Seconds until it may call again. */
+  callCooldown: number
+  /** True on the tick it calls. */
+  didCall: boolean
   /** True while an attack's windup has completed this tick. */
   didStrike: boolean
   /** True on the tick it entered dying. */
@@ -55,6 +83,8 @@ export interface Perception {
   hasLineOfSight: boolean
   /** Absolute angle between its facing and the player, radians. */
   angleToPlayer: number
+  /** It has reached where it was walking, or can get no nearer. */
+  arrived?: boolean
 }
 
 export function createMind(def: EnemyDef): EnemyMind {
@@ -63,7 +93,10 @@ export function createMind(def: EnemyDef): EnemyMind {
     hp: def.hp,
     timer: 0,
     attackCooldown: 0,
-    provoked: false,
+    contact: false,
+    guard: false,
+    callCooldown: 0,
+    didCall: false,
     didStrike: false,
     justDied: false,
     gibbed: false,
@@ -84,12 +117,29 @@ function die(mind: EnemyMind, def: EnemyDef, amount: number): void {
 }
 
 /** Can it currently see the player: line of sight, in range, within its cone. */
-export function canSee(def: EnemyDef, perception: Perception): boolean {
+export function canSee(def: EnemyDef, perception: Perception, guard = false): boolean {
   return (
     perception.hasLineOfSight &&
     perception.distance <= def.sightRange &&
-    perception.angleToPlayer <= def.sightCone
+    perception.angleToPlayer <= def.sightCone * (guard ? GUARD_CONE : 1)
   )
+}
+
+/** Not fighting, and not on the way to one. */
+export const isUnaware = (mind: EnemyMind) =>
+  mind.state === 'idle' ||
+  mind.state === 'investigate' ||
+  mind.state === 'search' ||
+  mind.state === 'return'
+
+/** A shot was heard: go and look. One already hunting keeps hunting. */
+export function hear(mind: EnemyMind): void {
+  if (isUnaware(mind)) mind.state = 'investigate'
+}
+
+/** Told where the player is, by a call or a hit: hunt, with no reaction beat. */
+export function rouse(mind: EnemyMind): void {
+  if (isUnaware(mind) || mind.state === 'alert') mind.state = 'chase'
 }
 
 /**
@@ -154,7 +204,6 @@ export function damage(mind: EnemyMind, base: EnemyDef, amount: number, rng: () 
   const locked = committed(mind, def)
 
   mind.hp -= amount
-  mind.provoked = true
 
   if (mind.hp <= 0) {
     die(mind, def, amount)
@@ -181,14 +230,14 @@ export function douse(mind: EnemyMind, base: EnemyDef, amount: number): void {
   // Before the damage, so a droplet that kills leaves a brined corpse.
   mind.brine = BRINE.seconds
   mind.hp -= amount
-  mind.provoked = true
   if (mind.hp <= 0) die(mind, def, amount)
 }
 
 export interface Intent {
   /**
-   * Signed speed along the line to the player, in grid units per second.
-   * Positive closes, negative gives ground, zero holds.
+   * Signed speed in grid units per second. Positive closes on the player, or on
+   * where it is headed when it has no contact; negative gives ground; zero
+   * holds.
    *
    * A number rather than a "should it move" flag because two of the three
    * things that make a slug feel different are speeds: a Spitter backing off
@@ -197,7 +246,7 @@ export interface Intent {
    * still owns the actual movement, because that needs the level.
    */
   velocity: number
-  /** Should it turn to face the player. */
+  /** Should it turn to face where it is heading, or the player it can see. */
   turn: boolean
 }
 
@@ -211,6 +260,9 @@ const WATCH: Intent = { velocity: 0, turn: true }
 export function step(mind: EnemyMind, base: EnemyDef, perception: Perception, dt: number): Intent {
   mind.didStrike = false
   mind.justDied = false
+  mind.didCall = false
+  const hadContact = mind.contact
+  mind.contact = false
 
   const brined = isAlive(mind) && mind.brine > 0
   if (brined) {
@@ -226,16 +278,23 @@ export function step(mind: EnemyMind, base: EnemyDef, perception: Perception, dt
     mind.brine = Math.max(0, mind.brine - dt)
   }
 
-  const intent = act(mind, base, perception, dt)
+  const intent = act(mind, base, perception, dt, hadContact)
   return brined ? { ...intent, velocity: intent.velocity * BRINE.speed } : intent
 }
 
-function act(mind: EnemyMind, base: EnemyDef, perception: Perception, dt: number): Intent {
+function act(
+  mind: EnemyMind,
+  base: EnemyDef,
+  perception: Perception,
+  dt: number,
+  hadContact: boolean,
+): Intent {
   const def = activeDef(mind, base)
 
   if (mind.state === 'dead') return HOLD
 
   mind.attackCooldown = Math.max(0, mind.attackCooldown - dt)
+  mind.callCooldown = Math.max(0, mind.callCooldown - dt)
 
   if (mind.state === 'dying') {
     mind.timer -= dt
@@ -243,18 +302,62 @@ function act(mind: EnemyMind, base: EnemyDef, perception: Perception, dt: number
     return HOLD
   }
 
-  const sees = canSee(def, perception)
-  if (sees) mind.provoked = true
+  // Noticing takes the sight cone. Keeping track of a player it is already
+  // fighting takes only an unbroken line, so circling behind is not vanishing.
+  const sees =
+    canSee(def, perception, mind.guard) &&
+    (mind.state !== 'search' || perception.angleToPlayer <= SEARCH_CONE)
+  const tracks = perception.hasLineOfSight && perception.distance <= def.sightRange
+  // A stagger does not make it lose a player it had, or recovering from every
+  // hit would count as spotting them again.
+  const fighting =
+    mind.state === 'alert' ||
+    mind.state === 'chase' ||
+    mind.state === 'attack' ||
+    (mind.state === 'pain' && hadContact)
+  mind.contact = sees || (fighting && tracks)
+  // Here rather than in any one state: it calls when it spots the player, which
+  // is the reaction beat for one that notices and mid-chase for one that was
+  // told where to look.
+  if (mind.contact && !hadContact && mind.callCooldown <= 0) {
+    mind.didCall = true
+    mind.callCooldown = CALL_SECONDS
+  }
+
+  if (sees && isUnaware(mind)) {
+    mind.state = 'alert'
+    mind.timer = def.reactionTime * (mind.guard ? GUARD_REACTION : 1)
+    // Turning while idle would make it track the player before noticing them,
+    // which reads as the enemy cheating.
+    return HOLD
+  }
 
   switch (mind.state) {
     case 'idle':
-      if (sees) {
-        mind.state = 'alert'
-        mind.timer = def.reactionTime
-      }
-      // Turning while idle would make it track the player before noticing
-      // them, which reads as the enemy cheating.
       return HOLD
+
+    case 'investigate':
+      if (perception.arrived) {
+        mind.state = 'search'
+        mind.timer = SEARCH_SECONDS
+        return HOLD
+      }
+      return { velocity: def.speed, turn: true }
+
+    case 'search':
+      mind.timer -= dt
+      if (mind.timer <= 0) {
+        mind.state = 'return'
+        mind.guard = true
+      }
+      return HOLD
+
+    case 'return':
+      if (perception.arrived) {
+        mind.state = 'idle'
+        return HOLD
+      }
+      return { velocity: def.speed, turn: true }
 
     case 'alert':
       mind.timer -= dt
@@ -268,31 +371,33 @@ function act(mind: EnemyMind, base: EnemyDef, perception: Perception, dt: number
       return HOLD
 
     case 'chase':
+      if (!mind.contact) {
+        if (perception.arrived) {
+          mind.state = 'search'
+          mind.timer = SEARCH_SECONDS
+          return HOLD
+        }
+        return { velocity: def.speed, turn: true }
+      }
       // Attacking is tested FIRST, before giving ground. The other order lets
       // a cornered kiter back into a wall and stay there refusing to shoot,
       // which turns the most dangerous thing in the room into a free kill.
-      if (
-        perception.distance <= def.attackRange &&
-        perception.hasLineOfSight &&
-        mind.attackCooldown <= 0
-      ) {
+      if (perception.distance <= def.attackRange && mind.attackCooldown <= 0) {
         mind.state = 'attack'
         mind.timer = def.attackWindup
         return WATCH
       }
       // Too close for comfort: back off between shots rather than letting the
       // player walk into its face and stay there.
-      if (mind.provoked && def.standoff > 0 && perception.distance < def.standoff) {
+      if (def.standoff > 0 && perception.distance < def.standoff) {
         return { velocity: -def.speed, turn: true }
       }
-      if (perception.distance <= def.attackRange && perception.hasLineOfSight) {
+      if (perception.distance <= def.attackRange) {
         // In range and reloading: hold position rather than shuffling into
         // the player's face.
         return WATCH
       }
-      // Keeps chasing once provoked even with sight broken, so breaking line
-      // of sight is cover rather than an off switch.
-      return { velocity: mind.provoked ? def.speed : 0, turn: true }
+      return { velocity: def.speed, turn: true }
 
     case 'attack':
       mind.timer -= dt
