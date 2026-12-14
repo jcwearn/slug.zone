@@ -1,4 +1,4 @@
-// Post-build guard on the one thing the two-entry Vite setup exists to protect:
+// Post-build guard on the one thing the separate Vite entries exist to protect:
 // the landing page must never pull in three.js.
 //
 // This is not hypothetical. A single shared import -- a palette constant, a
@@ -31,9 +31,15 @@ for (const asset of assets) {
   }
 }
 
-// 3. Both entries actually emitted. A broken rollupOptions.input silently
+// 3. Every entry actually emitted. A broken rollupOptions.input silently
 //    drops one rather than failing the build.
-for (const required of ['index.html', join('game', 'index.html'), 'slug.png', 'favicon.ico']) {
+for (const required of [
+  'index.html',
+  join('game', 'index.html'),
+  join('sound-test', 'index.html'),
+  'slug.png',
+  'favicon.ico',
+]) {
   try {
     readFileSync(join(DIST, required))
   } catch {
