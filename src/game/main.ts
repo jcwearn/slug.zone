@@ -252,7 +252,9 @@ const input = new Input(canvas, () => {
 /** Cheap enough for every tick: asking for the track already on does nothing. */
 function cueMusic(): void {
   const enemies = world.live.map((l) => l.enemy)
-  startMusic(trackFor(world.level.music, after, health.dead, enemies))
+  const track = trackFor(world.level.music, after, health.dead, enemies)
+  // Only a level's own song waits for a fight: the others play whole.
+  startMusic(track, { fights: track === world.level.music })
 }
 
 const deathScreen = document.querySelector<HTMLElement>('#dead')

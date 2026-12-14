@@ -42,6 +42,8 @@ let generation = 0
  */
 let volume = DEFAULT_MUSIC_VOLUME
 let fight = createFight()
+/** Whether the song asked for follows the fight, or plays whole. */
+let layered = false
 
 /** Build the instruments, once. */
 function build(): Band | null {
@@ -69,14 +71,18 @@ function fail(error: unknown): void {
  * Asking for the track already asked for does nothing, even while it is still
  * starting: main.ts asks every tick.
  *
+ * It plays whole unless `fights` asks for the drums and chords to come and go
+ * with `setThreat`.
+ *
  * Nothing here may throw. It runs inside the click-to-play handler, and a
  * soundtrack that cannot start is not a reason for the game not to.
  */
-export function startMusic(id: string): void {
-  if (broken || id === wanted) return
+export function startMusic(id: string, { fights = false } = {}): void {
+  if (broken || (id === wanted && fights === layered)) return
   try {
     halt()
     wanted = id
+    layered = fights
     play()
   } catch (error) {
     fail(error)
@@ -120,25 +126,31 @@ function begin(song: Song): void {
     const transport = Tone.getTransport()
     transport.position = 0
     parts = playing.schedule(song)
-    rewind(fight)
-    playing.setFight(false, Tone.now(), 0)
-    const beat = 60 / song.bpm
-    transport.scheduleRepeat(
-      (time) => {
-        try {
-          barLine(fight)
-          playing.setFight(fight.joined, time, beat)
-        } catch (error) {
-          fail(error)
-        }
-      },
-      '1m',
-      0,
-    )
+    // Set either way: the band is shared, and the last song may have left the
+    // layer out.
+    playing.setFight(!layered, Tone.now(), 0)
+    if (layered) followFight(playing, 60 / song.bpm)
     transport.start('+0.1')
   } catch (error) {
     fail(error)
   }
+}
+
+/** Bring the drums and chords in and out on the bar lines, leaving over a beat. */
+function followFight(playing: Band, beat: number): void {
+  rewind(fight)
+  Tone.getTransport().scheduleRepeat(
+    (time) => {
+      try {
+        barLine(fight)
+        playing.setFight(fight.joined, time, beat)
+      } catch (error) {
+        fail(error)
+      }
+    },
+    '1m',
+    0,
+  )
 }
 
 /** Stop, and forget which track was asked for. Also never throws. */
@@ -173,8 +185,8 @@ function halt(): void {
 }
 
 /**
- * Say whether something is after the player right now. The drums and chords
- * follow at the next bar line.
+ * Say whether something is after the player right now. A song started with
+ * `fights` follows at the next bar line.
  */
 export function setThreat(threatened: boolean): void {
   sense(fight, threatened)

@@ -55,8 +55,9 @@ export interface Band {
   /** Cut any drum hit still sounding or queued. */
   silence(): void
   /**
-   * Bring the drums and the chord voice in or out at `time`, over `fade`
-   * seconds. Until called they play.
+   * Bring the drums and the chord voice in or out. A join is a 10 ms ramp that
+   * ends at `time`, whatever `fade` says; a departure starts at `time` and takes
+   * `fade` seconds. Until called they play.
    */
   setFight(on: boolean, time: number, fade: number): void
 }
@@ -267,7 +268,7 @@ export function createBand(startLevel: number): Band {
     // Asked on every bar line, so an unchanged answer must not restart a ramp.
     if (on === fighting) return
     fighting = on
-    const length = on ? Math.min(fade, JOIN_SECONDS) : fade
+    const length = on ? JOIN_SECONDS : fade
     // A join ends on the bar line and a departure starts from it.
     const from = on ? time - length : time
     for (const { gain } of [chords, percussion]) {

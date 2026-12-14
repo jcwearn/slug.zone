@@ -499,13 +499,12 @@ whether a tune is good.
 another channel. A clash that is meant goes in that song's `allowedClashes`,
 worded as the failure reports it; an allowance that stops matching fails too.
 
-A song plays in two layers: lead and bass always, drums and the chord voice
+A level's music plays in two layers: lead and bass always, drums and the chord voice
 only in a fight. `audio/fight.ts` decides and is tested: a provoked, living
 creature within `FIGHT_RADIUS` cells joins the layer at the next bar line, and
 `HOLD_BARS` quiet bars take it out. It asks about distance because `provoked`
-never resets. `main.ts` reports the threat each tick; a new caller of
-`startMusic` that wants the whole song calls `setThreat(true)`, as the sound
-test does.
+never resets. `startMusic` plays a song whole; `main.ts` passes `fights` for a
+level's music and reports the threat each tick.
 
 `audio/chip.ts` is the four voices and `audio/music.ts` the player; neither is
 tested. `chip.ts` runs the same in an offline context, which is how to render a
