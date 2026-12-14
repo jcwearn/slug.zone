@@ -8,6 +8,9 @@ import { buildLevelMeshes, type LevelMeshes } from './geometry.ts'
 import { buildDoors, type Door } from './doors.ts'
 import { DoorViews } from './doorview.ts'
 import { ExitViews } from './exitview.ts'
+import { bakeLight, placeLamps } from './lightgrid.ts'
+import { useLightGrid } from './lighting.ts'
+import { buildDecor, type DecorMeshes } from './decor.ts'
 import type { Level } from './level.ts'
 import { worldSpace, type WorldSpace } from './space.ts'
 
@@ -44,6 +47,10 @@ export interface World {
    */
   s: number
   meshes: LevelMeshes
+  /** The baked light the world materials sample. */
+  light: THREE.DataTexture
+  /** Lamps, pipes, drains and crates: picture only. */
+  decor: DecorMeshes
   doors: Door[]
   doorViews: DoorViews
   exitViews: ExitViews
@@ -59,6 +66,11 @@ export interface World {
 export function loadWorld(level: Level, scene: THREE.Scene): World {
   const meshes = buildLevelMeshes(level)
   scene.add(meshes.group)
+
+  const lamps = placeLamps(level)
+  const light = useLightGrid(level, bakeLight(level, lamps))
+  const decor = buildDecor(level, lamps)
+  scene.add(decor.group)
 
   // The leaves are separate meshes because a face merged into the level's
   // static batches cannot move. geometry.ts emits the floor and ceiling they
@@ -92,6 +104,8 @@ export function loadWorld(level: Level, scene: THREE.Scene): World {
     space: worldSpace(level),
     s: level.cellSize,
     meshes,
+    light,
+    decor,
     doors,
     doorViews,
     exitViews,
@@ -120,6 +134,10 @@ export function loadWorld(level: Level, scene: THREE.Scene): World {
 export function unloadWorld(world: World, scene: THREE.Scene): void {
   scene.remove(world.meshes.group)
   world.meshes.dispose()
+
+  scene.remove(world.decor.group)
+  world.decor.dispose()
+  world.light.dispose()
 
   scene.remove(world.doorViews.group)
   world.doorViews.dispose()

@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import { cellAt, type Level } from './level.ts'
 import { texture } from '../engine/textures.ts'
+import { lightMaterial } from './lighting.ts'
+import { textureFor, type Surface } from './themes.ts'
 
 /**
  * Build the level's meshes.
@@ -77,7 +79,10 @@ export function buildLevelBuffers(level: Level): Map<string, FaceBatch> {
   const h = level.wallHeight
   const batches = new Map<string, FaceBatch>()
 
-  const batchFor = (key: string) => {
+  // Keyed by the texture the theme puts on that surface, so two surfaces that
+  // end up wearing the same one share a draw call.
+  const batchFor = (surface: Surface, kind: string) => {
+    const key = textureFor(level.id, surface, kind)
     let b = batches.get(key)
     if (!b) {
       b = emptyBatch()
@@ -98,7 +103,7 @@ export function buildLevelBuffers(level: Level): Map<string, FaceBatch> {
       // leaf itself is built by `doorview.ts` as its own mesh, because a face
       // merged into one of these batches cannot move.
       if (cell.wall) {
-        const b = batchFor(cell.wall)
+        const b = batchFor('wall', cell.wall)
         const x0 = x * s
         const x1 = (x + 1) * s
         const z0 = z * s
@@ -164,7 +169,7 @@ export function buildLevelBuffers(level: Level): Map<string, FaceBatch> {
       } else {
         // Floor and ceiling for every cell you could ever stand in --
         // floor, exit, and the door and secret cells whose leaves lift away.
-        const floor = batchFor(cell.exit ? 'slime' : level.floorTex)
+        const floor = batchFor('floor', cell.exit ? 'slime' : level.floorTex)
         quad(
           floor,
           [
@@ -177,7 +182,7 @@ export function buildLevelBuffers(level: Level): Map<string, FaceBatch> {
           1,
           1,
         )
-        const ceiling = batchFor(level.ceilingTex)
+        const ceiling = batchFor('ceil', level.ceilingTex)
         quad(
           ceiling,
           [
@@ -209,7 +214,7 @@ export function buildLevelMeshes(level: Level): LevelMeshes {
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(batch.normals, 3))
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(batch.uvs, 2))
     geo.setIndex(batch.indices)
-    const mat = new THREE.MeshLambertMaterial({ map: texture(key) })
+    const mat = lightMaterial(new THREE.MeshLambertMaterial({ map: texture(key) }), 'surface')
     group.add(new THREE.Mesh(geo, mat))
     disposables.push(geo, mat)
   }

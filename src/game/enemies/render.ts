@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import type { Enemy } from './enemy.ts'
 import { PALE } from './definitions.ts'
 import type { EnemyDef } from './types.ts'
+import { lightMaterial } from '../world/lighting.ts'
 
 /**
  * Low-poly slug bodies with a wet, flat-shaded look.
@@ -15,6 +16,9 @@ import type { EnemyDef } from './types.ts'
  */
 
 const shared = new Map<string, { geo: THREE.BufferGeometry[]; mats: THREE.Material[] }>()
+
+const skinMaterial = (color: number) =>
+  lightMaterial(new THREE.MeshLambertMaterial({ color, flatShading: true }), 'body')
 
 function palette(def: EnemyDef) {
   let entry = shared.get(def.id)
@@ -31,10 +35,10 @@ function palette(def: EnemyDef) {
         new THREE.BoxGeometry(1, 1, 1),
       ],
       mats: [
-        new THREE.MeshLambertMaterial({ color: def.color, flatShading: true }),
-        new THREE.MeshLambertMaterial({ color: def.darkColor, flatShading: true }),
-        new THREE.MeshLambertMaterial({ color: PALE, flatShading: true }),
-        new THREE.MeshLambertMaterial({ color: 0xf4f0dc, flatShading: true }),
+        skinMaterial(def.color),
+        skinMaterial(def.darkColor),
+        skinMaterial(PALE),
+        skinMaterial(0xf4f0dc),
         new THREE.MeshBasicMaterial({ color: 0x120c08 }),
       ],
     }

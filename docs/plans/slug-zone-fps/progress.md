@@ -18,6 +18,7 @@
 | G7. Boss                      | Complete    | 2026-08-27 | The Matriarch: two phases, new silhouette, in E1M5's nest                                |
 | G8. Music                     | Complete    | 2026-08-22 | Tone.js; composed 72-bar track, six sections; M mutes, `[` `]` set volume, persisted     |
 | Gunplay pass                  | In Progress | 2026-12-14 | Weapon feel and jobs, then the Sprinkler; the Ice Melter and Salt Lick follow            |
+| World repaint                 | Complete    | 2026-12-14 | Palette textures, per-level themes, baked lamp light, banded fog, palette pass, props    |
 | G9. Mobile controls           | Not Started | —          | —                                                                                        |
 | G10. Polish                   | Not Started | —          | —                                                                                        |
 | Final. DNS cutover            | Not Started | —          | Blocked on the friend who controls DNS                                                   |
@@ -26,7 +27,11 @@
 
 **Everything through G8 is merged.** After it, the first piece of a gunplay pass
 gave the Salt Shaker and the Grinder their own feel and job, and the second added
-the Sprinkler; 858 tests across 42 test files. The six open PRs on the repo are all dependabot
+the Sprinkler. The art pass has begun: the world is repainted with a locked
+125-colour palette, a look per level, wall lamps over a low ambient light, and
+props nothing collides with. New slug and snail models to replace the six
+creatures come next. 899 tests across 47 test files. The six open PRs on the repo
+are all dependabot
 bumps against the deleted 2019 browserify tree and can be closed unread.
 
 **The episode is finishable end to end.** Five levels, 89 creatures, a boss, a

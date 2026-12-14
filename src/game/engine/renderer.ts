@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { makeQuantizer, type Quantizer } from './quantize.ts'
 
 /**
  * The hybrid look: real 3D geometry, rendered at 320x200, then blitted to the
@@ -27,6 +28,9 @@ export class RetroRenderer {
   readonly scene = new THREE.Scene()
   readonly camera: THREE.PerspectiveCamera
 
+  /** The world alone, before the palette pass. */
+  private readonly worldTarget: THREE.WebGLRenderTarget
+  private readonly quantizer: Quantizer
   private readonly target: THREE.WebGLRenderTarget
   private readonly blitScene = new THREE.Scene()
   private readonly blitCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
@@ -36,6 +40,18 @@ export class RetroRenderer {
     // Not devicePixelRatio. See the note above -- this is load-bearing.
     this.renderer.setPixelRatio(1)
 
+    // Half float because these levels are dark: 8 linear bits leave only a
+    // handful of steps down there, and the palette pass would dither the bands.
+    this.worldTarget = new THREE.WebGLRenderTarget(RT_WIDTH, RT_HEIGHT, {
+      minFilter: THREE.NearestFilter,
+      magFilter: THREE.NearestFilter,
+      type: THREE.HalfFloatType,
+      depthBuffer: true,
+    })
+    this.quantizer = makeQuantizer(this.worldTarget.texture)
+
+    // 8-bit on purpose: the weapon and HUD blend into this one, and their
+    // pixels depend on its format.
     this.target = new THREE.WebGLRenderTarget(RT_WIDTH, RT_HEIGHT, {
       minFilter: THREE.NearestFilter,
       magFilter: THREE.NearestFilter,
@@ -67,7 +83,7 @@ export class RetroRenderer {
   }
 
   /**
-   * Render the world, then any overlay, then blit.
+   * Render the world, snap it to the palette, then any overlay, then blit.
    *
    * The overlay (the weapon in your hands) draws into the SAME render target
    * with the depth buffer cleared first, so it is pixelated identically to the
@@ -79,8 +95,11 @@ export class RetroRenderer {
     overlay?: { scene: THREE.Scene; camera: THREE.Camera },
     screen?: { scene: THREE.Scene; camera: THREE.Camera },
   ) {
-    this.renderer.setRenderTarget(this.target)
+    this.renderer.setRenderTarget(this.worldTarget)
     this.renderer.render(this.scene, this.camera)
+
+    this.renderer.setRenderTarget(this.target)
+    this.renderer.render(this.quantizer.scene, this.quantizer.camera)
 
     if (overlay) {
       this.renderer.autoClear = false
@@ -106,6 +125,8 @@ export class RetroRenderer {
 
   dispose() {
     window.removeEventListener('resize', this.resize)
+    this.worldTarget.dispose()
+    this.quantizer.dispose()
     this.target.dispose()
     this.renderer.dispose()
   }

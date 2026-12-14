@@ -6,6 +6,7 @@ import { mulberry32 } from './engine/math.ts'
 import { PLAYER_RADIUS, raycast, type Disc } from './engine/collision.ts'
 import { parseLevel } from './world/level.ts'
 import { loadWorld, respawnEnemies, unloadWorld } from './world/scene.ts'
+import { lightWorld } from './world/lighting.ts'
 import { LEVELS } from './world/levels/index.ts'
 import { carryInto, onward, outroFor, type Onward } from './campaign.ts'
 import type { LevelSource } from './world/types.ts'
@@ -92,12 +93,7 @@ const view = new RetroRenderer(canvas)
 const overlay = document.querySelector<HTMLElement>('#gate')
 const rng = mulberry32(0xc0ffee)
 
-view.scene.fog = new THREE.FogExp2(0x0a1405, 0)
-view.scene.background = new THREE.Color(0x0a1405)
-view.scene.add(new THREE.AmbientLight(0xffffff, 0.75))
-
-const lantern = new THREE.PointLight(0xbfe08a, 60, 22, 1.6)
-view.scene.add(lantern)
+const lantern = lightWorld(view.scene)
 
 const tracers = new Tracers()
 view.scene.add(tracers.mesh)
