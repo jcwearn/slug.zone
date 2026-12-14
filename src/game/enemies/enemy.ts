@@ -16,6 +16,8 @@ import {
   isAlive,
   rouse,
   shrivelled,
+  SEARCH_SECONDS,
+  SEARCH_SWEEP,
   step,
   type EnemyMind,
   type Perception,
@@ -64,6 +66,8 @@ export interface Enemy {
   /** Where it last saw the player, or where it was told to look. */
   goalX: number
   goalZ: number
+  /** The way it was facing when it began to search, which the sweep centres on. */
+  searchFacing: number
   /** Where it last made headway, and how long ago, to notice it is stuck. */
   anchorX: number
   anchorZ: number
@@ -83,8 +87,8 @@ const ARRIVED = 0.4
 /** It gives up on a destination after this long without this much headway. */
 const STUCK_SECONDS = 1
 const STUCK_DISTANCE = 0.3
-/** How fast a searching creature turns to look around, radians per second. */
-const SEARCH_TURN = 2
+/** How fast the search sweep goes, radians of its cycle per second. */
+const SWEEP_RATE = 2
 
 export function spawnEnemy(type: string, x: number, z: number): Enemy {
   const def = ENEMIES[type]
@@ -106,6 +110,7 @@ export function spawnEnemy(type: string, x: number, z: number): Enemy {
     postZ: z,
     goalX: x,
     goalZ: z,
+    searchFacing: 0,
     anchorX: x,
     anchorZ: z,
     stuckTime: 0,
@@ -192,7 +197,9 @@ export function updateEnemy(
   }
 
   if (enemy.mind.state === 'search') {
-    enemy.facing += SEARCH_TURN * dt
+    if (before !== 'search') enemy.searchFacing = enemy.facing
+    const elapsed = SEARCH_SECONDS - enemy.mind.timer
+    enemy.facing = enemy.searchFacing + SEARCH_SWEEP * Math.sin(elapsed * SWEEP_RATE)
   } else if (intent.turn) {
     // At the player while it can see them; otherwise where it is walking, so
     // the sight cone looks down the path rather than through the wall.

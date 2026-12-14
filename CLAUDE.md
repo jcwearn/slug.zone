@@ -242,6 +242,11 @@ searches six seconds, goes back to its post and stays on guard for the rest of
 the level (cone 1.5x wider, reaction halved). Noticing takes the sight cone;
 keeping track of you once fighting takes only an unbroken line.
 
+A search sweeps its facing 1.2 rad to each side of the way it arrived, and the
+cone is capped while it does (`SEARCH_CONE` in `fsm.ts`) so that directly behind
+it stays unseen. Widening either takes away the hiding place: a Grub's own cone
+swung through the sweep covers all the way round.
+
 A shot is heard `WeaponDef.noise` cells of walking away, through anything open,
 and sends whoever hears it to the SHOT, not to you. A creature calls on spotting
 you -- once, and again only after losing you, three seconds apart at least -- and

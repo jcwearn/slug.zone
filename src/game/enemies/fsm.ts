@@ -24,6 +24,15 @@ import type { EnemyDef, EnemyState } from './types.ts'
 
 /** How long it looks around where the trail ran out. */
 export const SEARCH_SECONDS = 6
+/** How far a search looks to either side of the way it arrived, radians. */
+export const SEARCH_SWEEP = 1.2
+/** Half the wedge behind it that a whole search never sees, radians. */
+export const SEARCH_BLIND = 0.6
+/**
+ * The widest it watches while searching. A Grub's own cone swung through the
+ * sweep would cover all the way round, so hiding behind it would never work.
+ */
+const SEARCH_CONE = Math.PI - SEARCH_SWEEP - SEARCH_BLIND
 /** The least time between one creature's calls. */
 export const CALL_SECONDS = 3
 /** A creature that has been fooled once watches wider and reacts sooner. */
@@ -269,11 +278,17 @@ export function step(mind: EnemyMind, base: EnemyDef, perception: Perception, dt
     mind.brine = Math.max(0, mind.brine - dt)
   }
 
-  const intent = act(mind, base, perception, dt)
+  const intent = act(mind, base, perception, dt, hadContact)
   return brined ? { ...intent, velocity: intent.velocity * BRINE.speed } : intent
 }
 
-function act(mind: EnemyMind, base: EnemyDef, perception: Perception, dt: number): Intent {
+function act(
+  mind: EnemyMind,
+  base: EnemyDef,
+  perception: Perception,
+  dt: number,
+  hadContact: boolean,
+): Intent {
   const def = activeDef(mind, base)
 
   if (mind.state === 'dead') return HOLD
@@ -289,7 +304,9 @@ function act(mind: EnemyMind, base: EnemyDef, perception: Perception, dt: number
 
   // Noticing takes the sight cone. Keeping track of a player it is already
   // fighting takes only an unbroken line, so circling behind is not vanishing.
-  const sees = canSee(def, perception, mind.guard)
+  const sees =
+    canSee(def, perception, mind.guard) &&
+    (mind.state !== 'search' || perception.angleToPlayer <= SEARCH_CONE)
   const tracks = perception.hasLineOfSight && perception.distance <= def.sightRange
   // A stagger does not make it lose a player it had, or recovering from every
   // hit would count as spotting them again.

@@ -6,7 +6,7 @@ import { parseLevel, type Level } from '../world/level.ts'
 import { LEVELS } from '../world/levels/index.ts'
 import { updateCreatures, type CreatureEvent } from './creatures.ts'
 import { ENEMIES } from './definitions.ts'
-import { hitEnemy, makeNoise, spawnEnemy, type Enemy } from './enemy.ts'
+import { hitEnemy, makeNoise, spawnEnemy, updateEnemy, type Enemy } from './enemy.ts'
 import { canSee, createMind, step } from './fsm.ts'
 import { Globs } from './projectiles.ts'
 import { WEAPONS } from '../weapons/definitions.ts'
@@ -273,6 +273,65 @@ describe('losing the player', () => {
     run(w, 0.5)
     expect([grub.goalX, grub.goalZ]).toEqual([lastSeen.x, lastSeen.z])
     expect(hasLineOfSight(w.level, grub.x, grub.z, w.player.x, w.player.z)).toBe(false)
+  })
+})
+
+// The captain's choice: it looks back and forth along the way it came, and its
+// back stays blind.
+describe.each(Object.keys(ENEMIES))('a %s searching', (type) => {
+  const level = room([
+    '###########',
+    ...Array.from({ length: 9 }, () => '#.........#'),
+    '###########',
+    '#.#########',
+    '###########',
+  ])
+  const at = { x: 5.5, z: 5.5 }
+
+  /** Just arrived looking along -z, facing 0, with the whole search ahead. */
+  function searching(guard = false) {
+    const enemy = spawnEnemy(type, at.x, at.z)
+    enemy.mind.state = 'search'
+    enemy.mind.timer = 6
+    enemy.mind.guard = guard
+    return enemy
+  }
+
+  /** Search out, with the player standing still at (x, z). */
+  function watch(enemy: Enemy, x: number, z: number) {
+    for (let t = 0; t < 7 && enemy.mind.state === 'search'; t += STEP) {
+      updateEnemy(enemy, level, x, z, STEP)
+    }
+    return enemy.mind.state
+  }
+
+  it.each([false, true])('never sees a player in the open behind it (on guard: %s)', (guard) => {
+    // Dead behind, and most of the way to the edge of the blind wedge.
+    for (const off of [0, 0.5, -0.5]) {
+      const x = at.x + 3 * Math.sin(off)
+      const z = at.z + 3 * Math.cos(off)
+      expect(hasLineOfSight(level, at.x, at.z, x, z)).toBe(true)
+      expect(watch(searching(guard), x, z), `${off} from dead behind`).toBe('return')
+    }
+  })
+
+  it('sees a player off to either side once the sweep reaches them', () => {
+    expect(watch(searching(), 8.5, 5.5)).toBe('alert')
+    expect(watch(searching(), 2.5, 5.5)).toBe('alert')
+  })
+
+  it('sweeps about the way it arrived, to both sides, without turning round', () => {
+    // It heard a shot to the east and walks there. The player is sealed away.
+    const enemy = spawnEnemy(type, 2.5, 5.5)
+    enemy.facing = -Math.PI / 2
+    makeNoise([enemy], level, 6.5, 5.5, 20)
+    const off: number[] = []
+    for (let t = 0; t < 20 && enemy.mind.state !== 'return'; t += STEP) {
+      updateEnemy(enemy, level, 1.5, 11.5, STEP)
+      if (enemy.mind.state === 'search') off.push(enemy.facing - -Math.PI / 2)
+    }
+    expect(Math.max(...off)).toBeCloseTo(1.2, 1)
+    expect(Math.min(...off)).toBeCloseTo(-1.2, 1)
   })
 })
 
