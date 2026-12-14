@@ -16,7 +16,7 @@
 | G5. HUD, pickups, progression | Complete    | 2026-08-22 | Pickups, keycards, doors, secrets, exit, Doom tally, best time in localStorage           |
 | G6. Content (E1M2–E1M5)       | Complete    | 2026-08-27 | Registry, progression, E1M1 reworked, E1M2–E1M5 shipped. Five levels, 89 creatures       |
 | G7. Boss                      | Complete    | 2026-08-27 | The Matriarch: two phases, new silhouette, in E1M5's nest                                |
-| G8. Music                     | Complete    | 2026-08-22 | Tone.js; composed 72-bar track, six sections; M mutes, `[` `]` set volume, persisted     |
+| G8. Music                     | Complete    | 2026-12-14 | Tone.js chip voices; E1M1 song, others to come; M mutes, `[` `]` set volume, persisted   |
 | Gunplay pass                  | In Progress | 2026-12-14 | Weapon feel and jobs, then the Sprinkler; the Ice Melter and Salt Lick follow            |
 | World repaint                 | Complete    | 2026-12-14 | Palette textures, per-level themes, baked lamp light, banded fog, palette pass, props    |
 | G9. Mobile controls           | Not Started | —          | —                                                                                        |
@@ -77,9 +77,9 @@ No person has played it.
    in hand: the touch-to-action mapping is pure logic and can be unit tested the
    way `moveVector` already is. Only the on-screen layout needs eyes.
 4. **G10, polish.** Undefined. Worth deciding what it means before starting.
-5. **Listen to the music.** Still never heard by anyone. It was composed without
-   audio out and the mix levels are guesses. This needs Jackson; an agent cannot
-   do it.
+5. **Listen to the music.** It was composed without audio out, and the mix was
+   set by measured loudness. Whether it is any good needs a person; an agent
+   cannot tell.
 6. **The DNS cutover.** Still the only thing between the game and a real address
    with HTTPS, and still blocked on the friend who controls DNS.
 
@@ -211,17 +211,14 @@ pass.** The failures have shapes, and they recur:
 The first version picked notes at random from a scale. It passed every test
 written for it — in key, galloping, snare on two and four — and sounded like
 nothing, because those are properties a good tune HAS rather than properties that
-make one.
+make one. The second was hand-written death metal on one 72-bar track, which was
+abrasive to listen to for long.
 
-`audio/track.ts` is hand-written and arranged into six sections over 72 bars
-(102.9s), with no randomness and no seed. **To change how it sounds, change the
-motifs** — `RIFF_VERSE`, `RIFF_CHORUS`, `HOOK` — rather than looking for a
-generator to tune. `audio/music.ts` is the Tone.js side and is not tested,
-because it is a synth graph.
-
-Every level currently names `music: 'cellar'`. `buildTrack(id)` stores the id but
-composes the same tune for any of them, so a per-level track means writing new
-motifs, not picking a new name.
+It is now a four-voice chip set playing hand-written songs, one file each under
+`audio/songs/`. Only E1M1's exists (`cellar`, 52 bars at 132, 94.5s), and every
+level names it until the E1M2–E1M5 songs are written. A new song is a new file,
+a line in `audio/songs/index.ts`, and that id in the level. `CLAUDE.md` says how
+the clash check and the loudness target work.
 
 ### Deploy and infra
 

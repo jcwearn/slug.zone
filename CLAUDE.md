@@ -341,18 +341,26 @@ Cloudflare config lives in `jcwearn/cloudflare-infra`. Plan only, never apply.
 
 ## Music
 
-`audio/track.ts` is a score written out by hand -- motifs, arranged by section.
-It replaced a generator that picked scale degrees at random and passed every
-test written for it while sounding like nothing, because "in key" and "has a
-backbeat" are properties a good tune HAS rather than properties that make one.
-To change how it sounds, change `RIFF_VERSE`, `RIFF_CHORUS` or `HOOK`. There is
-no seed and no randomness left.
+Songs are written out by hand, one file each in `audio/songs/`, in the notation
+of `audio/notation.ts`: melody strings, chord charts, and bass, arpeggio and
+drum patterns. There is no seed and no randomness. To change how a song sounds,
+change its notes; a level picks its song by the `music` id, which
+`audio/songs/index.ts` maps. An earlier generator picked scale degrees at random
+and passed every test written for it while sounding like nothing, so the tests
+hold structure and catch typos, and only listening says whether a tune is good.
 
-`audio/music.ts` is the Tone.js side and is not tested. Tone keeps its **own**
-AudioContext and starts through `Tone.start()` -- handing it the one `sfx.ts`
-made, via `setContext`, is a line shorter and broke click-to-play, because it
-runs inside the engage handler and took pointer lock down with it when it
-threw. Nothing in the audio path may throw into a caller.
+`songs.test.ts` fails on a lead, harmony or bass note held a semitone from
+another channel. A clash that is meant goes in that song's `allowedClashes`,
+worded as the failure reports it; an allowance that stops matching fails too.
+
+`audio/chip.ts` is the four voices and `audio/music.ts` the player; neither is
+tested. `chip.ts` runs the same in an offline context, which is how to render a
+song and measure it: the default volume is meant to sit near -25 LUFS
+integrated, under the sound effects. Tone keeps its **own** AudioContext and
+starts through `Tone.start()` -- handing it the one `sfx.ts` made, via
+`setContext`, is a line shorter and broke click-to-play, because it runs inside
+the engage handler and took pointer lock down with it when it threw. Nothing in
+the audio path may throw into a caller.
 
 ## Testing
 

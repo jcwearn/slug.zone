@@ -117,8 +117,9 @@ describe('the default', () => {
     expect(DEFAULT_MUSIC_VOLUME).toBeLessThan(0.5)
   })
 
-  it('keeps headroom at full, so 100% is not unity gain', () => {
-    // Six voices on one downbeat still has to fit inside 0..1.
+  it('scales the setting down, so 100% of it is not a gain of 1', () => {
+    // Only the scale on the setting. Peaks at full volume are the band's
+    // limiter's job, in the audio graph.
     expect(MUSIC_MAX_GAIN).toBeLessThan(1)
     expect(DEFAULT_MUSIC_VOLUME * MUSIC_MAX_GAIN).toBeLessThan(0.25)
   })
