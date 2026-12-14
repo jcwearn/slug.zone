@@ -285,6 +285,34 @@ the entity-reach check measure against -- otherwise loot behind a panel reads as
 stranded and a secret can only ever be a shortcut. A keycard behind a secret is
 still caught, by the completability check rather than by either of those.
 
+**Painters write palette entries and nothing else.** `engine/textures.ts`
+paints through `put(x, y, ramp, step)`, which can only name a colour in
+`data/palette.ts`. `quantize.ts` then snaps every world pixel to the same 125
+colours through a 32-step cube, so two palette colours in one cube cell would
+collide: each colour claims its own cell, and `quantize.test.ts` fails if a new
+one shares another's. Move the new colour; do not drop the claim.
+
+**The palette pass is for the world only.** `renderer.ts` draws the world into a
+half-float target, quantises it into the 8-bit target, then draws the weapon and
+HUD on top. Quantising after them, or making that second target float, changes
+the status bar and face.
+
+**A level's look is `world/themes.ts`, not its grid.** A level names what a
+surface is (`brick`); the theme names the texture it wears there. Geometry and
+door leaves both go through `textureFor` -- a secret panel that skips it stands
+out from the wall it hides in.
+
+**Lamp light is baked and sampled by world position.** `lightgrid.ts` places the
+lamps and bakes the grid as plain data; `lighting.ts` teaches materials to read
+it through ONE shared set of uniforms, because creature materials are cached
+across levels. A lit mesh gets lamp light only through `lightMaterial`; pickups
+and the exit marker do not use it. An instanced mesh needs `instanceMatrix` in that shader, which no
+test sees: without it every copy reads the light at the map's corner.
+
+**Props are picture only.** `world/decor.ts` is not in the grid, so collision,
+line of sight and the bot never hear of it. A crate stays small enough to sit
+where a body stopped by two walls barely reaches.
+
 **Level geometry is data.** Levels are ASCII grids with a legend in
 `world/levels/`. `level.test.ts` asserts every shipped level parses, has a
 reachable exit, strands no walkable cells, and embeds no entity in a wall. Those
@@ -329,9 +357,9 @@ threw. Nothing in the audio path may throw into a caller.
 ## Testing
 
 Pure logic is tested; rendering is not. Collision, level parsing, the enemy state
-machine, weapon state, aim, health and the seeded RNG all have tests. Shaders,
-the scene graph and the audio graph do not — those are verified by looking at
-them.
+machine, weapon state, aim, health, the seeded RNG, the painted texels, the
+palette lookup and the baked light grid all have tests. Shaders, the scene graph
+and the audio graph do not — those are verified by looking at them.
 
 **Mutation-check anything that matters.** Reintroduce the bug and confirm the
 suite fails. Several assertions here were worthless until that was done:

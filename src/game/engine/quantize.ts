@@ -1,0 +1,127 @@
+import * as THREE from 'three'
+import { PALETTE } from '../data/palette.ts'
+
+/**
+ * The palette lock: every world pixel snapped to `PALETTE`, with a 4x4 ordered
+ * dither so the ramps still read as gradients. It runs on the world pass only;
+ * the weapon, crosshair and status bar are drawn on top afterwards.
+ */
+
+/** Steps per channel of the lookup cube. */
+export const LUT_STEPS = 32
+
+/** Which step of the cube an 8-bit sRGB channel lands on. The shader does the same. */
+export const lutStep = (channel: number) => Math.floor((channel / 255) * (LUT_STEPS - 1) + 0.5)
+
+/** Byte offset of a cube cell in the strip: blue picks the slice, red runs along it. */
+export const lutOffset = (r: number, g: number, b: number) =>
+  (g * LUT_STEPS * LUT_STEPS + b * LUT_STEPS + r) * 4
+
+const rgb = (c: number) => [(c >> 16) & 255, (c >> 8) & 255, c & 255]
+
+/**
+ * A 32x32x32 lookup from sRGB to the nearest palette entry, laid out as a
+ * 1024x32 RGBA strip. Distance is the "redmean" approximation, which weights
+ * green roughly as the eye does.
+ */
+export function buildLut(colours: readonly number[] = PALETTE): Uint8Array<ArrayBuffer> {
+  const data = new Uint8Array(LUT_STEPS ** 3 * 4)
+  const entries = colours.map(rgb)
+  const put = (at: number, [r, g, b]: number[]) => data.set([r, g, b, 255], at)
+
+  for (let b = 0; b < LUT_STEPS; b++) {
+    for (let g = 0; g < LUT_STEPS; g++) {
+      for (let r = 0; r < LUT_STEPS; r++) {
+        const R = (r / (LUT_STEPS - 1)) * 255
+        const G = (g / (LUT_STEPS - 1)) * 255
+        const B = (b / (LUT_STEPS - 1)) * 255
+        let best = entries[0]
+        let bestDistance = Infinity
+        for (const entry of entries) {
+          const mean = (R + entry[0]) / 2
+          const dr = R - entry[0]
+          const dg = G - entry[1]
+          const db = B - entry[2]
+          const d = (2 + mean / 256) * dr * dr + 4 * dg * dg + (2 + (255 - mean) / 256) * db * db
+          if (d < bestDistance) {
+            bestDistance = d
+            best = entry
+          }
+        }
+        put(lutOffset(r, g, b), best)
+      }
+    }
+  }
+
+  // A cell's centre is not the colour that lands in it, so among close darks the
+  // nearest entry to the centre can be a neighbour. Each palette colour claims
+  // its own cell, or painting with it would draw something else.
+  for (const entry of entries) {
+    put(lutOffset(lutStep(entry[0]), lutStep(entry[1]), lutStep(entry[2])), entry)
+  }
+  return data
+}
+
+/** Width of the dither, in sRGB units of 0..1. */
+const DITHER = 1 / 9
+
+export interface Quantizer {
+  scene: THREE.Scene
+  camera: THREE.Camera
+  dispose(): void
+}
+
+export function makeQuantizer(source: THREE.Texture): Quantizer {
+  const lut = new THREE.DataTexture(buildLut(), LUT_STEPS * LUT_STEPS, LUT_STEPS, THREE.RGBAFormat)
+  lut.magFilter = lut.minFilter = THREE.NearestFilter
+  lut.generateMipmaps = false
+  lut.needsUpdate = true
+
+  const material = new THREE.ShaderMaterial({
+    uniforms: { tWorld: { value: source }, tLut: { value: lut }, strength: { value: DITHER } },
+    depthTest: false,
+    depthWrite: false,
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D tWorld;
+      uniform sampler2D tLut;
+      uniform float strength;
+      varying vec2 vUv;
+      float bayer4(vec2 p) {
+        vec2 q = mod(floor(p), 4.0);
+        int i = int(q.y * 4.0 + q.x);
+        int m[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+        return (float(m[i]) + 0.5) / 16.0;
+      }
+      vec3 toSRGB(vec3 c) {
+        return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+      }
+      vec3 toLinear(vec3 c) {
+        return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
+      }
+      void main() {
+        vec3 s = toSRGB(clamp(texture2D(tWorld, vUv).rgb, 0.0, 1.0));
+        s = clamp(s + (bayer4(gl_FragCoord.xy) - 0.5) * strength, 0.0, 1.0);
+        vec3 i = floor(s * ${LUT_STEPS - 1}.0 + 0.5);
+        vec2 at = vec2((i.b * ${LUT_STEPS}.0 + i.r + 0.5) / ${LUT_STEPS * LUT_STEPS}.0, (i.g + 0.5) / ${LUT_STEPS}.0);
+        gl_FragColor = vec4(toLinear(texture2D(tLut, at).rgb), 1.0);
+      }
+    `,
+  })
+  const geometry = new THREE.PlaneGeometry(2, 2)
+  const scene = new THREE.Scene()
+  scene.add(new THREE.Mesh(geometry, material))
+
+  return {
+    scene,
+    camera: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1),
+    dispose() {
+      geometry.dispose()
+      material.dispose()
+      lut.dispose()
+    },
+  }
+}

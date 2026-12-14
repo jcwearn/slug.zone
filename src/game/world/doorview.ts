@@ -3,6 +3,8 @@ import { texture } from '../engine/textures.ts'
 import { KEY_COLOURS } from '../data/palette.ts'
 import type { Door } from './doors.ts'
 import type { Level } from './level.ts'
+import { lightMaterial } from './lighting.ts'
+import { textureFor } from './themes.ts'
 
 /**
  * The moving half of a door: one box per leaf, lifted out of the doorway.
@@ -39,14 +41,14 @@ export class DoorViews {
     this.geometry = new THREE.BoxGeometry(s, level.wallHeight, s)
 
     for (const door of doors) {
-      const mesh = new THREE.Mesh(this.geometry, this.materialFor(door))
+      const mesh = new THREE.Mesh(this.geometry, this.materialFor(door, level.id))
       mesh.position.set((door.x + 0.5) * s, level.wallHeight / 2, (door.z + 0.5) * s)
       this.group.add(mesh)
       this.meshes.push(mesh)
     }
   }
 
-  private materialFor(door: Door): THREE.Material {
+  private materialFor(door: Door, levelId: string): THREE.Material {
     // Keyed doors are the door texture tinted with the card's own colour, so
     // the thing blocking you and the pip on the status bar are the same red.
     // A separate painter per colour would be three more textures to keep in
@@ -56,10 +58,15 @@ export class DoorViews {
 
     let material = this.materials.get(cacheKey)
     if (!material) {
-      material = new THREE.MeshLambertMaterial({
-        map: texture(door.texture),
-        color: tint ?? 0xffffff,
-      })
+      // Themed like a wall, because a secret's leaf has to match the wall it
+      // hides among.
+      material = lightMaterial(
+        new THREE.MeshLambertMaterial({
+          map: texture(textureFor(levelId, 'wall', door.texture)),
+          color: tint ?? 0xffffff,
+        }),
+        'surface',
+      )
       this.materials.set(cacheKey, material)
     }
     return material
