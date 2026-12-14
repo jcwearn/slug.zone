@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { spawnEnemy, type Enemy } from '../enemies/enemy.ts'
-import { buildEnemyView, type EnemyView } from '../enemies/render.ts'
+import { buildEnemyView, disposeEnemyView, type EnemyView } from '../enemies/render.ts'
 import { createPickups, type Pickup } from '../pickups/pickups.ts'
 import { buildPickupView, type PickupView } from '../pickups/render.ts'
 import { createExplored, type Explored } from './explored.ts'
@@ -146,7 +146,10 @@ export function unloadWorld(world: World, scene: THREE.Scene): void {
   world.exitViews.dispose()
 
   for (const view of world.pickupViews) scene.remove(view.group)
-  for (const entry of world.live) scene.remove(entry.view.group)
+  for (const entry of world.live) {
+    scene.remove(entry.view.group)
+    disposeEnemyView(entry.view)
+  }
 }
 
 /** Put every creature back where it started. For a restart, which reuses the World. */

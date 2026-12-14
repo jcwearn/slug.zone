@@ -1,5 +1,4 @@
 import type { EnemyDef } from './types.ts'
-import { SLUG_BROWN, SLUG_DARK, SLUG_PALE } from '../data/palette.ts'
 
 /**
  * The bestiary.
@@ -50,8 +49,6 @@ export const ENEMIES: Record<string, EnemyDef> = {
     sightRange: 14,
     gibThreshold: 38,
     reactionTime: 0.1,
-    color: SLUG_BROWN,
-    darkColor: SLUG_DARK,
     shape: 'slug',
     armour: null,
     standoff: 0,
@@ -89,9 +86,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     sightRange: 18,
     gibThreshold: 62,
     reactionTime: 0.3,
-    color: 0x7a9c3a,
-    darkColor: 0x3c4a1c,
-    shape: 'slug',
+    shape: 'nudibranch',
     armour: null,
     // Gives ground when you close, which is what turns "walk at it until it
     // dies" into a fight. Comfortably inside its 7.5 reach, so backing off
@@ -131,8 +126,6 @@ export const ENEMIES: Record<string, EnemyDef> = {
     sightRange: 12,
     gibThreshold: 200,
     reactionTime: 0.3,
-    color: 0x9ab84a,
-    darkColor: 0x4a5a1e,
     shape: 'bloat',
     armour: null,
     standoff: 0,
@@ -173,8 +166,6 @@ export const ENEMIES: Record<string, EnemyDef> = {
     sightRange: 16,
     gibThreshold: 90,
     reactionTime: 0.25,
-    color: 0xd8c34a,
-    darkColor: 0x6a5a12,
     shape: 'brute',
     armour: null,
     standoff: 0,
@@ -215,8 +206,6 @@ export const ENEMIES: Record<string, EnemyDef> = {
     sightRange: 14,
     gibThreshold: 70,
     reactionTime: 0.4,
-    color: 0xb0703a,
-    darkColor: 0x50301a,
     shape: 'shell',
     // A wide arc and a hard multiplier together. A narrow arc makes strafing a
     // few degrees the answer, and a soft multiplier makes shooting the shell
@@ -272,8 +261,6 @@ export const ENEMIES: Record<string, EnemyDef> = {
     // that can be blown to pieces by a lucky volley has no ending.
     gibThreshold: 900,
     reactionTime: 0.5,
-    color: 0xc46a9a,
-    darkColor: 0x5a2440,
     shape: 'matriarch',
     // Softer than the Shellback's tenth, because there is sixty times as much
     // of her to get through: at a tenth the front is not a reason to move
@@ -304,5 +291,3 @@ export const ENEMIES: Record<string, EnemyDef> = {
     },
   },
 }
-
-export const PALE = SLUG_PALE
