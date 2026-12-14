@@ -299,8 +299,10 @@ level you are on with a fresh arsenal (`restart()`), while finishing one carries
 health, armour, weapons and ammo forward and drops the keycards
 (`campaign.ts`). So a level that can only be finished with the Grinder you found
 on the previous one is unwinnable for anyone who died on it.
-`playthrough.test.ts` holds it by running each level a second time with every
-weapon left on the floor.
+`playthrough.test.ts` holds it by running each level again with every weapon
+left on the floor, over eight seeds, and asks that one of them gets out. One
+seed is not enough: the bot plans again whenever it picks anything up, so a
+single item anywhere on the route changes the whole run.
 
 **No weapon may replace another.** The same file fights each weapon against each
 creature from 3 cells and from 12, scoring seconds plus health lost, and holds

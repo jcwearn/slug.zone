@@ -6,7 +6,7 @@ import { parseLevel, type Level } from '../world/level.ts'
 import { LEVELS } from '../world/levels/index.ts'
 import { updateCreatures, type CreatureEvent } from './creatures.ts'
 import { ENEMIES } from './definitions.ts'
-import { hitEnemy, makeNoise, spawnEnemy, updateEnemy, type Enemy } from './enemy.ts'
+import { brineEnemy, hitEnemy, makeNoise, spawnEnemy, updateEnemy, type Enemy } from './enemy.ts'
 import { canSee, createMind, step } from './fsm.ts'
 import { Globs } from './projectiles.ts'
 import { WEAPONS } from '../weapons/definitions.ts'
@@ -341,6 +341,26 @@ describe('a creature that is shot', () => {
     hitEnemy(grub, 1, 0, 1.5, 1.5, () => 1)
     expect(grub.mind.state).toBe('chase')
     expect([grub.goalX, grub.goalZ]).toEqual([1.5, 1.5])
+  })
+})
+
+// The same rule as for a shot, applied to the Ice Melter: being hit says where
+// it was fired from, and dying of the brine is a death like any other.
+describe('a creature that is sprayed', () => {
+  it('goes to where the spray came from when it cannot see the player', () => {
+    const grub = spawnEnemy('grub', 10.5, 1.5)
+    grub.facing = toward(grub, 20.5, 1.5)
+    brineEnemy(grub, 1, 2.5, 1.5)
+    expect([grub.mind.state, grub.goalX]).toEqual(['chase', 2.5])
+  })
+
+  it('is heard to shrivel and then counted dead once when the brine finishes it', () => {
+    const level = corridor(20)
+    const grub = spawnEnemy('grub', 10.5, 1.5)
+    brineEnemy(grub, grub.mind.hp - 1, 2.5, 1.5)
+    const events = run(world(level, [grub], { x: 2.5, z: 1.5 }), 1)
+    const kinds = events.map((e) => e.kind).filter((k) => k === 'shrivel' || k === 'death')
+    expect(kinds).toEqual(['shrivel', 'death'])
   })
 })
 

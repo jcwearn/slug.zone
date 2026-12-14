@@ -134,11 +134,17 @@ PLAY_OUT=/tmp/play.txt npx vitest run src/game/playthrough.test.ts && cat /tmp/p
 
 | level | time  | kills | damage | Shaker only: time | kills | damage |
 | ----- | ----- | ----- | ------ | ----------------- | ----- | ------ |
-| E1M1  | 10.3s | 5/15  | 22     | 10.3s             | 5/15  | 22     |
-| E1M2  | 14.6s | 7/16  | 23     | 15.1s             | 6/16  | 33     |
-| E1M3  | 32.4s | 15/19 | 84     | 36.4s             | 12/19 | 141    |
-| E1M4  | 23.8s | 8/18  | 12     | 25.2s             | 6/18  | 45     |
-| E1M5  | 24.0s | 10/21 | 42     | 22.5s             | 8/21  | 42     |
+| E1M1  | 12.1s | 8/15  | 39     | 12.1s             | 8/15  | 39     |
+| E1M2  | 17.0s | 8/16  | 25     | 20.1s             | 9/16  | 98     |
+| E1M3  | 33.6s | 15/19 | 99     | died              | 12/19 | 213    |
+| E1M4  | 39.8s | 12/18 | 142    | 33.9s             | 13/18 | 137    |
+| E1M5  | 24.3s | 13/21 | 91     | 27.1s             | 10/21 | 116    |
+
+The table is one seed. A pistol start is judged over eight, and since the shared
+brain it can fail: over forty seeds the Shaker-only bot did not get out of E1M2
+5 times, E1M3 7, E1M4 once and E1M5 20. Without the brain it failed E1M3 3 times
+and the other levels never. The bot never goes out of its way for health, so a
+person should do better, but that has not been tried.
 
 From E1M2 the first run arrives holding the Grinder with 20 coarse salt and uses
 it inside 4 cells, and from E1M3 the Sprinkler with 40 fine, which it takes up
