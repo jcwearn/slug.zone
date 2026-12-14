@@ -2,28 +2,28 @@
 
 ## Current Status: In Progress
 
-| Phase                         | Status      | Updated    | Notes                                                                                    |
-| ----------------------------- | ----------- | ---------- | ---------------------------------------------------------------------------------------- |
-| 0+1. Scaffold + landing page  | Complete    | 2026-08-22 | Branch renamed to `main`; 2019 React/browserify tree deleted; landing page ships zero JS |
-| 2. Cloudflare infra           | Complete    | 2026-08-22 | `slug-zone` project + `deploy-slug.zone` token, applied via cloudflare-infra#43          |
-| 3. Deploy workflow            | Complete    | 2026-08-22 | Actions + wrangler; previews verified on push with no PR open                            |
-| 4. Interim live-site update   | Complete    | 2026-08-22 | slugzone.github.io#9 merged; PLAY goes to Cloudflare, the 1.19 MB React bundle is gone   |
-| 5. Game shell                 | Complete    | 2026-08-22 | 320x200 render target, fixed-step loop, pointer lock                                     |
-| G1. World & movement          | Complete    | 2026-08-22 | Level format, collision, DDA raycast, E1M1                                               |
-| G2. Weapons                   | Complete    | 2026-08-22 | Salt Shaker + Grinder, tracers, procedural SFX                                           |
-| G3. Enemies wave 1            | Complete    | 2026-08-22 | Grub + Spitter, shared FSM, separation, googly eyes                                      |
-| G4. Enemies wave 2            | Complete    | 2026-08-24 | Slimebloat, Brute, Shellback. Stunlock diagnosed and fixed in #29                        |
-| G5. HUD, pickups, progression | Complete    | 2026-08-22 | Pickups, keycards, doors, secrets, exit, Doom tally, best time in localStorage           |
-| G6. Content (E1M2–E1M5)       | Complete    | 2026-08-27 | Registry, progression, E1M1 reworked, E1M2–E1M5 shipped. Five levels, 89 creatures       |
-| G7. Boss                      | Complete    | 2026-08-27 | The Matriarch: two phases, new silhouette, in E1M5's nest                                |
-| G8. Music                     | Complete    | 2026-12-14 | Tone.js chip voices; a song per level; M mutes, `[` `]` set volume, persisted            |
-| Gunplay pass                  | Complete    | 2026-12-14 | Weapon feel and jobs, the Sprinkler, the Ice Melter and the Salt Lick                    |
-| World repaint                 | Complete    | 2026-12-14 | Palette textures, per-level themes, baked lamp light, banded fog, palette pass, props    |
-| New creatures                 | Complete    | 2026-12-14 | Six slug and snail models, painted skins, attack tells, salt-crusted deaths              |
-| Enemy brain                   | In Progress | 2026-12-14 | Paths, hearing, memory, calls and personalities; the Matriarch's brood follows           |
-| G9. Mobile controls           | Not Started | —          | —                                                                                        |
-| G10. Polish                   | Not Started | —          | —                                                                                        |
-| Final. DNS cutover            | Not Started | —          | Blocked on the friend who controls DNS                                                   |
+| Phase                         | Status      | Updated    | Notes                                                                                                           |
+| ----------------------------- | ----------- | ---------- | --------------------------------------------------------------------------------------------------------------- |
+| 0+1. Scaffold + landing page  | Complete    | 2026-08-22 | Branch renamed to `main`; 2019 React/browserify tree deleted; landing page ships zero JS                        |
+| 2. Cloudflare infra           | Complete    | 2026-08-22 | `slug-zone` project + `deploy-slug.zone` token, applied via cloudflare-infra#43                                 |
+| 3. Deploy workflow            | Complete    | 2026-08-22 | Actions + wrangler; previews verified on push with no PR open                                                   |
+| 4. Interim live-site update   | Complete    | 2026-08-22 | slugzone.github.io#9 merged; PLAY goes to Cloudflare, the 1.19 MB React bundle is gone                          |
+| 5. Game shell                 | Complete    | 2026-08-22 | 320x200 render target, fixed-step loop, pointer lock                                                            |
+| G1. World & movement          | Complete    | 2026-08-22 | Level format, collision, DDA raycast, E1M1                                                                      |
+| G2. Weapons                   | Complete    | 2026-08-22 | Salt Shaker + Grinder, tracers, procedural SFX                                                                  |
+| G3. Enemies wave 1            | Complete    | 2026-08-22 | Grub + Spitter, shared FSM, separation, googly eyes                                                             |
+| G4. Enemies wave 2            | Complete    | 2026-08-24 | Slimebloat, Brute, Shellback. Stunlock diagnosed and fixed in #29                                               |
+| G5. HUD, pickups, progression | Complete    | 2026-08-22 | Pickups, keycards, doors, secrets, exit, Doom tally, best time in localStorage                                  |
+| G6. Content (E1M2–E1M5)       | Complete    | 2026-08-27 | Registry, progression, E1M1 reworked, E1M2–E1M5 shipped. Five levels, 89 creatures                              |
+| G7. Boss                      | Complete    | 2026-08-27 | The Matriarch: two phases, new silhouette, in E1M5's nest                                                       |
+| G8. Music                     | Complete    | 2026-12-14 | Tone.js chip voices; a song per level; M mutes, `[` `]` set volume, persisted; drums and chords join in a fight |
+| Gunplay pass                  | Complete    | 2026-12-14 | Weapon feel and jobs, the Sprinkler, the Ice Melter and the Salt Lick                                           |
+| World repaint                 | Complete    | 2026-12-14 | Palette textures, per-level themes, baked lamp light, banded fog, palette pass, props                           |
+| New creatures                 | Complete    | 2026-12-14 | Six slug and snail models, painted skins, attack tells, salt-crusted deaths                                     |
+| Enemy brain                   | In Progress | 2026-12-14 | Paths, hearing, memory, calls and personalities; the Matriarch's brood follows                                  |
+| G9. Mobile controls           | Not Started | —          | —                                                                                                               |
+| G10. Polish                   | Not Started | —          | —                                                                                                               |
+| Final. DNS cutover            | Not Started | —          | Blocked on the friend who controls DNS                                                                          |
 
 ## Where things stand
 

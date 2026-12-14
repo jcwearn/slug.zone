@@ -1,5 +1,6 @@
 import * as Tone from 'tone'
 import { createBand, type Band } from './chip.ts'
+import { barLine, createFight, rewind, sense } from './fight.ts'
 import type { Song } from './song.ts'
 import { songFor } from './songs/index.ts'
 import { DEFAULT_MUSIC_VOLUME, MUSIC_MAX_GAIN } from '../save/settings.ts'
@@ -19,7 +20,8 @@ import { DEFAULT_MUSIC_VOLUME, MUSIC_MAX_GAIN } from '../save/settings.ts'
  * click-to-play handler, so anything that threw there took pointer lock with
  * it and the button appeared to stop working.
  *
- * The voices are in `chip.ts` and the songs under `songs/`.
+ * The voices are in `chip.ts`, the songs under `songs/`, and `fight.ts` says
+ * when the drums and chords are in.
  */
 
 let band: Band | null = null
@@ -39,6 +41,7 @@ let generation = 0
  * built until the first click.
  */
 let volume = DEFAULT_MUSIC_VOLUME
+let fight = createFight()
 
 /** Build the instruments, once. */
 function build(): Band | null {
@@ -117,6 +120,21 @@ function begin(song: Song): void {
     const transport = Tone.getTransport()
     transport.position = 0
     parts = playing.schedule(song)
+    rewind(fight)
+    playing.setFight(false, Tone.now(), 0)
+    const beat = 60 / song.bpm
+    transport.scheduleRepeat(
+      (time) => {
+        try {
+          barLine(fight)
+          playing.setFight(fight.joined, time, beat)
+        } catch (error) {
+          fail(error)
+        }
+      },
+      '1m',
+      0,
+    )
     transport.start('+0.1')
   } catch (error) {
     fail(error)
@@ -152,6 +170,19 @@ function halt(): void {
   } catch {
     // Same: a context that is gone has nothing left to silence.
   }
+}
+
+/**
+ * Say whether something is after the player right now. The drums and chords
+ * follow at the next bar line.
+ */
+export function setThreat(threatened: boolean): void {
+  sense(fight, threatened)
+}
+
+/** Forget the fight, for a level starting over. */
+export function calmMusic(): void {
+  fight = createFight()
 }
 
 export const isMusicOn = (): boolean => enabled

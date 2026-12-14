@@ -3,7 +3,7 @@
  * playing to its level. Reached by its address; nothing links here.
  */
 
-import { startMusic, setMusicVolume, stopMusic } from '../game/audio/music.ts'
+import { startMusic, setMusicVolume, setThreat, stopMusic } from '../game/audio/music.ts'
 import { songSeconds } from '../game/audio/song.ts'
 import { SONGS } from '../game/audio/songs/index.ts'
 import { browserStorage } from '../game/save/scores.ts'
@@ -18,6 +18,9 @@ let playing: string | null = null
 const buttons = new Map<string, { button: HTMLButtonElement; title: string }>()
 /** Returns a jingle's button to PLAY once it has finished. */
 let finished: number | undefined
+
+// The page is for hearing a whole song, so the drums and chords are always in.
+setThreat(true)
 
 /** Read again on every press, so a change made in the game in another tab counts. */
 function applySavedVolume(): void {

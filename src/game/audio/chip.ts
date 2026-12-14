@@ -54,7 +54,15 @@ export interface Band {
   schedule(song: Song): Tone.Part[]
   /** Cut any drum hit still sounding or queued. */
   silence(): void
+  /**
+   * Bring the drums and the chord voice in or out at `time`, over `fade`
+   * seconds. Until called they play.
+   */
+  setFight(on: boolean, time: number, fade: number): void
 }
+
+/** Short enough that the downbeat lands whole, long enough not to click. */
+const JOIN_SECONDS = 0.01
 
 /** Sixteenths, possibly fractional, to Tone's bars:beats:sixteenths. */
 const at = (step: number): string =>
@@ -112,7 +120,12 @@ export function createBand(startLevel: number): Band {
   vibratoDepth.connect(lead.detune)
 
   const harmony = pulse(0.125, { attack: 0.004, decay: 0.16, sustain: 0.28, release: 0.08 }, 0)
-  harmony.chain(new Tone.Panner(-0.35), soften)
+  // The fight layer's two voices each pass through one of these on the way out.
+  const chords = new Tone.Gain(1)
+  chords.connect(soften)
+  const percussion = new Tone.Gain(1)
+  percussion.connect(room)
+  harmony.chain(new Tone.Panner(-0.35), chords)
 
   const bass = new Tone.Synth({
     oscillator: { type: 'triangle' },
@@ -123,7 +136,7 @@ export function createBand(startLevel: number): Band {
 
   const kit = new Tone.Gain(Tone.dbToGain(-9))
   const kitTone = new Tone.Filter({ type: 'lowpass', frequency: 9750 })
-  kit.chain(kitTone, room)
+  kit.chain(kitTone, percussion)
   const hats = new Tone.Panner(0.25)
   hats.connect(kit)
 
@@ -249,5 +262,20 @@ export function createBand(startLevel: number): Band {
     volume.gain.value = next
   }
 
-  return { setLevel, ready: room.ready, schedule, silence }
+  let fighting = true
+  const setFight = (on: boolean, time: number, fade: number) => {
+    // Asked on every bar line, so an unchanged answer must not restart a ramp.
+    if (on === fighting) return
+    fighting = on
+    const length = on ? Math.min(fade, JOIN_SECONDS) : fade
+    // A join ends on the bar line and a departure starts from it.
+    const from = on ? time - length : time
+    for (const { gain } of [chords, percussion]) {
+      gain.cancelScheduledValues(from)
+      gain.setValueAtTime(on ? 0 : 1, from)
+      gain.linearRampToValueAtTime(on ? 1 : 0, from + length)
+    }
+  }
+
+  return { setLevel, ready: room.ready, schedule, silence, setFight }
 }
