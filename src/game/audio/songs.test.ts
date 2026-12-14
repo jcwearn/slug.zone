@@ -5,9 +5,22 @@ import { songFor, SONGS } from './songs/index.ts'
 import { cellar } from './songs/cellar.ts'
 import { LEVELS } from '../world/levels/index.ts'
 
+/** The Damp Cellar's opening, which the episode's other songs take up. */
+const cellarOpening = inSection(cellar(), cellar().lead, 'a').slice(0, 6)
+const degrees = (notes: Note[], tonic: number) => notes.map((n) => (n.pitch - tonic + 120) % 12)
+const rhythm = (notes: Note[]) => notes.map((n) => n.length).join()
+const motif = degrees(cellarOpening, midi('a4'))
+
+/** Every place a tune states that opening, in the key on `tonic`. */
+const statements = (song: Song, tonic: number) =>
+  song.lead
+    .map((_, i) => song.lead.slice(i, i + cellarOpening.length))
+    .filter((run) => degrees(run, tonic).join() === motif.join())
+
 /**
  * The songs, asserted: that they are put together soundly; for each level's song
- * its tempo, length, contrast and the episode's shared motif; and for The Damp
+ * its tempo, length, contrast and the episode's shared motif; for the boss theme,
+ * jingle and ending what the plan asked of them; and for The Damp
  * Cellar its sections, where the drums arrive and thin out, and how the tune
  * states itself and comes back.
  *
@@ -73,7 +86,7 @@ describe.each(Object.entries(SONGS))('the song %s', (id, make) => {
     expect(make()).toEqual(make())
   })
 
-  it('runs over a minute before it comes round', () => {
+  it.runIf(song.loop)('runs over a minute before it comes round', () => {
     expect(songSeconds(song)).toBeGreaterThan(60)
   })
 
@@ -258,15 +271,6 @@ describe('The Damp Cellar', () => {
  * up the six notes The Damp Cellar opens on, in its own key and rhythm.
  */
 describe('the episode', () => {
-  const opening = inSection(cellar(), cellar().lead, 'a').slice(0, 6)
-  const degrees = (notes: Note[], tonic: number) => notes.map((n) => (n.pitch - tonic + 120) % 12)
-  const rhythm = (notes: Note[]) => notes.map((n) => n.length).join()
-  const motif = degrees(opening, midi('a4'))
-  const statements = (song: Song, tonic: number) =>
-    song.lead
-      .map((_, i) => song.lead.slice(i, i + opening.length))
-      .filter((run) => degrees(run, tonic).join() === motif.join())
-
   // Tempo and key as the approved plan set them for each level.
   const PLAN = [
     { id: 'sorting', bpm: 144, tonic: 'e4' },
@@ -301,7 +305,7 @@ describe('the episode', () => {
     it('takes up the opening of The Damp Cellar in its own key and rhythm', () => {
       const found = statements(song, midi(tonic))
       expect(found.length).toBeGreaterThan(0)
-      expect(rhythm(found[0])).not.toBe(rhythm(opening))
+      expect(rhythm(found[0])).not.toBe(rhythm(cellarOpening))
     })
 
     it('has a B section that borrows no bar from A', () => {
@@ -343,6 +347,27 @@ describe('the episode', () => {
   it('saves its fastest song for The Nest, the last push', () => {
     const tempos = LEVELS.map((level) => songFor(level.music)!.bpm)
     expect(Math.max(...tempos.slice(0, -1))).toBeLessThan(tempos[tempos.length - 1])
+  })
+})
+
+// The approved music plan's extras: a boss theme at 168, a jingle of about three
+// seconds and an ending that recalls E1M1.
+describe('the extras', () => {
+  it('drives the boss theme at 168', () => {
+    expect(songFor('matriarch')!.bpm).toBe(168)
+  })
+
+  it('plays only the level-clear jingle once, for about three seconds', () => {
+    const once = Object.keys(SONGS).filter((id) => !songFor(id)!.loop)
+    expect(once).toEqual(['clear'])
+    expect(songSeconds(songFor('clear')!)).toBeGreaterThanOrEqual(2.5)
+    expect(songSeconds(songFor('clear')!)).toBeLessThanOrEqual(3.5)
+  })
+
+  it('recalls The Damp Cellar in the ending theme, at its own pace', () => {
+    const found = statements(songFor('ending')!, midi('a4'))
+    expect(found.length).toBeGreaterThan(0)
+    expect(rhythm(found[0])).not.toBe(rhythm(cellarOpening))
   })
 })
 

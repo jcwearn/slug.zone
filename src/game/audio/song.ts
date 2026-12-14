@@ -13,6 +13,8 @@ export interface Song {
   bpm: number
   /** 0 is straight, 1 a full triplet shuffle. */
   swing: number
+  /** False for a piece that plays once and stops. */
+  loop: boolean
   bars: number
   sections: Section[]
   /** The tune: pulse channel one. Monophonic, like every channel here. */
@@ -44,6 +46,7 @@ export function arrange(
     title: string
     bpm: number
     swing?: number
+    loop?: boolean
     allowedClashes?: string[]
   },
   scores: SectionScore[],
@@ -51,6 +54,7 @@ export function arrange(
   const song: Song = {
     ...about,
     swing: about.swing ?? 0,
+    loop: about.loop ?? true,
     allowedClashes: about.allowedClashes ?? [],
     bars: 0,
     sections: [],

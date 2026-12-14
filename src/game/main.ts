@@ -85,7 +85,8 @@ import {
   playTallyTick,
   unlockAudio,
 } from './audio/sfx.ts'
-import { musicVolume, setMusicVolume, startMusic, toggleMusic } from './audio/music.ts'
+import { musicVolume, setMusicVolume, startMusic, toggleMusic, wakeMusic } from './audio/music.ts'
+import { trackFor } from './audio/cue.ts'
 
 const canvas = document.querySelector<HTMLCanvasElement>('#viewport')
 if (!canvas) throw new Error('#viewport canvas missing')
@@ -226,8 +227,15 @@ const input = new Input(canvas, () => {
   // on it, and both hang off the same gesture because a browser will not give
   // you an AudioContext without one.
   unlockAudio()
-  startMusic(world.level.music)
+  wakeMusic()
+  cueMusic()
 })
+
+/** Cheap enough for every tick: asking for the track already on does nothing. */
+function cueMusic(): void {
+  const enemies = world.live.map((l) => l.enemy)
+  startMusic(trackFor(world.level.music, after, health.dead, enemies))
+}
 
 const deathScreen = document.querySelector<HTMLElement>('#dead')
 
@@ -337,10 +345,6 @@ function loadLevel(next: LevelSource): void {
   applyLevelStyling()
 
   screen.setLevel(world.level)
-  // No-ops when two levels share a track, so the tune plays through the seam
-  // rather than restarting at the top of every map.
-  startMusic(world.level.music)
-
   beginLevel()
 }
 
@@ -589,6 +593,9 @@ new Loop({
       overlay?.classList.remove('hidden')
       return
     }
+
+    // One tick behind whatever changed it, so no other path has to remember to.
+    cueMusic()
 
     if (health.dead) {
       session.phase = 'dead'

@@ -228,7 +228,9 @@ It is now a four-voice chip set playing hand-written songs, one file each under
 `audio/songs/`, one per level: `cellar`, `sorting`, `brine` (shuffled), `cold`
 and `nest`. Each takes up the six notes `cellar` opens on, in its own key and
 rhythm. A new song is a new file, a line in `audio/songs/index.ts`, and that id
-in the level. `CLAUDE.md` says how the clash check and the loudness target work.
+in the level. The Matriarch brings a theme of her own once she notices you, a
+three-second jingle plays over each tally, and the last tally has an ending
+theme; `audio/cue.ts` picks between them. `CLAUDE.md` says how the clash check and the loudness target work.
 
 ### Deploy and infra
 
