@@ -23,8 +23,8 @@ export interface Cylinder {
 /**
  * Distance along the ray to the cylinder, or null for a miss.
  *
- * Solves the 2D circle intersection in XZ, then checks the hit's height. The
- * ray direction must be normalised -- callers already have one from
+ * Solves the 2D circle intersection in XZ, then checks the hit's height, and
+ * the top and bottom faces for a ray that enters through one. The ray direction must be normalised -- callers already have one from
  * aimDirection, and normalising here would hide a caller that forgot.
  */
 export function rayCylinder(
@@ -63,14 +63,24 @@ export function rayCylinder(
   if (disc < 0) return null
 
   const root = Math.sqrt(disc)
-  // Near root first. The far root matters only when the origin is inside the
-  // cylinder, which happens when an enemy is pressed against the player.
-  for (const t of [(-b - root) / (2 * a), (-b + root) / (2 * a)]) {
-    if (t < 0 || t > maxDistance) continue
+  const near = (-b - root) / (2 * a)
+  const far = (-b + root) / (2 * a)
+  const onSide = (t: number) => {
     const y = originY + dirY * t
-    if (y >= cyl.yMin && y <= cyl.yMax) return t
+    return t >= 0 && t <= maxDistance && y >= cyl.yMin && y <= cyl.yMax
   }
-  return null
+  if (onSide(near)) return near
+
+  // Looking down on something short and close, the ray clears the near side
+  // and comes in through the top.
+  if (dirY !== 0) {
+    const face = ((dirY < 0 ? cyl.yMax : cyl.yMin) - originY) / dirY
+    if (face >= near && face <= far && face >= 0 && face <= maxDistance) return face
+  }
+
+  // The far root matters only when the origin is inside the cylinder, which
+  // happens when an enemy is pressed against the player.
+  return onSide(far) ? far : null
 }
 
 export interface HitCandidate<T> {
