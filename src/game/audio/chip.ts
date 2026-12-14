@@ -61,6 +61,10 @@ const at = (step: number): string =>
   `${Math.floor(step / 16)}:${Math.floor((step % 16) / 4)}:${step % 4}`
 
 export function createBand(startLevel: number): Band {
+  // Held, not looked up when a note fires: `Tone.Offline` puts the live context
+  // back before its render clock runs.
+  const context = Tone.getContext()
+
   // Last in the chain, so it only works when the volume is turned far enough up
   // for a downbeat to clip. Not `Tone.Limiter`: that keeps the compressor's
   // 30 dB soft knee, which lets peaks straight through.
@@ -125,7 +129,7 @@ export function createBand(startLevel: number): Band {
 
   // Each noise voice is one looping source behind a gate, the way the chip has
   // it: a hit opens the gate, and nothing is allocated while a level plays.
-  const sampleRate = Tone.getContext().sampleRate
+  const sampleRate = context.sampleRate
   const gate = (voice: DrumVoice): Tone.Gain => {
     const samples = lfsrNoise(
       noiseRate(NOISE[voice].period),
@@ -181,7 +185,7 @@ export function createBand(startLevel: number): Band {
     ): Tone.Part => {
       const scheduled = new Tone.Part(
         (time, item) => {
-          if (time >= Tone.getContext().currentTime - LATE_SECONDS) play(time, item as T)
+          if (time >= context.currentTime - LATE_SECONDS) play(time, item as T)
         },
         items.map((item) => [at(item.step), item] as [string, T]),
       )
