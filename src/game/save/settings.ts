@@ -28,8 +28,8 @@ export const DEFAULT_MUSIC_VOLUME = 0.3
 /**
  * What a setting of 1 actually means at the mixer.
  *
- * Headroom: six voices landing on the same downbeat through a compressor still
- * has to fit inside 0..1, so "100%" is deliberately not unity gain.
+ * Headroom: every voice landing on the same downbeat still has to fit inside
+ * 0..1, so "100%" is deliberately not unity gain.
  */
 export const MUSIC_MAX_GAIN = 0.5
 
