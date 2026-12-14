@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { RAMPS } from '../data/palette.ts'
 import { lightMaterial } from '../world/lighting.ts'
 import { BESTIARY, type Anatomy, type Creature } from './bestiary.ts'
-import type { Enemy } from './enemy.ts'
+import { CALL_POSE_SECONDS, type Enemy } from './enemy.ts'
 import { activeDef } from './fsm.ts'
 import { createSkinUniforms, skinned, type SkinUniforms } from './skin.ts'
 import { paintShell, paintSkin, type Painted } from './skins.ts'
@@ -341,13 +341,62 @@ function condition(enemy: Enemy): Condition {
     look.glow = t
     look.scale = [1 - t * 0.15, 1 + t * 0.35, 1 - t * 0.2]
   } else {
-    // Stretch and squash as it oozes, faster while chasing.
-    const rate = state === 'chase' ? 7 : 2
-    const amount = state === 'chase' ? 0.12 : 0.045
+    // Stretch and squash as it oozes, faster while it is getting somewhere.
+    const moving = state === 'chase' || state === 'investigate' || state === 'return'
+    const rate = moving ? 7 : 2
+    const amount = moving ? 0.12 : 0.045
     const wave = Math.sin(enemy.age * rate)
     look.scale = [1 - wave * amount * 0.5, 1 + wave * amount, 1 + wave * amount * 0.4]
   }
   return look
+}
+
+/**
+ * What the thinking states look like, as named amounts from -1 to 1. A new body
+ * has only to honour these three to keep the tells.
+ */
+export interface PoseChannels {
+  /** Over on one side: it heard something and is going to see. */
+  tilt: number
+  /** Turning to and fro: it has lost you and is looking. */
+  look: number
+  /** Up on its tail: it is calling the others. */
+  rear: number
+}
+
+export function poseChannels(enemy: Enemy): PoseChannels {
+  const { mind } = enemy
+  return {
+    tilt: mind.state === 'investigate' ? 1 : 0,
+    look: mind.state === 'search' ? Math.sin(enemy.age * 3.5) : 0,
+    rear: Math.sin((Math.PI * enemy.callTime) / CALL_POSE_SECONDS),
+  }
+}
+
+/** How far the body rolls, swings and lifts its front, in radians. */
+const TILT = 0.35
+const LOOK = 0.75
+const REAR = 0.5
+
+/** How low the drawn body reaches as turned and scaled, before any lift. */
+function lowestPoint(view: EnemyView): number {
+  view.body.position.y = 0
+  view.body.updateMatrix()
+  const m = view.body.matrix.elements
+  let lowest = Infinity
+  for (const look of view.body.children) {
+    if (!look.visible) continue
+    for (const part of look.children) {
+      // The eyes stay well above the foot.
+      if (!(part instanceof THREE.Mesh) || part.name === '') continue
+      const points = part.geometry.getAttribute('position')
+      for (let i = 0; i < points.count; i++) {
+        const y = m[1] * points.getX(i) + m[5] * points.getY(i) + m[9] * points.getZ(i)
+        lowest = Math.min(lowest, y)
+      }
+    }
+  }
+  return lowest
 }
 
 export function poseEnemy(
@@ -376,6 +425,20 @@ export function poseEnemy(
   view.puddle.visible = look.crust > 0
   // Past the slumped body, which is itself wider than the animal stood.
   view.puddle.scale.setScalar(view.puddle.userData.radius * (0.4 + look.crust * 0.9))
+
+  view.body.rotation.set(0, 0, 0)
+  view.body.position.y = 0
+  // A blow, a stagger, a wind-up and a death are their own poses.
+  const { state } = enemy.mind
+  if (enemy.shoveTime > 0 || ['pain', 'attack', 'dying', 'dead'].includes(state)) return
+  const { tilt, look: turn, rear } = poseChannels(enemy)
+  if (tilt === 0 && turn === 0 && rear === 0) return
+  view.body.rotation.set(rear * REAR, turn * LOOK, tilt * TILT)
+  view.body.scale.y *= 1 + rear * 0.25
+  // Every model stands with its foot at 0. Rolling or rearing swings one edge
+  // under the floor, so the body is moved until its lowest point is on it
+  // again: neither through the floor nor hovering over it.
+  view.body.position.y = -lowestPoint(view)
 }
 
 export function disposeEnemyMeshes(): void {
