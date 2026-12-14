@@ -37,7 +37,7 @@ eyes: a leopard slug, a nudibranch, a sea hare, a reared banana slug, a whelk an
 a frilled Matriarch who loses her spined shell when enraged.
 Then every creature got one shared brain: it walks round
 corners, hears shots, searches where it lost you and calls others nearby.
-1175 tests across 55 test files. The six open PRs on the repo
+1177 tests across 55 test files. The six open PRs on the repo
 are all dependabot
 bumps against the deleted 2019 browserify tree and can be closed unread.
 
