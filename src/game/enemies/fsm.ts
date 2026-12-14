@@ -95,6 +95,9 @@ export function activeDef(mind: EnemyMind, def: EnemyDef): EnemyDef {
  * lives a Grub landed a hit in 0% of them, and tripling every health pool in
  * the roster still left it silent in 91%. It is a race between the wind-up and
  * the trigger, so the fix belongs at the wind-up.
+ *
+ * This holds against the pain roll only: a `breakAt` volley still takes the
+ * swing, see `damage`.
  */
 function committed(mind: EnemyMind, def: EnemyDef): boolean {
   if (mind.state !== 'attack' || def.attackWindup <= 0) return false

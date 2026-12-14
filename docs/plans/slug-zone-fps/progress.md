@@ -17,7 +17,8 @@
 | G6. Content (E1M2–E1M5)       | Complete    | 2026-08-27 | Registry, progression, E1M1 reworked, E1M2–E1M5 shipped. Five levels, 89 creatures       |
 | G7. Boss                      | Complete    | 2026-08-27 | The Matriarch: two phases, new silhouette, in E1M5's nest                                |
 | G8. Music                     | Complete    | 2026-08-22 | Tone.js; composed 72-bar track, six sections; M mutes, `[` `]` set volume, persisted     |
-| G9. Mobile controls           | Not Started | —          | The next piece of work                                                                   |
+| Gunplay pass                  | In Progress | 2026-12-14 | Weapon feel and jobs first; the Sprinkler, Ice Melter and Salt Lick follow               |
+| G9. Mobile controls           | Not Started | —          | —                                                                                        |
 | G10. Polish                   | Not Started | —          | —                                                                                        |
 | Final. DNS cutover            | Not Started | —          | Blocked on the friend who controls DNS                                                   |
 
@@ -53,19 +54,22 @@ has played the change yet.
 
 ## Next up, in the order I would do it
 
-1. **Play it again, now that it is whole.** Specifically the Matriarch, the
+1. **The rest of the gunplay pass.** Three new weapons, approved and not yet
+   built: the Sprinkler, the Ice Melter and the Salt Lick. They start once the
+   feel and jobs of the first two have merged.
+2. **Play it again, now that it is whole.** Specifically the Matriarch, the
    level transitions, and the ending — none of those existed when it was last
    played. The transitions and `advance()` are still verified by reading only:
    `world/scene.ts` and `campaign.ts` were extracted so the testable parts could
    leave `main.ts`, but `main.ts` itself has no unit tests and is ~750 lines.
-2. **G9, mobile controls.** The most tractable remaining phase without a device
+3. **G9, mobile controls.** The most tractable remaining phase without a device
    in hand: the touch-to-action mapping is pure logic and can be unit tested the
    way `moveVector` already is. Only the on-screen layout needs eyes.
-3. **G10, polish.** Undefined. Worth deciding what it means before starting.
-4. **Listen to the music.** Still never heard by anyone. It was composed without
+4. **G10, polish.** Undefined. Worth deciding what it means before starting.
+5. **Listen to the music.** Still never heard by anyone. It was composed without
    audio out and the mix levels are guesses. This needs Jackson; an agent cannot
    do it.
-5. **The DNS cutover.** Still the only thing between the game and a real address
+6. **The DNS cutover.** Still the only thing between the game and a real address
    with HTTPS, and still blocked on the friend who controls DNS.
 
 ## Handoff notes

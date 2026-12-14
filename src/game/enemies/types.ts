@@ -35,7 +35,8 @@ export interface EnemyDef {
    * pool.
    *
    * Past the commit point the creature still takes the damage and can still
-   * be killed mid-swing; it just cannot have the swing taken off it.
+   * be killed mid-swing; short of a `breakAt` volley it just cannot have the
+   * swing taken off it.
    */
   commitAt: number
   /**

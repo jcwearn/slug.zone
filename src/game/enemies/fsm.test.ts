@@ -275,8 +275,8 @@ const FIGHTS_BACK: Record<string, number> = {
   slimebloat: 0.9,
   brute: 0.8,
   shellback: 0.7,
-  // Seven hundred health: she is never in any danger of dying before she has
-  // answered.
+  // Far more health than anything else in the roster: she is never in any
+  // danger of dying before she has answered.
   matriarch: 0.95,
 }
 

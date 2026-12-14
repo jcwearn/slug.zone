@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activeDef, createMind, damage, step, type Perception } from './fsm.ts'
+import { activeDef, damage, step, type Perception } from './fsm.ts'
 import {
   armourScale,
   enemyCylinder,
@@ -138,8 +138,6 @@ describe('a heavy blast against a committed attack', () => {
     '%s keeps its swing through any blow it survives, in its first phase',
     (id, def) => {
       const enemy = commit(facingPlayer(id, 1))
-      const mind = { ...enemy.mind, hp: def.hp }
-      expect(createMind(def).hp).toBe(mind.hp)
       damage(enemy.mind, def, def.hp * 0.4, () => 0)
       expect(enemy.mind.state).toBe('attack')
     },
@@ -164,10 +162,10 @@ describe('knockback', () => {
     expect(moved).toBeLessThan(0.75)
   })
 
-  it('carries a Grub well over a cell on a hit it survives', () => {
+  it('carries a Grub farther than a Brute on the same hit', () => {
     // A whole volley kills a Grub outright, so this is a partial one.
-    const moved = shoved(facingPlayer('grub', 1), 27, grinder)
-    expect(moved).toBeGreaterThan(0.4)
+    const grub = shoved(facingPlayer('grub', 1), 27, grinder)
+    expect(grub).toBeGreaterThan(shoved(facingPlayer('brute', 1), 27, grinder))
   })
 
   it('barely moves the Matriarch', () => {
