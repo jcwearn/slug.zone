@@ -27,7 +27,7 @@ import type { LevelSource } from '../types.ts'
 const level: LevelSource = {
   id: 'e1m5',
   name: 'The Nest',
-  music: 'cellar',
+  music: 'nest',
   cellSize: 4,
   wallHeight: 4,
   floorTex: 'damp',

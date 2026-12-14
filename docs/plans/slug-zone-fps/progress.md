@@ -16,7 +16,7 @@
 | G5. HUD, pickups, progression | Complete    | 2026-08-22 | Pickups, keycards, doors, secrets, exit, Doom tally, best time in localStorage           |
 | G6. Content (E1M2–E1M5)       | Complete    | 2026-08-27 | Registry, progression, E1M1 reworked, E1M2–E1M5 shipped. Five levels, 89 creatures       |
 | G7. Boss                      | Complete    | 2026-08-27 | The Matriarch: two phases, new silhouette, in E1M5's nest                                |
-| G8. Music                     | Complete    | 2026-12-14 | Tone.js chip voices; E1M1 song, others to come; M mutes, `[` `]` set volume, persisted   |
+| G8. Music                     | Complete    | 2026-12-14 | Tone.js chip voices; a song per level; M mutes, `[` `]` set volume, persisted            |
 | Gunplay pass                  | In Progress | 2026-12-14 | Weapon feel and jobs, then the Sprinkler; the Ice Melter and Salt Lick follow            |
 | World repaint                 | Complete    | 2026-12-14 | Palette textures, per-level themes, baked lamp light, banded fog, palette pass, props    |
 | G9. Mobile controls           | Not Started | —          | —                                                                                        |
@@ -30,7 +30,7 @@ gave the Salt Shaker and the Grinder their own feel and job, and the second adde
 the Sprinkler. The art pass has begun: the world is repainted with a locked
 125-colour palette, a look per level, wall lamps over a low ambient light, and
 props nothing collides with. New slug and snail models to replace the six
-creatures come next. 899 tests across 47 test files. The six open PRs on the repo
+creatures come next. 964 tests across 49 test files. The six open PRs on the repo
 are all dependabot
 bumps against the deleted 2019 browserify tree and can be closed unread.
 
@@ -215,10 +215,10 @@ make one. The second was hand-written death metal on one 72-bar track, which was
 abrasive to listen to for long.
 
 It is now a four-voice chip set playing hand-written songs, one file each under
-`audio/songs/`. Only E1M1's exists (`cellar`, 52 bars at 132, 94.5s), and every
-level names it until the E1M2–E1M5 songs are written. A new song is a new file,
-a line in `audio/songs/index.ts`, and that id in the level. `CLAUDE.md` says how
-the clash check and the loudness target work.
+`audio/songs/`, one per level: `cellar`, `sorting`, `brine` (shuffled), `cold`
+and `nest`. Each takes up the six notes `cellar` opens on, in its own key and
+rhythm. A new song is a new file, a line in `audio/songs/index.ts`, and that id
+in the level. `CLAUDE.md` says how the clash check and the loudness target work.
 
 ### Deploy and infra
 

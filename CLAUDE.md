@@ -346,9 +346,13 @@ of `audio/notation.ts`: melody strings, chord charts, and bass, arpeggio and
 drum patterns. There is no seed and no randomness. To change how a song sounds,
 change its notes; a level picks its song by the `music` id, which
 `audio/songs/index.ts` maps. `/sound-test/` lists everything in that registry
-with play and stop, for listening on a preview link; nothing links to it. An earlier generator picked scale degrees at random
-and passed every test written for it while sounding like nothing, so the tests
-hold structure and catch typos, and only listening says whether a tune is good.
+with play and stop, for listening on a preview link; nothing links to it. Every
+level's song takes up the six notes The Damp Cellar opens on, in its own key
+and rhythm, and `songs.test.ts` holds it. A song's `swing` shuffles it at
+playback; the notes are written straight. An earlier generator picked scale
+degrees at random and passed every test written for it while sounding like
+nothing, so the tests hold structure and catch typos, and only listening says
+whether a tune is good.
 
 `songs.test.ts` fails on a lead, harmony or bass note held a semitone from
 another channel. A clash that is meant goes in that song's `allowedClashes`,

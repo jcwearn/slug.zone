@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bassLine, chart, drums, melody, midi, midiToHz } from './notation.ts'
+import { bassLine, chart, drums, melody, midi, midiToHz, offbeats } from './notation.ts'
 
 describe('melody strings', () => {
   it('reads pitch, carried length, rest, slide and accent', () => {
@@ -27,6 +27,16 @@ describe('patterns', () => {
   it('refuses a drum or bass pattern that is not sixteen steps', () => {
     expect(() => drums([{ kick: 'X...X...X...X..' }])).toThrow('pattern is 15 steps')
     expect(() => bassLine(chart('Am'), 'R...R...R...R....', 40, 1)).toThrow('pattern is 17 steps')
+  })
+
+  it('stabs a chord on the off-beats, third then fifth', () => {
+    const notes = offbeats(chart('Am'), midi('a3'), 1).events
+    expect(notes.map((n) => [n.step, n.pitch])).toEqual([
+      [2, midi('c4')],
+      [6, midi('e4')],
+      [10, midi('c4')],
+      [14, midi('e4')],
+    ])
   })
 
   it('walks into the next chord from a semitone below', () => {
