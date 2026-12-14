@@ -33,6 +33,15 @@ const NOISE: Record<DrumVoice, { period: number; decay: number; level: number }>
   crash: { period: 32, decay: 1.1, level: 0.35 },
 }
 
+/**
+ * How late a note may arrive and still be played. A stalled main thread delivers
+ * several at once; Tone moves each past time up to now, and two on one voice at
+ * the same instant make it throw. This has to stay under one sixteenth, so two
+ * notes of a voice cannot both pass, and above the few milliseconds by which an
+ * offline render calls every note late.
+ */
+const LATE_SECONDS = 0.05
+
 /** How long each noise loop runs before it repeats. */
 const NOISE_SECONDS = 1.5
 
@@ -171,7 +180,9 @@ export function createBand(startLevel: number): Band {
       play: (time: number, item: T) => void,
     ): Tone.Part => {
       const scheduled = new Tone.Part(
-        (time, item) => play(time, item as T),
+        (time, item) => {
+          if (time >= Tone.getContext().currentTime - LATE_SECONDS) play(time, item as T)
+        },
         items.map((item) => [at(item.step), item] as [string, T]),
       )
       scheduled.loop = true
