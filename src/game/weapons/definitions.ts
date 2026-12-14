@@ -1,7 +1,7 @@
 import type { WeaponDef } from './types.ts'
 
 /**
- * The salt arsenal. Only the first two are implemented; the rest land in G6.
+ * The salt arsenal.
  *
  * Numbers are tuned against the 60Hz fixed step, so a cooldown is always a
  * whole number of ticks give or take a millisecond -- a cooldown that lands
@@ -19,6 +19,8 @@ export const WEAPONS: Record<string, WeaponDef> = {
     // 23 ticks, about 31 damage a second. Much faster and it does everything
     // the rest of the arsenal can, with no ammo to run out of.
     cooldown: 0.3833,
+    spinUp: 0,
+    bloom: null,
     pellets: 1,
     spread: 0.012,
     damage: 12,
@@ -41,6 +43,8 @@ export const WEAPONS: Record<string, WeaponDef> = {
     ammo: 'coarse',
     ammoPerShot: 1,
     cooldown: 0.8,
+    spinUp: 0,
+    bloom: null,
     pellets: 8,
     spread: 0.14,
     // Per pellet. All eight landing is 72, which two-shots a Slimebloat and
@@ -58,6 +62,37 @@ export const WEAPONS: Record<string, WeaponDef> = {
     // the Matriarch hardly at all.
     knockback: 0.0018,
     crank: true,
+  },
+
+  sprinkler: {
+    id: 'sprinkler',
+    name: 'Sprinkler',
+    slot: 3,
+    ammo: 'fine',
+    ammoPerShot: 1,
+    // Six ticks, ten grains a second.
+    cooldown: 0.1,
+    spinUp: 0.15,
+    // Accurate for a tap, a hose when held: distance is answered by letting go.
+    bloom: { spread: 0.09, open: 1, close: 0.3 },
+    pellets: 1,
+    spread: 0.02,
+    // Each grain lands as its own hit and rolls pain, which is what pins a
+    // Grub. `commitAt` still protects a wind-up that has gone far enough.
+    damage: 5,
+    range: 24,
+    falloff: 0.5,
+    automatic: true,
+    raiseTime: 0.3,
+    // Small and quick: at ten shots a second anything larger piles up into a
+    // view that never comes back down.
+    recoil: { kick: 0.45, recover: 14, climb: 0.006 },
+    // Longer than the gap between shots, so they run into one steady judder.
+    shake: { pixels: 1, seconds: 0.11 },
+    flash: { size: 0.032, colour: 0xd0ecff },
+    grain: { size: 0.03, count: 5, travel: 0.05, scatter: 0.008, colour: 0xd6efff, gravity: 1 },
+    knockback: 0,
+    crank: false,
   },
 }
 

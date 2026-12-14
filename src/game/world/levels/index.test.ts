@@ -34,3 +34,20 @@ describe('the level registry', () => {
     expect(nextLevel('nonsense')).toBeNull()
   })
 })
+
+// The approved gunplay plan: the Sprinkler is found on E1M2, and there is fine
+// salt for it on every level from there.
+describe('where the Sprinkler and its salt are', () => {
+  const items = (id: string) => levelById(id)!.entities.map((e) => e.item)
+
+  it('puts the weapon on E1M2 and nowhere else', () => {
+    expect(LEVELS.filter((l) => items(l.id).includes('sprinkler')).map((l) => l.id)).toEqual([
+      'e1m2',
+    ])
+  })
+
+  it('puts fine salt on E1M2 to E1M5', () => {
+    const salted = LEVELS.filter((l) => items(l.id).some((i) => i === 'fine' || i === 'finebag'))
+    expect(salted.map((l) => l.id)).toEqual(['e1m2', 'e1m3', 'e1m4', 'e1m5'])
+  })
+})

@@ -27,6 +27,12 @@ export interface Arsenal {
   timer: number
   /** Seconds until the weapon can fire again. */
   cooldown: number
+  /** Set by `fire` when the trigger is held on a weapon able to shoot. */
+  pulled: boolean
+  /** Seconds the trigger has been held without a break. */
+  spin: number
+  /** How far the cone has opened, 0 to 1. */
+  bloom: number
 }
 
 export const LOWER_TIME = 0.14
@@ -41,6 +47,9 @@ export function createArsenal(): Arsenal {
     phase: 'ready',
     timer: 0,
     cooldown: 0,
+    pulled: false,
+    spin: 0,
+    bloom: 0,
   }
 }
 
@@ -116,7 +125,37 @@ export function cycleWeapon(arsenal: Arsenal, direction: 1 | -1): boolean {
   return selectWeapon(arsenal, next.id)
 }
 
+/** Float error in a sum of fixed steps, which would otherwise cost a tick. */
+const EPSILON = 1e-9
+
+const spunUp = (arsenal: Arsenal, def: WeaponDef) => arsenal.spin >= def.spinUp - EPSILON
+
+/** The spread cone's half-angle right now, radians. */
+export function spreadNow(arsenal: Arsenal): number {
+  const def = definition(arsenal)
+  if (!def.bloom) return def.spread
+  return def.spread + (def.bloom.spread - def.spread) * arsenal.bloom
+}
+
+/**
+ * Wind the spin-up and the bloom on by one tick.
+ *
+ * The bloom opens only once the weapon is spun up, so the first grain leaves at
+ * the tight end of the cone. Letting go loses the spin at once and closes the
+ * cone over `close` seconds.
+ */
+function tickTrigger(arsenal: Arsenal, dt: number): void {
+  const def = definition(arsenal)
+  if (def.bloom) {
+    if (!arsenal.pulled) arsenal.bloom = Math.max(0, arsenal.bloom - dt / def.bloom.close)
+    else if (spunUp(arsenal, def)) arsenal.bloom = Math.min(1, arsenal.bloom + dt / def.bloom.open)
+  }
+  arsenal.spin = arsenal.pulled ? arsenal.spin + dt : 0
+  arsenal.pulled = false
+}
+
 export function tickArsenal(arsenal: Arsenal, dt: number): void {
+  tickTrigger(arsenal, dt)
   arsenal.cooldown = Math.max(0, arsenal.cooldown - dt)
 
   if (arsenal.phase === 'ready') return
@@ -129,6 +168,8 @@ export function tickArsenal(arsenal: Arsenal, dt: number): void {
     // switch read as a swap rather than a teleport.
     if (arsenal.pending) arsenal.current = arsenal.pending
     arsenal.pending = null
+    // The cone belongs to the weapon put away.
+    arsenal.bloom = 0
     arsenal.phase = 'raising'
     arsenal.timer = definition(arsenal).raiseTime
     return
@@ -142,7 +183,7 @@ export function tickArsenal(arsenal: Arsenal, dt: number): void {
   arsenal.cooldown = Math.max(0, arsenal.cooldown - overshoot)
 }
 
-export type FireRefusal = 'cooldown' | 'switching' | 'no-ammo'
+export type FireRefusal = 'cooldown' | 'switching' | 'no-ammo' | 'spinning'
 
 export interface FireResult {
   fired: boolean
@@ -154,7 +195,8 @@ export interface FireResult {
 }
 
 /**
- * Attempt to fire.
+ * Attempt to fire. Call it on every tick the trigger is held: that is how a
+ * spin-up and a bloom know it has not been let go.
  *
  * `rng` is passed in rather than reached for, so a shot is reproducible: the
  * same arsenal state and the same seed produce the same pellet pattern. That
@@ -164,22 +206,26 @@ export function fire(arsenal: Arsenal, rng: () => number): FireResult {
   if (arsenal.phase === 'lowering' || arsenal.phase === 'raising') {
     return { fired: false, reason: 'switching' }
   }
-  if (arsenal.cooldown > 0) return { fired: false, reason: 'cooldown' }
-
   const def = definition(arsenal)
-  if (!hasAmmoFor(arsenal, def)) return { fired: false, reason: 'no-ammo' }
+  const loaded = hasAmmoFor(arsenal, def)
+  // Ahead of the cooldown, so a tick spent waiting on it still counts as held.
+  if (loaded) arsenal.pulled = true
+  if (arsenal.cooldown > 0) return { fired: false, reason: 'cooldown' }
+  if (!loaded) return { fired: false, reason: 'no-ammo' }
+  if (!spunUp(arsenal, def)) return { fired: false, reason: 'spinning' }
 
   if (def.ammo !== null) arsenal.ammo[def.ammo] -= def.ammoPerShot
   arsenal.cooldown = def.cooldown
   arsenal.phase = 'firing'
   arsenal.timer = Math.min(def.cooldown, 0.08)
 
+  const spread = spreadNow(arsenal)
   const angles: number[] = []
   for (let i = 0; i < def.pellets; i++) {
     // Single-pellet weapons still get a little wander, but a shotgun's first
     // pellet is dead centre so point-blank aim is honest.
     if (def.pellets > 1 && i === 0) angles.push(0)
-    else angles.push((rng() * 2 - 1) * def.spread)
+    else angles.push((rng() * 2 - 1) * spread)
   }
 
   return {

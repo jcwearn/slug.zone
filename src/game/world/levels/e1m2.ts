@@ -71,6 +71,10 @@ const level: LevelSource = {
     // are already in that sightline.
     { type: 'player', x: 2.5, z: 2.5, angle: -Math.PI / 2 },
 
+    // In the spawn room, in sight from the start and beside the way out, so it
+    // can be in hand before the first Grubs arrive: they are what it answers.
+    { type: 'pickup', item: 'sprinkler', x: 3.5, z: 3.5 },
+
     // The corridor. Two Grubs come at you down a one-cell channel where there
     // is nowhere to sidestep to, which is the cheapest possible lesson in what
     // the Grub now does since it started biting.
@@ -127,6 +131,12 @@ const level: LevelSource = {
     { type: 'pickup', item: 'armourshard', x: 3.5, z: 12.5 },
     { type: 'pickup', item: 'health', x: 2.5, z: 13.5 },
     { type: 'pickup', item: 'coarse', x: 18.5, z: 17.5 },
+
+    // Fine salt for the Sprinkler: one in the hall, one by the pillars on the
+    // sorting floor, and a bag in the limb with the card.
+    { type: 'pickup', item: 'fine', x: 14.5, z: 2.5 },
+    { type: 'pickup', item: 'fine', x: 11.5, z: 16.5 },
+    { type: 'pickup', item: 'finebag', x: 2.5, z: 20.5 },
 
     // Behind the panel at (10,6): the pocket is two cells and worth the walk.
     { type: 'pickup', item: 'medkit', x: 8.5, z: 6.5 },

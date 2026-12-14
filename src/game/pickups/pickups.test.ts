@@ -248,3 +248,30 @@ describe('resetPickups', () => {
     expect(pickups.map((p) => p.taken)).toEqual([false, false])
   })
 })
+
+// The approved gunplay plan: the Sprinkler arrives with 40 fine, and fine salt
+// comes as 20 and as 50.
+describe('the Sprinkler and its fine salt', () => {
+  const collector = () => ({
+    health: createHealth(),
+    arsenal: createArsenal(),
+    keys: new Set<string>(),
+  })
+
+  it('arrives loaded with 40 and goes into the hand', () => {
+    const into = collector()
+    collect(ITEMS.sprinkler, into)
+    expect(into.arsenal.owned.has('sprinkler')).toBe(true)
+    expect(into.arsenal.ammo.fine).toBe(40)
+    expect(into.arsenal.pending).toBe('sprinkler')
+  })
+
+  it.each([
+    ['fine', 20],
+    ['finebag', 50],
+  ])('%s tops fine salt up by %i', (item, amount) => {
+    const into = collector()
+    collect(ITEMS[item], into)
+    expect(into.arsenal.ammo.fine).toBe(amount)
+  })
+})

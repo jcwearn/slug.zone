@@ -77,6 +77,9 @@ export function carryInto(health: PlayerHealth, arsenal: Arsenal, keys: Set<stri
   arsenal.phase = 'ready'
   arsenal.timer = 0
   arsenal.cooldown = 0
+  arsenal.pulled = false
+  arsenal.spin = 0
+  arsenal.bloom = 0
 
   keys.clear()
 }

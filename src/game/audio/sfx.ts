@@ -123,6 +123,44 @@ export function playGrinderBlast(variation = 0): void {
   thump.stop(now + 0.22)
 }
 
+/**
+ * The Sprinkler: one grain's worth of a ticking hiss.
+ *
+ * Shorter than the gap between shots, so ten a second are heard as separate
+ * ticks rather than one wash of noise.
+ */
+export function playSprinklerTick(variation = 0): void {
+  const a = audio()
+  if (!a) return
+  const { ac, out, now } = a
+  const src = noiseSource(ac)
+  if (!src) return
+
+  const filter = ac.createBiquadFilter()
+  filter.type = 'highpass'
+  filter.frequency.value = 4200 + variation * 900
+
+  const gain = ac.createGain()
+  gain.gain.setValueAtTime(0.0001, now)
+  gain.gain.exponentialRampToValueAtTime(0.34, now + 0.003)
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.06)
+
+  // The tick of the head's ratchet under the spray.
+  const tick = ac.createOscillator()
+  tick.type = 'square'
+  tick.frequency.value = 1900 + variation * 200
+  const tickGain = ac.createGain()
+  tickGain.gain.setValueAtTime(0.07, now)
+  tickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.012)
+
+  src.connect(filter).connect(gain).connect(out)
+  tick.connect(tickGain).connect(out)
+  src.start(now)
+  src.stop(now + 0.07)
+  tick.start(now)
+  tick.stop(now + 0.015)
+}
+
 /** A grain hitting stone: very short, bright, quiet. */
 export function playImpact(): void {
   const a = audio()

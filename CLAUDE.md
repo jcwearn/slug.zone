@@ -243,7 +243,17 @@ creature from 3 cells and from 12, scoring seconds plus health lost, and holds
 that every weapon wins somewhere and none wins everywhere. Averaging the two
 distances together hides the Salt Shaker's job, which is the long one. A new
 weapon has to earn its place in that matrix; a number that makes it fail is the
-weapon's problem before it is the test's.
+weapon's problem before it is the test's. A creature that comes in numbers needs
+a pack in the matrix: the Sprinkler wins nothing one on one, because a single
+Grub dies to one Grinder blast before it has spun up. Its fight is the swarm of
+six, which it pins while the others are being chewed.
+
+**`fire()` is called on EVERY tick the trigger is held, refused or not.** That
+call is how the arsenal knows the trigger is down: it feeds the Sprinkler's
+spin-up and bloom, which `tickArsenal` winds on and lets go of. A caller that
+checks the cooldown itself and only calls `fire` when it expects a shot never
+spins the weapon up. Anything new that resets the arsenal in place has to clear
+`pulled`, `spin` and `bloom`, as `carryInto` does.
 
 **Picking up a new weapon switches to it** through `takeUp`, which unlike a key
 press is never refused. Ammo and duplicates do not switch.

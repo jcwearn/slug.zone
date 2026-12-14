@@ -11,6 +11,7 @@ import {
   LOWER_TIME,
   selectSlot,
   selectWeapon,
+  spreadNow,
   takeUp,
   tickArsenal,
   type Arsenal,
@@ -319,5 +320,87 @@ describe('taking up a found weapon', () => {
     takeUp(arsenal, 'grinder')
     advance(arsenal, 1)
     expect(arsenal.current).toBe('saltshaker')
+  })
+})
+
+// The Sprinkler's numbers are the approved gunplay plan's: a 0.15 s spin-up, a
+// grain every 0.1 s, and a cone opening from 0.02 to 0.09 over 1 s of fire that
+// closes again in 0.3 s. At 60 ticks a second.
+describe('the sprinkler', () => {
+  /** Every draw at the top of the range, so a shot's angle is the cone's edge. */
+  const edge = () => 1
+
+  beforeEach(() => {
+    giveWeapon(arsenal, 'sprinkler')
+    takeUp(arsenal, 'sprinkler')
+    advance(arsenal, 1)
+    addAmmo(arsenal, 'fine', 200)
+  })
+
+  /** Hold the trigger for `ticks`, noting which of them fired and at what angle. */
+  const hold = (ticks: number) => {
+    const shots: { tick: number; angle: number }[] = []
+    for (let tick = 0; tick < ticks; tick++) {
+      const result = fire(arsenal, edge)
+      if (result.fired) shots.push({ tick, angle: result.angles![0] })
+      tickArsenal(arsenal, STEP)
+    }
+    return shots
+  }
+  const release = (ticks: number) => {
+    for (let tick = 0; tick < ticks; tick++) tickArsenal(arsenal, STEP)
+  }
+
+  it('spins for 0.15 s before the first grain, then fires every 0.1 s', () => {
+    expect(hold(34).map((s) => s.tick)).toEqual([9, 15, 21, 27, 33])
+  })
+
+  it('loses the spin when the trigger is let go', () => {
+    expect(hold(8)).toEqual([])
+    release(1)
+    expect(hold(10).map((s) => s.tick)).toEqual([9])
+  })
+
+  it('spins up again after every release, not only the first', () => {
+    hold(40)
+    release(20)
+    expect(hold(16).map((s) => s.tick)).toEqual([9, 15])
+  })
+
+  it('takes one round of fine salt per grain', () => {
+    hold(34)
+    expect(arsenal.ammo.fine).toBe(195)
+  })
+
+  it('refuses a dry trigger as empty rather than spinning it up', () => {
+    arsenal.ammo.fine = 0
+    expect(fire(arsenal, edge)).toMatchObject({ fired: false, reason: 'no-ammo' })
+  })
+
+  it('opens the cone from 0.02 to 0.09 over a second of fire', () => {
+    const shots = hold(9 + 60 + 6 * 5 + 1)
+    const at = (tick: number) => shots.find((s) => s.tick === tick)!.angle
+    expect(at(9)).toBeCloseTo(0.02, 9)
+    // Half a second in, half way open.
+    expect(at(9 + 30)).toBeCloseTo(0.055, 9)
+    expect(at(9 + 60)).toBeCloseTo(0.09, 9)
+    // And no further, however long it is held.
+    expect(at(9 + 90)).toBeCloseTo(0.09, 9)
+  })
+
+  it('closes the cone again over 0.3 s off the trigger', () => {
+    hold(9 + 120)
+    release(9)
+    expect(spreadNow(arsenal)).toBeCloseTo(0.055, 9)
+    release(9)
+    expect(spreadNow(arsenal)).toBeCloseTo(0.02, 9)
+  })
+
+  it('does not hand an open cone back after a switch away and back', () => {
+    hold(9 + 60)
+    selectWeapon(arsenal, 'saltshaker')
+    release(9)
+    expect(arsenal.current).toBe('saltshaker')
+    expect(arsenal.bloom).toBe(0)
   })
 })

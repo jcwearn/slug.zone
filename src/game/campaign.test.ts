@@ -109,4 +109,15 @@ describe('carryInto', () => {
     expect(arsenal.timer).toBe(0)
     expect(arsenal.cooldown).toBe(0)
   })
+
+  it('lets go of a trigger held through the exit', () => {
+    // The approved gunplay plan's Sprinkler spins up and widens. Arriving
+    // already spun up with an open cone would skip the one and keep the other.
+    const { health, arsenal, keys } = inProgress()
+    arsenal.pulled = true
+    arsenal.spin = 1
+    arsenal.bloom = 1
+    carryInto(health, arsenal, keys)
+    expect(arsenal).toMatchObject({ pulled: false, spin: 0, bloom: 0 })
+  })
 })

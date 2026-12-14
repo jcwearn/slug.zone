@@ -5,9 +5,9 @@ import type { ItemDef } from './types.ts'
  * Everything you can pick up off the floor.
  *
  * The catalogue is deliberately limited to what the arsenal can actually use
- * today -- there is no `fine`, `brine` or `licks` ammo here, because the two
- * shipped weapons are a Salt Shaker with no ammo pool at all and a Grinder that
- * eats `coarse`. An item that tops up a pool nothing spends is a pickup that
+ * today -- there is no `brine` or `licks` ammo here, because the shipped
+ * weapons are a Salt Shaker with no ammo pool at all, a Grinder that eats
+ * `coarse` and a Sprinkler that eats `fine`. An item that tops up a pool nothing spends is a pickup that
  * silently refuses itself, which reads as a broken pickup.
  *
  * Nothing restores a bar in one go. A single item that fills you to the cap
@@ -76,6 +76,33 @@ export const ITEMS: Record<string, ItemDef> = {
     name: 'THE GRINDER',
     effect: { kind: 'weapon', weapon: 'grinder', ammo: 'coarse', amount: 8 },
     color: 0x9aa0a8,
+    height: 0.2,
+    shape: 'gun',
+  },
+
+  fine: {
+    id: 'fine',
+    name: 'FINE SALT',
+    effect: { kind: 'ammo', ammo: 'fine', amount: 20 },
+    color: 0xdcecf4,
+    height: 0.12,
+    shape: 'box',
+  },
+
+  finebag: {
+    id: 'finebag',
+    name: 'BAG OF FINE',
+    effect: { kind: 'ammo', ammo: 'fine', amount: 50 },
+    color: 0xb4d4ea,
+    height: 0.18,
+    shape: 'box',
+  },
+
+  sprinkler: {
+    id: 'sprinkler',
+    name: 'THE SPRINKLER',
+    effect: { kind: 'weapon', weapon: 'sprinkler', ammo: 'fine', amount: 40 },
+    color: 0x6fb8d8,
     height: 0.2,
     shape: 'gun',
   },
