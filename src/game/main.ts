@@ -32,9 +32,9 @@ import {
   makeNoise,
   targetable,
   type Enemy,
+  type Tell,
 } from './enemies/enemy.ts'
 import { updateCreatures } from './enemies/creatures.ts'
-import type { Tell } from './enemies/enemy.ts'
 import { poseEnemy } from './enemies/render.ts'
 import { isAlive, shrivelled } from './enemies/fsm.ts'
 import { nearestHit, verticalAutoAim, type HitCandidate } from './enemies/hitscan.ts'
