@@ -75,7 +75,8 @@ def)` -- `step`, `damage` and `armourScale` all do, which is what stops a phase
 change reaching three of the five places that care. Read it before applying
 damage, so the hit that crosses the threshold is still governed by the phase it
 was dealt into. `activeDef` returns the def itself when there is no second
-phase, so it costs the other five creatures nothing.
+phase, so it costs the creatures without one nothing. The Brute has one too:
+below half health its cooldown halves.
 
 Tested two-sided: never engaging and engaging immediately both fail. The
 assertion that matters is on the INTENT rather than on the numbers -- a phase
@@ -104,7 +105,9 @@ such as a spine or a tentacle shrinks everything under it.
 salt crust and the attack glow are uniforms each creature owns, over geometry
 and textures its type shares. `condition()` in `render.ts` decides them, and the
 squash, in one place. A new effect belongs there: swapping a material or
-colouring a shared one reaches every creature of the type. Eyes are outside the
+colouring a shared one reaches every creature of the type. Each move's pose is
+a named amount from `poseChannels`, which `poseEnemy` turns into a roll or a
+reshape; add a new move there and to `MOVES` in `render.test.ts`. Eyes are outside the
 hook so they stay dark through a white flash.
 
 **The Matriarch's two looks are both built up front** and `poseEnemy` shows one,
@@ -126,7 +129,35 @@ the creature becomes unstoppable once it twitches, at 1 the bug is back.
 The one exception is `def.breakAt`: a single volley of that much or more takes
 the swing off the creature at any point, with no pain roll. Only the Brute and
 the Matriarch's second phase have one. It has to stay out of reach of one Salt
-Shaker shot, or the loop above is back.
+Shaker shot, or the loop above is back. A Brute's paw is a wind-up under the
+same rule, its charge is committed from the start, and the breaking volley stops
+both.
+
+**What makes a creature itself is its `habit`.** `EnemyDef.habit` in
+`enemies/definitions.ts` holds each one's numbers; `enemies/fsm.ts` decides what
+it is doing, `enemies/habits.ts` where its feet go while it does it, and
+`orderGroups` there what creatures make of each other (which side each Grub
+takes, who runs, who the Shellback shields). Things that depend on the level
+(whether there is room to charge, or cover to duck into) are worked out outside
+the state machine and passed in.
+
+- A lone Grub runs until it meets company, or has been out of sight for two
+  seconds; after that it fights alone without running again.
+- A Spitter's retreat that the away map cannot serve breaks for whichever
+  direction gains ground, past the player if need be. `habits.test.ts` walks
+  the player at every placed Spitter and fails if one stays put for a second.
+- A Slimebloat does not bite. Its wind-up is a fuse that ends in its death,
+  wherever the player has got to; brine puts it out and keeps it from lighting.
+- A Brute charges only with the player three to eight cells off and open floor
+  beside them, so there is always a way to step aside. Running into a wall
+  dazes it.
+- A Shellback turns slowly, and three hits to its front within a second shut it
+  in, where nothing gets through the front. Ice Melter droplets on the front
+  count as hits, or it would be the one weapon that could not shut it.
+
+Each move announces itself once through `Enemy.tell`, which `updateCreatures`
+reports and `main.ts` plays from `TELLS` in `audio/sfx.ts`. A blow that throws
+the player goes through `pushPlayer`, so walls still stop them.
 
 **Every shot that lands goes through `hitEnemy`.** It applies the damage, starts
 the white flash and pushes the creature by `WeaponDef.knockback` per point of
@@ -136,7 +167,8 @@ a second path to `damage` for a shot would skip the flash and the push. The dead
 do not slide. Two things deliberately do not go through it: a burst calls
 `damage` itself, so it flashes and does not push, and the Ice Melter's droplets
 land through `brineEnemy`, with no flash, no knockback and no pain roll. Twenty
-of those a second would leave a creature white and stuck at the muzzle.
+of those a second would leave a creature white and stuck at the muzzle. A
+droplet on a Shellback's front does count towards shutting it.
 
 **The Ice Melter is the one weapon that is not hitscan.** `weapons/droplets.ts`
 flies its droplets on an arc, and the game, the bot and the duels all launch and
@@ -193,7 +225,7 @@ it is the only rule that depends on where the shot came from.
 
 **Every shot fired goes through `makeNoise`**, hit or miss, and a dry trigger
 does not. A new weapon needs a `noise`, and a new creature type needs a call in
-`CALLS` in `audio/sfx.ts`.
+`CALLS` in `audio/sfx.ts`. A new move needs its sound in `TELLS` there.
 
 **Door state lives on the `Cell`, not on `cell.door`.** `parseLevel` copies the
 legend spec shallowly, so every `D` cell would otherwise share one object -- the

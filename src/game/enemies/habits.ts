@@ -33,6 +33,20 @@ const PINNED = 0.25
 const CHECK = 0.4
 /** How long a pinned Spitter goes sideways before trying to back off again. */
 const ESCAPE = 0.8
+/**
+ * Backing round a corner loses sight of the player, and walking straight back
+ * to look would leave it jittering on the corner while they close.
+ */
+const BACKING = 1
+/** The directions it tries, radians off straight back. */
+const FAN = [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4]
+/**
+ * How far down each it looks, long enough that a way out of a corner counts
+ * even when it starts by passing close to the player, and the least a way must
+ * gain to be worth taking.
+ */
+const LOOK_AHEAD = 2
+const GAIN = 0.1
 /** The nearest the player can be to a cover it waits in. */
 const COVER_CLEAR = 2
 /** It gives up on reaching a cover, or on stepping out of it, after this long. */
@@ -250,10 +264,24 @@ function sniperMove(
     }
   }
 
+  if (mind.contact) enemy.backing = intent.velocity < 0 ? BACKING : 0
+  else if (enemy.backing > 0) {
+    enemy.backing -= dt
+    const fromX = enemy.goalX
+    const fromZ = enemy.goalZ
+    if (Math.hypot(enemy.x - fromX, enemy.z - fromZ) < enemy.def.standoff) {
+      const away = headingAway(level, enemy.x, enemy.z, fromX, fromZ, enemy.def.radius)
+      if (away) return { heading: away, speed }
+    }
+  }
+
   if (intent.velocity < 0) {
+    const out = () =>
+      breakAway(enemy, level, playerX, playerZ, speed) ??
+      strafe(enemy, habit, level, playerX, playerZ, dt)
     if (enemy.escape > 0) {
       enemy.escape -= dt
-      return strafe(enemy, habit, level, playerX, playerZ, dt)
+      return out()
     }
     enemy.retreatTime += dt
     if (enemy.retreatTime >= CHECK) {
@@ -264,7 +292,7 @@ function sniperMove(
       enemy.retreatZ = enemy.z
       enemy.retreatTime = 0
     }
-    return plain.heading ? plain : strafe(enemy, habit, level, playerX, playerZ, dt)
+    return plain.heading ? plain : out()
   }
   enemy.retreatX = enemy.x
   enemy.retreatZ = enemy.z
@@ -275,6 +303,39 @@ function sniperMove(
     return strafe(enemy, habit, level, playerX, playerZ, dt)
   }
   return plain
+}
+
+/**
+ * Where the map has no way to back off, the open direction that gains the most
+ * ground on the player: straight back, or along whatever wall is behind.
+ */
+function breakAway(
+  enemy: Enemy,
+  level: Level,
+  playerX: number,
+  playerZ: number,
+  speed: number,
+): Move | null {
+  const away = Math.atan2(enemy.z - playerZ, enemy.x - playerX)
+  let best: Move | null = null
+  let gained = Math.hypot(enemy.x - playerX, enemy.z - playerZ) + GAIN
+  for (const turn of FAN) {
+    const heading = { x: Math.cos(away + turn), z: Math.sin(away + turn) }
+    const end = moveWithCollision(
+      level,
+      enemy.x,
+      enemy.z,
+      heading.x * LOOK_AHEAD,
+      heading.z * LOOK_AHEAD,
+      enemy.def.radius,
+    )
+    const distance = Math.hypot(end.x - playerX, end.z - playerZ)
+    if (distance > gained) {
+      gained = distance
+      best = { heading, speed }
+    }
+  }
+  return best
 }
 
 /**

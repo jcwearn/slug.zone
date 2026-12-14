@@ -118,6 +118,8 @@ export interface Enemy {
   retreatTime: number
   /** Seconds left of getting out of a corner sideways. */
   escape: number
+  /** Seconds it goes on backing off after losing sight of a player on top of it. */
+  backing: number
   /** Where the shot that just hit it came from. */
   flinched: Spot | null
   /** Cells and seconds left of a sidestep, and seconds until the next. */
@@ -189,6 +191,7 @@ export function spawnEnemy(type: string, x: number, z: number): Enemy {
     retreatZ: z,
     retreatTime: 0,
     escape: 0,
+    backing: 0,
     flinched: null,
     hop: null,
     hopWait: 0,
