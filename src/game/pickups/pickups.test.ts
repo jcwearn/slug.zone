@@ -9,6 +9,7 @@ import {
   type Pickup,
 } from './pickups.ts'
 import { ITEMS } from './definitions.ts'
+import e1m3 from '../world/levels/e1m3.ts'
 import { createHealth } from '../player/health.ts'
 import { createArsenal, tickArsenal, type Arsenal } from '../weapons/arsenal.ts'
 import { PLAYER_RADIUS } from '../engine/collision.ts'
@@ -273,5 +274,36 @@ describe('the Sprinkler and its fine salt', () => {
     const into = collector()
     collect(ITEMS[item], into)
     expect(into.arsenal.ammo.fine).toBe(amount)
+  })
+})
+
+// The approved gunplay plan: brine comes as a jug of 60 and a tank of 150, and
+// the Ice Melter is found on E1M3.
+describe('the Ice Melter and its brine', () => {
+  const collector = () => ({
+    health: createHealth(),
+    arsenal: createArsenal(),
+    keys: new Set<string>(),
+  })
+
+  it('arrives loaded and goes into the hand', () => {
+    const into = collector()
+    collect(ITEMS.icemelter, into)
+    expect(into.arsenal.owned.has('icemelter')).toBe(true)
+    expect(into.arsenal.ammo.brine).toBeGreaterThan(0)
+    expect(into.arsenal.pending).toBe('icemelter')
+  })
+
+  it.each([
+    ['brinejug', 60],
+    ['brinetank', 150],
+  ])('%s tops brine up by %i', (item, amount) => {
+    const into = collector()
+    collect(ITEMS[item], into)
+    expect(into.arsenal.ammo.brine).toBe(amount)
+  })
+
+  it('lies on The Brine Vats', () => {
+    expect(e1m3.entities).toContainEqual(expect.objectContaining({ item: 'icemelter' }))
   })
 })

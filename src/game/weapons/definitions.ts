@@ -42,6 +42,7 @@ export const WEAPONS: Record<string, WeaponDef> = {
     },
     knockback: 0,
     crank: false,
+    droplet: null,
   },
 
   grinder: {
@@ -78,6 +79,7 @@ export const WEAPONS: Record<string, WeaponDef> = {
     // the Matriarch hardly at all.
     knockback: 0.0018,
     crank: true,
+    droplet: null,
   },
 
   sprinkler: {
@@ -117,6 +119,45 @@ export const WEAPONS: Record<string, WeaponDef> = {
     },
     knockback: 0,
     crank: false,
+    droplet: null,
+  },
+
+  icemelter: {
+    id: 'icemelter',
+    name: 'Ice Melter',
+    slot: 4,
+    ammo: 'brine',
+    ammoPerShot: 1,
+    // Three ticks, twenty droplets a second.
+    cooldown: 0.05,
+    spinUp: 0,
+    bloom: null,
+    pellets: 1,
+    spread: 0.05,
+    // What a droplet does on landing. The brine it leaves is the weapon.
+    damage: 1,
+    // Grid units. A droplet is gone once it has flown this far.
+    range: 6,
+    falloff: 1,
+    automatic: true,
+    raiseTime: 0.3,
+    recoil: { kick: 0.15, recover: 14, climb: 0 },
+    shake: { pixels: 0, seconds: 0 },
+    flash: { size: 0.022, colour: 0x8ff0e0 },
+    grain: {
+      size: 0.03,
+      count: 3,
+      travel: 0.06,
+      scatter: 0.1,
+      colour: 0xa8f4ea,
+      gravity: 9,
+      spill: 0,
+    },
+    knockback: 0,
+    crank: false,
+    // Falls about the height of the muzzle over its whole reach, so a level
+    // spray lands on the floor at the end of it.
+    droplet: { speed: 30, gravity: 6 },
   },
 }
 

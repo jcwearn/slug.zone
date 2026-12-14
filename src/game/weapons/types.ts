@@ -78,4 +78,9 @@ export interface WeaponDef {
   knockback: number
   /** Turns a crank through its cooldown and clicks when it can fire again. */
   crank: boolean
+  /**
+   * Fires droplets of brine that fly and fall, or null for a hitscan weapon.
+   * `speed` and `gravity` are world units, per second and per second squared.
+   */
+  droplet: { speed: number; gravity: number } | null
 }

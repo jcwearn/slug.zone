@@ -26,6 +26,7 @@ import { loadSettings, saveSettings, stepVolume, volumePercent } from './save/se
 import { aimDirection, shotEndpoint } from './player/aim.ts'
 import {
   armourScale,
+  brineEnemy,
   burstChain,
   burstDamage,
   enemyCylinder,
@@ -36,8 +37,11 @@ import {
   type Enemy,
 } from './enemies/enemy.ts'
 import { poseEnemy } from './enemies/render.ts'
-import { isAlive } from './enemies/fsm.ts'
-import { nearestHit, verticalAutoAim } from './enemies/hitscan.ts'
+import { isAlive, shrivelled } from './enemies/fsm.ts'
+import { nearestHit, verticalAutoAim, type HitCandidate } from './enemies/hitscan.ts'
+import { Droplets } from './weapons/droplets.ts'
+import { WEAPONS } from './weapons/definitions.ts'
+import { DropletRenderer } from './weapons/dropletrender.ts'
 import { Globs } from './enemies/projectiles.ts'
 import { GlobRenderer } from './enemies/globrender.ts'
 import {
@@ -61,6 +65,8 @@ import {
   playSquelch,
   playGrinderBlast,
   playSprinklerTick,
+  playBrineSpray,
+  playShrivel,
   playImpact,
   playRicochet,
   playDeath,
@@ -97,6 +103,10 @@ const lantern = lightWorld(view.scene)
 
 const tracers = new Tracers()
 view.scene.add(tracers.mesh)
+
+const droplets = new Droplets()
+const dropletRenderer = new DropletRenderer(droplets.items.length)
+view.scene.add(dropletRenderer.mesh)
 
 const globs = new Globs()
 const globRenderer = new GlobRenderer(globs.items.length)
@@ -167,6 +177,8 @@ function expressionNow(): Expression {
   if (turn < -0.02) return 'right'
   return 'neutral'
 }
+/** Counts brined creature-ticks, which paces the sizzle. */
+let sizzleTick = 0
 const viewmodel = new Viewmodel()
 const feel = createFeel()
 
@@ -233,6 +245,7 @@ function beginLevel(): void {
   Object.assign(player, createPlayer(world.level))
 
   globs.clear()
+  droplets.clear()
   notice = { text: '', colour: '' }
   noticeTimer = 0
   snarlTimer = 0
@@ -381,14 +394,11 @@ function shootPellet(angleOffset: number): PelletHit | null {
   // Destructured because a pellet cannot outlive the world it was fired in --
   // nothing between here and the return can swap levels -- and because the
   // scale factor appears a dozen times below.
-  const { level, space, s, live } = world
+  const { level, space, s } = world
   const def = definition(arsenal)
   const raw = aimDirection(player.yaw + angleOffset, player.pitch)
 
-  const targets = targetable(live.map((l) => l.enemy)).map((enemy) => ({
-    target: enemy,
-    cylinder: enemyCylinder(enemy, s, level.wallHeight),
-  }))
+  const targets = liveTargets()
 
   // Y is NOT scaled by cellSize. geometry.ts builds walls from 0 to
   // `wallHeight` while X and Z are multiplied by `cellSize`, so the room is
@@ -470,6 +480,60 @@ function shootPellet(angleOffset: number): PelletHit | null {
     playImpact()
   }
   return null
+}
+
+/** Every living creature with its hit volume, for anything that can strike one. */
+function liveTargets(): HitCandidate<Enemy>[] {
+  return targetable(world.live.map((l) => l.enemy)).map((enemy) => ({
+    target: enemy,
+    cylinder: enemyCylinder(enemy, world.s, world.level.wallHeight),
+  }))
+}
+
+/** Put a volley of brine in the air. It does its damage when it lands. */
+function spray(weapon: WeaponDef, angles: number[]): void {
+  const shooter = {
+    x: player.x,
+    z: player.z,
+    yaw: player.yaw,
+    pitch: player.pitch,
+    eyeY: world.space.eyeY(EYE_HEIGHT + player.eyeOffset),
+  }
+  for (const angle of angles) {
+    droplets.launch(weapon, shooter, angle, world.s, liveTargets(), AUTOAIM_CONE)
+
+    // A short mist off the nozzle. The droplets alone, seen from behind, read
+    // as a single dot rather than as a spray.
+    const aim = aimDirection(player.yaw + angle, player.pitch)
+    const x = player.x * world.s + Math.cos(player.yaw) * 0.35 + aim.x * 0.6
+    const z = player.z * world.s - Math.sin(player.yaw) * 0.35 + aim.z * 0.6
+    const y = shooter.eyeY - 0.22
+    const reach = world.s * 0.8
+    tracers.emitShot(
+      x,
+      y,
+      z,
+      x + aim.x * reach,
+      y + aim.y * reach,
+      z + aim.z * reach,
+      weapon.grain,
+      rng,
+    )
+  }
+}
+
+/** Fly the brine on one tick and land whatever arrives. */
+function landDroplets(dt: number): void {
+  const style = WEAPONS.icemelter.grain
+  for (const outcome of droplets.step(world.level, dt, liveTargets())) {
+    if (outcome.kind === 'hit') {
+      const enemy = outcome.target
+      const wasAlive = isAlive(enemy.mind)
+      brineEnemy(enemy, outcome.damage * armourScale(enemy, player.x, player.z))
+      if (wasAlive && !isAlive(enemy.mind)) playShrivel(rng())
+    }
+    tracers.emitImpact(outcome.x, outcome.y, outcome.z, 0, 0, rng, style, 2)
+  }
 }
 
 /**
@@ -659,12 +723,14 @@ new Loop({
     if (input.isDown('fire')) {
       const result = fire(arsenal, rng)
       if (result.fired) {
-        resolveVolley(result.def!, result.angles!)
+        if (result.def!.droplet) spray(result.def!, result.angles!)
+        else resolveVolley(result.def!, result.angles!)
         viewmodel.onFire(result.def!)
         kickFeel(feel, result.def!)
         snarlTimer = 0.35
         if (result.def!.id === 'grinder') playGrinderBlast(rng())
         else if (result.def!.id === 'sprinkler') playSprinklerTick(rng())
+        else if (result.def!.id === 'icemelter') playBrineSpray(rng())
         else playSaltBlast(rng())
         // Semi-automatic: drop the held flag so the shot needs a fresh click.
         if (!result.def!.automatic) input.releaseFire()
@@ -673,6 +739,10 @@ new Loop({
         input.releaseFire()
       }
     }
+
+    // Before the creature pass, like the shots above, so that a droplet's
+    // kill is still marked when its death is read.
+    landDroplets(dt)
 
     for (const entry of world.live) {
       // Deaths are read BEFORE the machine steps, and that order is the whole
@@ -707,7 +777,7 @@ new Loop({
           world.live.map((l) => l.enemy),
           rng,
         )
-        if (entry.enemy.def.deathBurst) {
+        if (entry.enemy.def.deathBurst && !shrivelled(entry.enemy.mind)) {
           tracers.emitImpact(
             entry.enemy.x * world.s,
             world.space.eyeY(entry.enemy.def.height * 0.5),
@@ -720,7 +790,21 @@ new Loop({
         }
       }
 
+      const wasAlive = isAlive(entry.enemy.mind)
       updateEnemy(entry.enemy, world.level, player.x, player.z, dt, PLAYER_RADIUS)
+      // Alive before its own step and not after means the brine finished it.
+      if (wasAlive && !isAlive(entry.enemy.mind)) playShrivel(rng())
+      // A wisp every fourth tick off anything still brined, corpses excepted.
+      if (entry.enemy.mind.brine > 0 && isAlive(entry.enemy.mind) && ++sizzleTick % 4 === 0) {
+        const { def } = entry.enemy
+        const spread = def.radius * world.s
+        tracers.emitSizzle(
+          entry.enemy.x * world.s + (rng() - 0.5) * spread * 1.6,
+          def.height * world.level.wallHeight * (0.5 + rng() * 0.5),
+          entry.enemy.z * world.s + (rng() - 0.5) * spread * 1.6,
+          rng,
+        )
+      }
       const nowIdle = entry.enemy.mind.state === 'idle'
       if (entry.wasIdle && !nowIdle) playAlert(rng())
       entry.wasIdle = nowIdle
@@ -824,6 +908,7 @@ new Loop({
     tickFeel(feel, dt)
     tracers.update(dt)
     globRenderer.sync(globs, world.s)
+    dropletRenderer.sync(droplets)
   },
 
   render() {

@@ -32,6 +32,20 @@ export interface EnemyMind {
   justDied: boolean
   /** True if that death was a gib. */
   gibbed: boolean
+  /** Seconds of brine left on it. A corpse keeps what it died with. */
+  brine: number
+}
+
+/**
+ * What the Ice Melter leaves behind: a refreshing, non-stacking soak that
+ * damages through plating, never staggers, and slows.
+ */
+export const BRINE = {
+  seconds: 3,
+  /** Damage a second. */
+  dps: 12,
+  /** Fraction of its speed a brined creature keeps. */
+  speed: 0.6,
 }
 
 export interface Perception {
@@ -53,10 +67,21 @@ export function createMind(def: EnemyDef): EnemyMind {
     didStrike: false,
     justDied: false,
     gibbed: false,
+    brine: 0,
   }
 }
 
 export const isAlive = (mind: EnemyMind) => mind.state !== 'dying' && mind.state !== 'dead'
+
+/** Died brined: no burst and no gib. */
+export const shrivelled = (mind: EnemyMind) => !isAlive(mind) && mind.brine > 0
+
+function die(mind: EnemyMind, def: EnemyDef, amount: number): void {
+  mind.state = 'dying'
+  mind.timer = def.dyingTime
+  mind.justDied = true
+  mind.gibbed = mind.brine <= 0 && amount >= def.gibThreshold
+}
 
 /** Can it currently see the player: line of sight, in range, within its cone. */
 export function canSee(def: EnemyDef, perception: Perception): boolean {
@@ -132,10 +157,7 @@ export function damage(mind: EnemyMind, base: EnemyDef, amount: number, rng: () 
   mind.provoked = true
 
   if (mind.hp <= 0) {
-    mind.state = 'dying'
-    mind.timer = def.dyingTime
-    mind.justDied = true
-    mind.gibbed = amount >= def.gibThreshold
+    die(mind, def, amount)
     return
   }
 
@@ -145,6 +167,22 @@ export function damage(mind: EnemyMind, base: EnemyDef, amount: number, rng: () 
     mind.state = 'pain'
     mind.timer = def.painTime
   }
+}
+
+/**
+ * A droplet of brine landing: its own small damage, and the soak.
+ *
+ * Apart from `damage` because it must not roll pain -- at twenty droplets a
+ * second the roll would pin everything in the roster.
+ */
+export function douse(mind: EnemyMind, base: EnemyDef, amount: number): void {
+  if (!isAlive(mind)) return
+  const def = activeDef(mind, base)
+  // Before the damage, so a droplet that kills leaves a brined corpse.
+  mind.brine = BRINE.seconds
+  mind.hp -= amount
+  mind.provoked = true
+  if (mind.hp <= 0) die(mind, def, amount)
 }
 
 export interface Intent {
@@ -171,9 +209,29 @@ const WATCH: Intent = { velocity: 0, turn: true }
  * actually moving it, because movement needs the level and collision.
  */
 export function step(mind: EnemyMind, base: EnemyDef, perception: Perception, dt: number): Intent {
-  const def = activeDef(mind, base)
   mind.didStrike = false
   mind.justDied = false
+
+  const brined = isAlive(mind) && mind.brine > 0
+  if (brined) {
+    // Plating is applied at the shot, so taking this straight off `hp` is what
+    // makes brine go through it.
+    mind.hp -= BRINE.dps * Math.min(dt, mind.brine)
+    // Killed here rather than by a shot, so `justDied` stays up until the next
+    // step, where the caller reads it like any other death.
+    if (mind.hp <= 0) {
+      die(mind, activeDef(mind, base), 0)
+      return HOLD
+    }
+    mind.brine = Math.max(0, mind.brine - dt)
+  }
+
+  const intent = act(mind, base, perception, dt)
+  return brined ? { ...intent, velocity: intent.velocity * BRINE.speed } : intent
+}
+
+function act(mind: EnemyMind, base: EnemyDef, perception: Perception, dt: number): Intent {
+  const def = activeDef(mind, base)
 
   if (mind.state === 'dead') return HOLD
 

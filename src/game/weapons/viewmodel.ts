@@ -25,6 +25,7 @@ export class Viewmodel {
   private readonly grinder: THREE.Group
   private readonly sprinkler: THREE.Group
   private readonly head: THREE.Group
+  private readonly melter: THREE.Group
   private headSpeed = 0
   private readonly flash: THREE.Mesh
   private readonly crosshair = new Crosshair()
@@ -49,7 +50,9 @@ export class Viewmodel {
     this.sprinkler = sprinkler.group
     this.head = sprinkler.head
     this.sprinkler.visible = false
-    this.root.add(this.shaker, this.grinder, this.sprinkler)
+    this.melter = buildIceMelter()
+    this.melter.visible = false
+    this.root.add(this.shaker, this.grinder, this.sprinkler, this.melter)
 
     // Bottom-right, angled in. The offsets are eyeballed against the 320x200
     // target -- at this resolution a few pixels is a large move.
@@ -94,6 +97,7 @@ export class Viewmodel {
     this.shaker.visible = arsenal.current === 'saltshaker'
     this.grinder.visible = arsenal.current === 'grinder'
     this.sprinkler.visible = arsenal.current === 'sprinkler'
+    this.melter.visible = arsenal.current === 'icemelter'
 
     // The head winds up with the trigger and coasts down after it, so the
     // spin-up is seen as well as waited for.
@@ -113,7 +117,9 @@ export class Viewmodel {
           ? [this.grinder, GRINDER_MUZZLE]
           : arsenal.current === 'sprinkler'
             ? [this.sprinkler, SPRINKLER_MUZZLE]
-            : [this.shaker, SHAKER_MUZZLE]
+            : arsenal.current === 'icemelter'
+              ? [this.melter, MELTER_MUZZLE]
+              : [this.shaker, SHAKER_MUZZLE]
       if (this.flash.parent !== host) host.add(this.flash)
       this.flash.position.copy(muzzle)
 
@@ -169,6 +175,7 @@ const FLASH_TIME = 0.06
 const SHAKER_MUZZLE = new THREE.Vector3(0, 0.14, 0)
 const GRINDER_MUZZLE = new THREE.Vector3(0, 0.16, 0)
 const SPRINKLER_MUZZLE = new THREE.Vector3(0, 0.12, -0.03)
+const MELTER_MUZZLE = new THREE.Vector3(0, 0.1, -0.17)
 /** Radians a second at full spin, short of a turn per frame so it reads as turning. */
 const HEAD_SPEED = 17
 /** How fast the head loses that once the trigger is let go, per second. */
@@ -290,6 +297,44 @@ function buildSprinkler(): { group: THREE.Group; head: THREE.Group } {
   // Tipped toward the eye far enough to see the arms go round, not edge-on.
   group.rotation.x = 0.2
   return { group, head }
+}
+
+/** The Ice Melter: a pump sprayer, a squat jug with a long wand. */
+function buildIceMelter(): THREE.Group {
+  const group = new THREE.Group()
+  const jug = metal(0x2fb8aa)
+  const steel = metal(0x8a8f98)
+
+  const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.13, 10), jug)
+  tank.position.set(0, -0.045, 0.01)
+  group.add(tank)
+
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.028, 10), metal(0xe4fbf6))
+  band.position.set(0, -0.045, 0.01)
+  group.add(band)
+
+  const pump = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.07, 6), steel)
+  pump.position.set(0, 0.05, 0.03)
+  group.add(pump)
+  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.016, 0.022), metal(0x1d4a46))
+  handle.position.set(0, 0.088, 0.03)
+  group.add(handle)
+
+  // Points away from the eye, which is what no other weapon's outline does.
+  const wand = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.018, 0.17), steel)
+  wand.position.set(0, 0.095, -0.07)
+  group.add(wand)
+  const nozzle = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.032, 0.035), jug)
+  nozzle.position.set(0, 0.097, -0.165)
+  group.add(nozzle)
+
+  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.07, 0.05), metal(0x1d4a46))
+  grip.position.set(0, -0.14, 0.015)
+  grip.rotation.x = 0.25
+  group.add(grip)
+
+  group.rotation.x = 0.08
+  return group
 }
 
 export const VIEWMODEL_ACCENT = LIME

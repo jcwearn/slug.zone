@@ -17,7 +17,7 @@
 | G6. Content (E1M2–E1M5)       | Complete    | 2026-08-27 | Registry, progression, E1M1 reworked, E1M2–E1M5 shipped. Five levels, 89 creatures       |
 | G7. Boss                      | Complete    | 2026-08-27 | The Matriarch: two phases, new silhouette, in E1M5's nest                                |
 | G8. Music                     | Complete    | 2026-12-14 | Tone.js chip voices; a song per level; M mutes, `[` `]` set volume, persisted            |
-| Gunplay pass                  | In Progress | 2026-12-14 | Weapon feel and jobs, then the Sprinkler; the Ice Melter and Salt Lick follow            |
+| Gunplay pass                  | In Progress | 2026-12-14 | Weapon feel and jobs, the Sprinkler, the Ice Melter; the Salt Lick follows               |
 | World repaint                 | Complete    | 2026-12-14 | Palette textures, per-level themes, baked lamp light, banded fog, palette pass, props    |
 | G9. Mobile controls           | Not Started | —          | —                                                                                        |
 | G10. Polish                   | Not Started | —          | —                                                                                        |
@@ -26,11 +26,11 @@
 ## Where things stand
 
 **Everything through G8 is merged.** After it, the first piece of a gunplay pass
-gave the Salt Shaker and the Grinder their own feel and job, and the second added
-the Sprinkler. The art pass has begun: the world is repainted with a locked
+gave the Salt Shaker and the Grinder their own feel and job, the second added
+the Sprinkler and the third the Ice Melter. The art pass has begun: the world is repainted with a locked
 125-colour palette, a look per level, wall lamps over a low ambient light, and
 props nothing collides with. New slug and snail models to replace the six
-creatures come next. 964 tests across 49 test files. The six open PRs on the repo
+creatures come next. 1026 tests across 50 test files. The six open PRs on the repo
 are all dependabot
 bumps against the deleted 2019 browserify tree and can be closed unread.
 
@@ -64,10 +64,18 @@ still quicker. **Only E1M2 places the weapon**, so a player who dies on E1M3 or
 later restarts without it and the fine salt there goes unused until the next run.
 No person has played it.
 
+The Ice Melter is in slot 4: a short, arcing brine spray that keeps doing damage
+for 3 seconds, ignores the Shellback's plating, slows what it wets, and stops a
+Slimebloat bursting. It lies on the way to the yellow card on E1M3. It is the
+best answer to a Shellback at range and to a Slimebloat inside its burst radius;
+farther out the Grinder still kills a bloat faster. It does nothing useful
+against the Matriarch alone. **Only E1M3 places the weapon**, so a player who
+dies on E1M4 or later restarts without it. No person has played it.
+
 ## Next up, in the order I would do it
 
-1. **The rest of the gunplay pass.** Two new weapons, approved and not yet
-   built: the Ice Melter, then the Salt Lick.
+1. **The rest of the gunplay pass.** One new weapon, approved and not yet
+   built: the Salt Lick.
 2. **Play it again, now that it is whole.** Specifically the Matriarch, the
    level transitions, and the ending — none of those existed when it was last
    played. The transitions and `advance()` are still verified by reading only:
@@ -116,13 +124,15 @@ PLAY_OUT=/tmp/play.txt npx vitest run src/game/playthrough.test.ts && cat /tmp/p
 | ----- | ----- | ----- | ------ | ----------------- | ----- | ------ |
 | E1M1  | 10.3s | 5/15  | 22     | 10.3s             | 5/15  | 22     |
 | E1M2  | 14.6s | 7/16  | 23     | 15.1s             | 6/16  | 33     |
-| E1M3  | 29.8s | 16/19 | 84     | 36.4s             | 12/19 | 141    |
-| E1M4  | 22.8s | 8/18  | 24     | 25.2s             | 6/18  | 45     |
-| E1M5  | 22.5s | 9/21  | 28     | 22.5s             | 8/21  | 42     |
+| E1M3  | 32.4s | 15/19 | 84     | 36.4s             | 12/19 | 141    |
+| E1M4  | 23.8s | 8/18  | 12     | 25.2s             | 6/18  | 45     |
+| E1M5  | 24.0s | 10/21 | 42     | 22.5s             | 8/21  | 42     |
 
 From E1M2 the first run arrives holding the Grinder with 20 coarse salt and uses
 it inside 4 cells, and from E1M3 the Sprinkler with 40 fine, which it takes up
-when it sees three Grubs at once; the second leaves every weapon on the floor.
+when it sees three Grubs at once, and from E1M4 the Ice Melter with 100 brine,
+which it turns on a Slimebloat or a Shellback close by; the second leaves every
+weapon on the floor.
 That swarm rarely comes up on the bot's routes, so these figures say almost
 nothing about the Sprinkler. The duels are what hold it.
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { buildEnemyView, GOOGLY_LIMIT, poseEnemy, type EnemyView } from './render.ts'
 import { hitEnemy, spawnEnemy, updateEnemy } from './enemy.ts'
-import { damage, step } from './fsm.ts'
+import { damage, douse, step } from './fsm.ts'
 import { ENEMIES } from './definitions.ts'
 import { parseLevel } from '../world/level.ts'
 import e1m1 from '../world/levels/e1m1.ts'
@@ -184,6 +184,56 @@ describe.each(Object.keys(ENEMIES))('%s being hit', (id) => {
     for (let t = 0; t < enemy.def.painTime + 0.5; t += STEP) frame()
     // Not back to `resting` exactly: a creature that has woken poses itself.
     expect(height()).toBeGreaterThan(squashed * 1.15)
+  })
+})
+
+/**
+ * The approved gunplay plan: a brined creature pales and shrinks by a tenth,
+ * and dies by shrivelling.
+ */
+describe.each(Object.values(ENEMIES).map((d) => [d.id, d] as const))('%s brined', (id, def) => {
+  const posed = (brined: boolean) => {
+    const enemy = spawnEnemy(id, 3.5, 3.5)
+    const view = buildEnemyView(def)
+    if (brined) douse(enemy.mind, def, 0)
+    poseEnemy(view, enemy, CELL, ROOM, STEP)
+    view.group.updateMatrixWorld(true)
+    return { enemy, view }
+  }
+  const lightness = (view: EnemyView) =>
+    view.skin.map(({ mesh }) => {
+      const { r, g, b } = (mesh.material as THREE.MeshLambertMaterial).color
+      return r + g + b
+    })
+
+  it('is a tenth smaller and paler all over', () => {
+    const dry = posed(false)
+    const wet = posed(true)
+    expect(wet.view.group.scale.y).toBeCloseTo(dry.view.group.scale.y * 0.9, 9)
+    const before = lightness(dry.view)
+    const after = lightness(wet.view)
+    after.forEach((value, i) => expect(value).toBeGreaterThan(before[i]))
+  })
+
+  // CLAUDE.md: a lit mesh gets lamp light only through lightMaterial.
+  it('still takes the lamp light', () => {
+    const hooks = (view: EnemyView) =>
+      view.skin.map(({ mesh }) => (mesh.material as THREE.Material).customProgramCacheKey())
+    expect(hooks(posed(true).view)).toEqual(hooks(posed(false).view))
+  })
+
+  it('draws in as it dies, without going through the floor', () => {
+    const { enemy, view } = posed(true)
+    const width = () => new THREE.Box3().setFromObject(view.group).getSize(new THREE.Vector3()).x
+    const alive = width()
+    damage(enemy.mind, def, 9999, () => 1)
+    for (let t = 0; t < def.dyingTime + 0.5; t += STEP) {
+      step(enemy.mind, def, { distance: 9, hasLineOfSight: false, angleToPlayer: 0 }, STEP)
+      poseEnemy(view, enemy, CELL, ROOM, STEP)
+      expect(lowestPoint(view.group)).toBeGreaterThanOrEqual(-1e-6)
+    }
+    view.group.updateMatrixWorld(true)
+    expect(width()).toBeLessThan(alive * 0.8)
   })
 })
 

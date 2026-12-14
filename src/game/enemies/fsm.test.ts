@@ -5,7 +5,9 @@ import {
   canSee,
   createMind,
   damage,
+  douse,
   isAlive,
+  shrivelled,
   step,
   type EnemyMind,
   type Perception,
@@ -584,5 +586,81 @@ describe('charge', () => {
     }
     expect(onStrike, 'the strike never landed').not.toBeNull()
     expect(onStrike?.velocity).toBe(0)
+  })
+})
+
+// The approved gunplay plan: brine lasts 3 s from the last droplet, does 12
+// damage a second without ever rolling pain, and slows to 60% speed. A creature
+// that dies brined shrivels rather than gibbing.
+describe('brine', () => {
+  const brute = ENEMIES.brute
+  const run = (subject: EnemyMind, def: EnemyDef, seconds: number) => {
+    for (let tick = 0; tick < Math.round(seconds * 60); tick++) step(subject, def, blind, STEP)
+  }
+
+  it('does 12 damage a second for 3 s and then stops', () => {
+    const soaked = createMind(brute)
+    douse(soaked, brute, 1)
+    run(soaked, brute, 1)
+    expect(soaked.hp).toBeCloseTo(80 - 1 - 12, 6)
+    run(soaked, brute, 4)
+    expect(soaked.hp).toBeCloseTo(80 - 1 - 36, 6)
+    expect(soaked.brine).toBe(0)
+  })
+
+  it('is refreshed by each droplet rather than stacked', () => {
+    const soaked = createMind(brute)
+    douse(soaked, brute, 0)
+    douse(soaked, brute, 0)
+    run(soaked, brute, 2)
+    douse(soaked, brute, 0)
+    run(soaked, brute, 2)
+    expect(soaked.hp).toBeCloseTo(80 - 48, 6)
+    expect(soaked.brine).toBeCloseTo(1, 6)
+  })
+
+  it('never staggers, neither landing nor burning', () => {
+    const soaked = createMind(grub)
+    step(soaked, grub, seeing(5), STEP)
+    douse(soaked, grub, 1)
+    for (let tick = 0; tick < 30; tick++) {
+      step(soaked, grub, seeing(5), STEP)
+      expect(soaked.state).not.toBe('pain')
+    }
+  })
+
+  it('slows a creature to 60% of its speed', () => {
+    const soaked = createMind(grub)
+    soaked.state = 'chase'
+    soaked.provoked = true
+    expect(step(soaked, grub, seeing(5), STEP).velocity).toBe(2.4)
+    douse(soaked, grub, 1)
+    expect(step(soaked, grub, seeing(5), STEP).velocity).toBeCloseTo(1.44, 9)
+  })
+
+  it('kills on its own and leaves the death marked for one step', () => {
+    const soaked = createMind(grub)
+    soaked.hp = 1
+    douse(soaked, grub, 0)
+    let ticks = 0
+    while (isAlive(soaked) && ticks++ < 60) step(soaked, grub, blind, STEP)
+    expect(soaked.state).toBe('dying')
+    expect(soaked.justDied).toBe(true)
+    expect(shrivelled(soaked)).toBe(true)
+    step(soaked, grub, blind, STEP)
+    expect(soaked.justDied).toBe(false)
+  })
+
+  it('stops a gib, even from a blow that would have been one', () => {
+    const soaked = createMind(grub)
+    douse(soaked, grub, 1)
+    damage(soaked, grub, grub.gibThreshold, never)
+    expect(soaked.gibbed).toBe(false)
+    expect(shrivelled(soaked)).toBe(true)
+
+    const dry = createMind(grub)
+    damage(dry, grub, grub.gibThreshold, never)
+    expect(dry.gibbed).toBe(true)
+    expect(shrivelled(dry)).toBe(false)
   })
 })
