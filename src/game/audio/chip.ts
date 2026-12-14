@@ -50,7 +50,7 @@ export interface Band {
   setLevel(gain: number): void
   /** Resolves once the room reverb has been generated. */
   ready: Promise<unknown>
-  /** Put a song on the transport, looping. The caller starts the transport. */
+  /** Put a song on the transport. The caller starts the transport. */
   schedule(song: Song): Tone.Part[]
   /** Cut any drum hit still sounding or queued. */
   silence(): void
@@ -189,7 +189,7 @@ export function createBand(startLevel: number): Band {
         },
         items.map((item) => [at(swung(item.step, song.swing)), item] as [string, T]),
       )
-      scheduled.loop = true
+      scheduled.loop = song.loop
       scheduled.loopEnd = at(song.bars * STEPS_PER_BAR)
       scheduled.start(0)
       return scheduled

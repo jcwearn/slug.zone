@@ -24,7 +24,8 @@ import { DEFAULT_MUSIC_VOLUME, MUSIC_MAX_GAIN } from '../save/settings.ts'
 
 let band: Band | null = null
 let parts: Tone.Part[] = []
-let current: Song | null = null
+/** The id asked for, kept while muted so unmuting brings back the right one. */
+let wanted: string | null = null
 let enabled = true
 /** Set once the synth graph has failed, so it is not retried every level. */
 let broken = false
@@ -62,31 +63,51 @@ function fail(error: unknown): void {
 /**
  * Start a track, or switch to another one.
  *
+ * Asking for the track already asked for does nothing, even while it is still
+ * starting: main.ts asks every tick.
+ *
  * Nothing here may throw. It runs inside the click-to-play handler, and a
  * soundtrack that cannot start is not a reason for the game not to.
  */
 export function startMusic(id: string): void {
-  if (broken) return
+  if (broken || id === wanted) return
   try {
-    if (current?.id === id && parts.length > 0) return
-    stopMusic()
-    current = songFor(id) ?? null
-    if (!current || !enabled) return
-
-    const song = current
-    const mine = ++generation
-    // Resuming is asynchronous, so the rest hangs off it. `Tone.start()` has
-    // to be called from a user gesture, which the click that took pointer lock
-    // is -- the same gesture the sound effects are unlocked by.
-    void Tone.start()
-      .then(() => {
-        if (mine !== generation) return
-        begin(song)
-      })
-      .catch(fail)
+    halt()
+    wanted = id
+    play()
   } catch (error) {
     fail(error)
   }
+}
+
+/**
+ * Call from a user gesture: a browser may refuse to start audio anywhere else,
+ * and `startMusic` will not try again for a track it was already asked for.
+ */
+export function wakeMusic(): void {
+  if (broken) return
+  try {
+    void Tone.start().catch(fail)
+  } catch (error) {
+    fail(error)
+  }
+}
+
+/** Play the wanted track from the top, unless muted. */
+function play(): void {
+  const song = wanted === null ? undefined : songFor(wanted)
+  if (!song || !enabled) return
+
+  const mine = ++generation
+  // Resuming is asynchronous, so the rest hangs off it. `Tone.start()` has to
+  // be called from a user gesture the first time, which the click that took
+  // pointer lock is -- the same gesture the sound effects are unlocked by.
+  void Tone.start()
+    .then(() => {
+      if (mine !== generation) return
+      begin(song)
+    })
+    .catch(fail)
 }
 
 function begin(song: Song): void {
@@ -102,8 +123,14 @@ function begin(song: Song): void {
   }
 }
 
-/** Stop, and throw away the scheduled parts. Also never throws. */
+/** Stop, and forget which track was asked for. Also never throws. */
 export function stopMusic(): void {
+  wanted = null
+  halt()
+}
+
+/** Silence the band and throw away the scheduled parts. */
+function halt(): void {
   generation++
   try {
     const transport = Tone.getTransport()
@@ -133,12 +160,11 @@ export const isMusicOn = (): boolean => enabled
 export function toggleMusic(): boolean {
   if (broken) return false
   enabled = !enabled
-  if (enabled) {
-    const id = current?.id
-    current = null
-    if (id) startMusic(id)
-  } else {
-    stopMusic()
+  try {
+    if (enabled) play()
+    else halt()
+  } catch (error) {
+    fail(error)
   }
   return enabled
 }

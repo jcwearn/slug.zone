@@ -16,6 +16,8 @@ const readout = document.querySelector<HTMLElement>('#volume')!
 /** The id now playing, if any. */
 let playing: string | null = null
 const buttons = new Map<string, { button: HTMLButtonElement; title: string }>()
+/** Returns a jingle's button to PLAY once it has finished. */
+let finished: number | undefined
 
 /** Read again on every press, so a change made in the game in another tab counts. */
 function applySavedVolume(): void {
@@ -38,7 +40,21 @@ function press(id: string): void {
   // Stopped first so that pressing a song always starts it from the top.
   stopMusic()
   playing = playing === id ? null : id
-  if (playing) startMusic(playing)
+  window.clearTimeout(finished)
+  if (playing) {
+    startMusic(playing)
+    const song = SONGS[playing]()
+    if (!song.loop) {
+      finished = window.setTimeout(
+        () => {
+          stopMusic()
+          playing = null
+          show()
+        },
+        songSeconds(song) * 1000,
+      )
+    }
+  }
   show()
 }
 
@@ -55,7 +71,8 @@ for (const [id, make] of Object.entries(SONGS)) {
   name.textContent = song.title
   const about = document.createElement('span')
   about.className = 'about'
-  about.textContent = `${song.bpm} BPM, ${clock(songSeconds(song))} LOOP`
+  const length = clock(songSeconds(song))
+  about.textContent = `${song.bpm} BPM, ${length} ${song.loop ? 'LOOP' : 'ONCE'}`
 
   const button = document.createElement('button')
   button.type = 'button'
