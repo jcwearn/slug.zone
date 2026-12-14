@@ -128,6 +128,15 @@ export function createBand(startLevel: number): Band {
   const percussion = new Tone.Gain(1)
   percussion.connect(room)
   harmony.chain(new Tone.Panner(-0.35), chords)
+  // Chrome stops computing a gain that nothing is feeding, which leaves a fade
+  // where it stood: the chords then leak or go missing when notes next arrive,
+  // as in a break with none written. Silence that never stops keeps both fed.
+  for (const bus of [chords, percussion]) {
+    const feed = context.createConstantSource()
+    feed.offset.value = 0
+    Tone.connect(feed, bus)
+    feed.start()
+  }
 
   const bass = new Tone.Synth({
     oscillator: { type: 'triangle' },
@@ -275,10 +284,7 @@ export function createBand(startLevel: number): Band {
       const from = on ? time - length : time
       gain.cancelScheduledValues(from)
       gain.setValueAtTime(on ? 0 : 1, from)
-      // Not a ramp: Chrome stops computing a gain that nothing is feeding, and
-      // can leave a finished ramp part-way for good. An approach never ends, so
-      // it is caught up when sound next arrives. Five time constants arrive.
-      gain.setTargetAtTime(on ? 1 : 0, from, Math.max(length, JOIN_SECONDS) / 5)
+      gain.linearRampToValueAtTime(on ? 1 : 0, from + length)
     }
   }
 

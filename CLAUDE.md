@@ -508,8 +508,9 @@ it out. It asks about distance because a hunter follows the last sighting from
 anywhere. `startMusic` plays a song whole; `main.ts` passes `fights` for a
 level's music and reports the threat each tick.
 
-`chip.ts` switches the layer with `setTargetAtTime`, never a ramp: Chrome stops
-computing a gain nothing is feeding, and can leave a finished ramp part-way.
+`chip.ts` feeds both of the layer's gains a silent source. Chrome stops
+computing a gain nothing is feeding, so a fade would stall through a break with
+no notes and leak or swallow the chords when they came back.
 
 `audio/chip.ts` is the four voices and `audio/music.ts` the player; neither is
 tested. `chip.ts` runs the same in an offline context, which is how to render a
