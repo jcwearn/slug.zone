@@ -83,4 +83,6 @@ export interface WeaponDef {
    * `speed` and `gravity` are world units, per second and per second squared.
    */
   droplet: { speed: number; gravity: number } | null
+  /** How far a shot is heard, in cells of path distance through open doors. */
+  noise: number
 }

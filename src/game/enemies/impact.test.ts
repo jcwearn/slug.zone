@@ -218,7 +218,7 @@ describe.each([
   const kill = () => {
     const bloat = facingPlayer('slimebloat', 3)
     const neighbour = spawnEnemy('slimebloat', bloat.x + 1, bloat.z)
-    if (brined) brineEnemy(bloat, 1)
+    if (brined) brineEnemy(bloat, 1, 0, 0)
     hitEnemy(bloat, 200, 0, PX, PZ, () => 1)
     return { bloat, neighbour }
   }
@@ -239,7 +239,7 @@ describe('brine against plating', () => {
   it('burns a Shellback from the front as fast as from anywhere', () => {
     const shellback = facingPlayer('shellback', 4)
     expect(armourScale(shellback, PX, PZ)).toBeLessThan(1)
-    brineEnemy(shellback, 0)
+    brineEnemy(shellback, 0, 0, 0)
     for (let tick = 0; tick < 60; tick++) updateEnemy(shellback, hall, PX, PZ, STEP)
     expect(shellback.mind.hp).toBeCloseTo(65 - 12, 6)
   })

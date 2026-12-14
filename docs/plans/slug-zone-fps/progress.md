@@ -20,6 +20,7 @@
 | Gunplay pass                  | In Progress | 2026-12-14 | Weapon feel and jobs, the Sprinkler, the Ice Melter; the Salt Lick follows               |
 | World repaint                 | Complete    | 2026-12-14 | Palette textures, per-level themes, baked lamp light, banded fog, palette pass, props    |
 | New creatures                 | Complete    | 2026-12-14 | Six slug and snail models, painted skins, attack tells, salt-crusted deaths              |
+| Enemy brain                   | In Progress | 2026-12-14 | Paths, hearing, memory and calls; personalities and the Matriarch's brood follow         |
 | G9. Mobile controls           | Not Started | —          | —                                                                                        |
 | G10. Polish                   | Not Started | —          | —                                                                                        |
 | Final. DNS cutover            | Not Started | —          | Blocked on the friend who controls DNS                                                   |
@@ -33,8 +34,10 @@ the Sprinkler and the third the Ice Melter. The art pass has begun: the world is
 props nothing collides with. The six creatures are now slugs and snails with a
 body of their own each, in place of stacked spheres and boxes and the googly
 eyes: a leopard slug, a nudibranch, a sea hare, a reared banana slug, a whelk and
-a frilled Matriarch who loses her spined shell when enraged. 1031 tests across 50
-test files. The six open PRs on the repo
+a frilled Matriarch who loses her spined shell when enraged.
+Then every creature got one shared brain: it walks round
+corners, hears shots, searches where it lost you and calls others nearby.
+1031 tests across 50 test files. The six open PRs on the repo
 are all dependabot
 bumps against the deleted 2019 browserify tree and can be closed unread.
 
@@ -75,6 +78,11 @@ best answer to a Shellback at range and to a Slimebloat inside its burst radius;
 farther out the Grinder still kills a bloat faster. It does nothing useful
 against the Matriarch alone. **Only E1M3 places the weapon**, so a player who
 dies on E1M4 or later restarts without it. No person has played it.
+
+The shared brain makes the fights harder again, by choice: creature health and
+damage are unchanged, and the bot pays more on most levels. Calls and hearing join
+rooms, so E1M1 gained a door on row 8 and E1M3 a second yellow door. No person
+has played this either, and the feel of it is the open question.
 
 ## Next up, in the order I would do it
 
@@ -149,8 +157,7 @@ to compare a level against itself either side of a change. It is not a ranking.
 
 The bot does not fight the Matriarch — she guards the middle of the nest rather
 than the doorway, so it runs past her. `duel()` in the same file is what proves
-she is beatable: an empty room, a player circling with the Salt Shaker, 57
-seconds, reaching phase two and finishing with little health left. It also fights
+she is beatable: an empty room, a player circling with the Salt Shaker, reaching phase two and finishing with little health left. It also fights
 each weapon against each creature; `DUEL_OUT=<file>` dumps the scores.
 
 ### Known gaps, in the order they will bite

@@ -30,8 +30,6 @@ import { worldSpace, type WorldSpace } from './space.ts'
 export interface Live {
   enemy: Enemy
   view: EnemyView
-  /** Whether it had noticed the player last tick, for the alert sound. */
-  wasIdle: boolean
   /** Where it started, so a restart can put it back. */
   spawnX: number
   spawnZ: number
@@ -96,7 +94,7 @@ export function loadWorld(level: Level, scene: THREE.Scene): World {
     const enemy = spawnEnemy(entity.type, entity.x, entity.z)
     const view = buildEnemyView(enemy.def)
     scene.add(view.group)
-    live.push({ enemy, view, wasIdle: true, spawnX: entity.x, spawnZ: entity.z })
+    live.push({ enemy, view, spawnX: entity.x, spawnZ: entity.z })
   }
 
   return {
@@ -156,6 +154,5 @@ export function unloadWorld(world: World, scene: THREE.Scene): void {
 export function respawnEnemies(world: World): void {
   for (const entry of world.live) {
     entry.enemy = spawnEnemy(entry.enemy.def.id, entry.spawnX, entry.spawnZ)
-    entry.wasIdle = true
   }
 }

@@ -10,6 +10,7 @@ import {
   spawnEnemy,
   targetable,
   updateEnemy,
+  tell,
 } from './enemy.ts'
 import { createMind, damage, isAlive } from './fsm.ts'
 import { ENEMIES } from './definitions.ts'
@@ -218,7 +219,7 @@ describe('an enemy hunting the player', () => {
       // which made the first version of this test pass a naive mover simply by
       // never exercising the mover at all.
       grub.mind.state = 'chase'
-      grub.mind.provoked = true
+      tell(grub, 1.5, 1.5)
       // Prove the direct path is actually obstructed, or this asserts nothing.
       expect(
         hasLineOfSight(level, sx, sz, 1.5, 1.5),

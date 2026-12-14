@@ -12,13 +12,16 @@ import {
   createMind,
   damage,
   douse,
+  hear,
   isAlive,
+  rouse,
   shrivelled,
   step,
   type EnemyMind,
   type Perception,
 } from './fsm.ts'
 import type { Cylinder } from './hitscan.ts'
+import { cellOf, headingAway, headingTo, pathsFor } from './paths.ts'
 import type { EnemyDef } from './types.ts'
 
 /**
@@ -55,10 +58,33 @@ export interface Enemy {
   shoveTime: number
   /** Ticks since it was last hit, which is what the white flash reads. */
   hitAge: number
+  /** Where it spawned, and where it goes back to after a fruitless search. */
+  postX: number
+  postZ: number
+  /** Where it last saw the player, or where it was told to look. */
+  goalX: number
+  goalZ: number
+  /** Where it last made headway, and how long ago, to notice it is stuck. */
+  anchorX: number
+  anchorZ: number
+  stuckTime: number
+  /** Seconds left of the pose that goes with a call. */
+  callTime: number
+  /** It had noticed nothing on the last tick, which is what the growl reads. */
+  wasUnaware: boolean
 }
 
 /** How long a knockback takes to play out. */
 export const SHOVE_SECONDS = 0.15
+/** How long a call is posed. */
+export const CALL_POSE_SECONDS = 0.6
+/** How near its destination counts as there, grid units. */
+const ARRIVED = 0.4
+/** It gives up on a destination after this long without this much headway. */
+const STUCK_SECONDS = 1
+const STUCK_DISTANCE = 0.3
+/** How fast a searching creature turns to look around, radians per second. */
+const SEARCH_TURN = 2
 
 export function spawnEnemy(type: string, x: number, z: number): Enemy {
   const def = ENEMIES[type]
@@ -76,6 +102,15 @@ export function spawnEnemy(type: string, x: number, z: number): Enemy {
     shoveZ: 0,
     shoveTime: 0,
     hitAge: Infinity,
+    postX: x,
+    postZ: z,
+    goalX: x,
+    goalZ: z,
+    anchorX: x,
+    anchorZ: z,
+    stuckTime: 0,
+    callTime: 0,
+    wasUnaware: true,
   }
 }
 
@@ -93,6 +128,7 @@ export function updateEnemy(
 ): void {
   enemy.age += dt
   enemy.hitAge++
+  enemy.callTime = Math.max(0, enemy.callTime - dt)
 
   const dx = playerX - enemy.x
   const dz = playerZ - enemy.z
@@ -103,19 +139,31 @@ export function updateEnemy(
   // cone somewhere other than where the creature is looking.
   const bearing = Math.atan2(-dx, -dz)
 
+  const returning = enemy.mind.state === 'return'
   const perception: Perception = {
     distance,
     hasLineOfSight: hasLineOfSight(level, enemy.x, enemy.z, playerX, playerZ),
     angleToPlayer: Math.abs(angleDelta(enemy.facing, bearing)),
+    arrived:
+      enemy.stuckTime >= STUCK_SECONDS ||
+      Math.hypot(
+        (returning ? enemy.postX : enemy.goalX) - enemy.x,
+        (returning ? enemy.postZ : enemy.goalZ) - enemy.z,
+      ) <= ARRIVED,
   }
 
-  const wasAttacking = enemy.mind.state === 'attack'
+  const before = enemy.mind.state
   const intent = step(enemy.mind, enemy.def, perception, dt)
+  if (enemy.mind.didCall) enemy.callTime = CALL_POSE_SECONDS
+  if (enemy.mind.contact) {
+    enemy.goalX = playerX
+    enemy.goalZ = playerZ
+  }
 
   // Latch the lunge line on the tick the wind-up starts, and drop it the tick
   // the attack ends -- a stale direction would steer the next one.
   if (enemy.mind.state === 'attack') {
-    if (!wasAttacking && distance > 1e-4) {
+    if (before !== 'attack' && distance > 1e-4) {
       enemy.lungeX = dx / distance
       enemy.lungeZ = dz / distance
     }
@@ -124,32 +172,63 @@ export function updateEnemy(
     enemy.lungeZ = null
   }
 
-  if (intent.turn) {
-    const delta = angleDelta(enemy.facing, bearing)
+  const contact = enemy.mind.contact
+  const targetX = contact ? playerX : enemy.mind.state === 'return' ? enemy.postX : enemy.goalX
+  const targetZ = contact ? playerZ : enemy.mind.state === 'return' ? enemy.postZ : enemy.goalZ
+
+  // A charger travels its latched line instead of the live one to the player,
+  // so it lunges where you WERE. Everything else finds its way afresh every
+  // tick: forward along the paths to its target, or away along the other map,
+  // which is how a Spitter gives ground without ever turning its back.
+  let heading: { x: number; z: number } | null = null
+  if (intent.velocity !== 0) {
+    if (enemy.lungeX !== null && enemy.lungeZ !== null) {
+      heading = { x: enemy.lungeX, z: enemy.lungeZ }
+    } else if (intent.velocity > 0) {
+      heading = headingTo(level, enemy.x, enemy.z, targetX, targetZ, enemy.def.radius)
+    } else {
+      heading = headingAway(level, enemy.x, enemy.z, playerX, playerZ, enemy.def.radius)
+    }
+  }
+
+  if (enemy.mind.state === 'search') {
+    enemy.facing += SEARCH_TURN * dt
+  } else if (intent.turn) {
+    // At the player while it can see them; otherwise where it is walking, so
+    // the sight cone looks down the path rather than through the wall.
+    const look = contact || !heading ? bearing : Math.atan2(-heading.x, -heading.z)
+    const delta = angleDelta(enemy.facing, look)
     const maxTurn = TURN_SPEED * dt
     enemy.facing += Math.abs(delta) <= maxTurn ? delta : Math.sign(delta) * maxTurn
   }
 
-  if (intent.velocity !== 0 && distance > 1e-4) {
-    // Signed: a negative velocity walks the same line backwards, which is how
-    // a Spitter gives ground without ever turning its back on the player.
-    //
-    // A charger travels its latched line instead of the live one to the
-    // player, so it lunges where you WERE. Everything else recomputes the
-    // heading every tick and follows you.
-    const travel = intent.velocity * dt
-    const dirX = enemy.lungeX ?? dx / distance
-    const dirZ = enemy.lungeZ ?? dz / distance
+  if (heading) {
+    const travel = Math.abs(intent.velocity) * dt
     const moved = moveWithCollision(
       level,
       enemy.x,
       enemy.z,
-      dirX * travel,
-      dirZ * travel,
+      heading.x * travel,
+      heading.z * travel,
       enemy.def.radius,
     )
     enemy.x = moved.x
     enemy.z = moved.z
+  }
+
+  // Walking somewhere it cannot see the player, and getting nowhere: a body too
+  // wide for the way, or another creature standing on the spot. Measured over a
+  // second rather than a tick, so a jostle does not read as progress.
+  const travelling = enemy.mind.state === before && intent.velocity > 0 && !contact
+  if (
+    !travelling ||
+    Math.hypot(enemy.x - enemy.anchorX, enemy.z - enemy.anchorZ) > STUCK_DISTANCE
+  ) {
+    enemy.anchorX = enemy.x
+    enemy.anchorZ = enemy.z
+    enemy.stuckTime = 0
+  } else {
+    enemy.stuckTime += dt
   }
 
   slide(enemy, level, dt)
@@ -190,6 +269,11 @@ export function hitEnemy(
   if (!isAlive(enemy.mind)) return
   damage(enemy.mind, enemy.def, amount, rng)
   enemy.hitAge = 0
+  // Being hit says where it was fired from.
+  if (isAlive(enemy.mind) && !enemy.mind.contact) {
+    tell(enemy, fromX, fromZ)
+    rouse(enemy.mind)
+  }
   if (knockback <= 0) return
 
   const dx = enemy.x - fromX
@@ -205,9 +289,43 @@ export function hitEnemy(
 /**
  * Land one droplet on a creature. No flash and no knockback: at twenty a
  * second the flash would hold it solid white and hide that it is brined.
+ * Like a shot, it says where it was fired from.
  */
-export function brineEnemy(enemy: Enemy, amount: number): void {
+export function brineEnemy(enemy: Enemy, amount: number, fromX: number, fromZ: number): void {
   douse(enemy.mind, enemy.def, amount)
+  if (isAlive(enemy.mind) && !enemy.mind.contact) {
+    tell(enemy, fromX, fromZ)
+    rouse(enemy.mind)
+  }
+}
+
+/** Give a creature somewhere new to go. */
+export function tell(enemy: Enemy, x: number, z: number): void {
+  enemy.goalX = x
+  enemy.goalZ = z
+  enemy.stuckTime = 0
+}
+
+/**
+ * A shot fired at (x, z) floods `radius` cells through everything open, so a
+ * shut door stops it. Whoever hears it and has no sight of the player goes to
+ * where it came from -- not to wherever the player has got to since.
+ */
+export function makeNoise(
+  enemies: Iterable<Enemy>,
+  level: Level,
+  x: number,
+  z: number,
+  radius: number,
+): void {
+  const steps = pathsFor(level).toward(cellOf(level, x, z))
+  for (const enemy of enemies) {
+    if (!isAlive(enemy.mind) || enemy.mind.contact) continue
+    const away = steps[cellOf(level, enemy.x, enemy.z)]
+    if (away < 0 || away > radius) continue
+    tell(enemy, x, z)
+    hear(enemy.mind)
+  }
 }
 
 /** Play out this tick's share of a knockback, stopped by walls like any move. */

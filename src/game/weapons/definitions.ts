@@ -43,6 +43,7 @@ export const WEAPONS: Record<string, WeaponDef> = {
     knockback: 0,
     crank: false,
     droplet: null,
+    noise: 10,
   },
 
   grinder: {
@@ -80,6 +81,7 @@ export const WEAPONS: Record<string, WeaponDef> = {
     knockback: 0.0018,
     crank: true,
     droplet: null,
+    noise: 14,
   },
 
   sprinkler: {
@@ -158,6 +160,8 @@ export const WEAPONS: Record<string, WeaponDef> = {
     // Falls about the height of the muzzle over its whole reach, so a level
     // spray lands on the floor at the end of it.
     droplet: { speed: 30, gravity: 6 },
+    // A hiss, heard about as far as the spray reaches.
+    noise: 6,
   },
 }
 

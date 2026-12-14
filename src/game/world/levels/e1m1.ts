@@ -23,6 +23,9 @@ const level: LevelSource = {
     S: { secretWall: 'brick' },
     X: { exit: true },
   },
+  // The door at the foot of the z=7 corridor is what keeps the Slimebloat in
+  // it out of the fight on row 9: a shot carries through any open way, and a
+  // shut door stops it.
   grid: [
     '####################',
     '#........#.........#',
@@ -32,7 +35,7 @@ const level: LevelSource = {
     '#.#......#...#..#..#',
     '#.####...#####..####',
     '#....#.............#',
-    '####.#####.#########',
+    '####.#####D#########',
     '#..................#',
     '#.########.#.#####.#',
     '#.#......#.#.#...#.#',

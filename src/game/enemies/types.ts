@@ -1,4 +1,14 @@
-export type EnemyState = 'idle' | 'alert' | 'chase' | 'attack' | 'pain' | 'dying' | 'dead'
+export type EnemyState =
+  | 'idle'
+  | 'alert'
+  | 'investigate'
+  | 'chase'
+  | 'search'
+  | 'return'
+  | 'attack'
+  | 'pain'
+  | 'dying'
+  | 'dead'
 
 export type EnemyShape = 'slug' | 'nudibranch' | 'bloat' | 'brute' | 'shell' | 'matriarch'
 

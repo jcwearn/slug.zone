@@ -27,15 +27,13 @@ import { aimDirection, shotEndpoint } from './player/aim.ts'
 import {
   armourScale,
   brineEnemy,
-  burstChain,
-  burstDamage,
   enemyCylinder,
   hitEnemy,
-  separateEnemies,
+  makeNoise,
   targetable,
-  updateEnemy,
   type Enemy,
 } from './enemies/enemy.ts'
+import { updateCreatures } from './enemies/creatures.ts'
 import { poseEnemy } from './enemies/render.ts'
 import { isAlive, shrivelled } from './enemies/fsm.ts'
 import { nearestHit, verticalAutoAim, type HitCandidate } from './enemies/hitscan.ts'
@@ -60,6 +58,7 @@ import { Viewmodel } from './weapons/viewmodel.ts'
 import { Tracers } from './weapons/tracers.ts'
 import {
   playAlert,
+  playCall,
   playDryFire,
   playGib,
   playSquelch,
@@ -529,7 +528,7 @@ function landDroplets(dt: number): void {
     if (outcome.kind === 'hit') {
       const enemy = outcome.target
       const wasAlive = isAlive(enemy.mind)
-      brineEnemy(enemy, outcome.damage * armourScale(enemy, player.x, player.z))
+      brineEnemy(enemy, outcome.damage * armourScale(enemy, player.x, player.z), player.x, player.z)
       if (wasAlive && !isAlive(enemy.mind)) playShrivel(rng())
     }
     tracers.emitImpact(outcome.x, outcome.y, outcome.z, 0, 0, rng, style, 2)
@@ -723,6 +722,15 @@ new Loop({
     if (input.isDown('fire')) {
       const result = fire(arsenal, rng)
       if (result.fired) {
+        // Before the shot lands, so what it hits and what only hears it are
+        // told the same place.
+        makeNoise(
+          world.live.map((l) => l.enemy),
+          world.level,
+          player.x,
+          player.z,
+          result.def!.noise,
+        )
         if (result.def!.droplet) spray(result.def!, result.angles!)
         else resolveVolley(result.def!, result.angles!)
         viewmodel.onFire(result.def!)
@@ -744,44 +752,40 @@ new Loop({
     // kill is still marked when its death is read.
     landDroplets(dt)
 
-    for (const entry of world.live) {
-      // Deaths are read BEFORE the machine steps, and that order is the whole
-      // of it. `justDied` is set by `damage`, and `step` clears it at the top
-      // of every tick -- while the player's shots land EARLIER in this same
-      // tick, up in the fire block. Reading it after `updateEnemy` therefore
-      // read a flag that had just been wiped, so every creature the player
-      // shot died completely unobserved: the kill counter never moved off
-      // zero, no Slimebloat ever burst, and nothing ever chained.
-      //
-      // A creature killed here by another's burst is picked up on this pass if
-      // it sits later in the list and on the next one if it sits earlier --
-      // either way before its own `step` runs, which is what makes this safe
-      // rather than merely lucky.
-      if (entry.enemy.mind.justDied) {
+    const events = updateCreatures(
+      {
+        level: world.level,
+        enemies: world.live.map((l) => l.enemy),
+        player,
+        playerRadius: PLAYER_RADIUS,
+        health,
+        globs,
+        rng,
+      },
+      dt,
+    )
+    // One of each kind of call per tick: a room spotting you at once is a
+    // chord, not six copies of one sound stacked on each other.
+    const calls = new Set<string>()
+    for (const event of events) {
+      if (event.kind === 'hurt') {
+        if (event.died) playDeath()
+        else playHurt(rng())
+      } else if (event.kind === 'shrivel') {
+        playShrivel(rng())
+      } else if (event.kind === 'alert') {
+        playAlert(rng())
+      } else if (event.kind === 'call') {
+        calls.add(event.enemy.def.id)
+      } else if (event.kind === 'spit') {
+        playSpit(rng())
+      } else {
         session.kills++
-        // Whatever it was carrying goes off where it stood. Checked here
-        // rather than at the shot, because a slug can also be killed by
-        // another slug's burst -- and a chain reaction is the point of them.
-        const blast = burstDamage(entry.enemy, player.x, player.z)
-        if (blast > 0) {
-          const result = damagePlayer(health, blast)
-          if (result.died) playDeath()
-          else if (result.applied) playHurt(rng())
-        }
-
-        // The other half of that comment, which was never actually written:
-        // the burst caught the player and nothing else, so two Slimebloats
-        // side by side did not chain.
-        burstChain(
-          entry.enemy,
-          world.live.map((l) => l.enemy),
-          rng,
-        )
-        if (entry.enemy.def.deathBurst && !shrivelled(entry.enemy.mind)) {
+        if (event.enemy.def.deathBurst && !shrivelled(event.enemy.mind)) {
           tracers.emitImpact(
-            entry.enemy.x * world.s,
-            world.space.eyeY(entry.enemy.def.height * 0.5),
-            entry.enemy.z * world.s,
+            event.enemy.x * world.s,
+            world.space.eyeY(event.enemy.def.height * 0.5),
+            event.enemy.z * world.s,
             0,
             0,
             rng,
@@ -789,63 +793,20 @@ new Loop({
           playSplat()
         }
       }
-
-      const wasAlive = isAlive(entry.enemy.mind)
-      updateEnemy(entry.enemy, world.level, player.x, player.z, dt, PLAYER_RADIUS)
-      // Alive before its own step and not after means the brine finished it.
-      if (wasAlive && !isAlive(entry.enemy.mind)) playShrivel(rng())
-      // A wisp every fourth tick off anything still brined, corpses excepted.
-      if (entry.enemy.mind.brine > 0 && isAlive(entry.enemy.mind) && ++sizzleTick % 4 === 0) {
-        const { def } = entry.enemy
-        const spread = def.radius * world.s
-        tracers.emitSizzle(
-          entry.enemy.x * world.s + (rng() - 0.5) * spread * 1.6,
-          def.height * world.level.wallHeight * (0.5 + rng() * 0.5),
-          entry.enemy.z * world.s + (rng() - 0.5) * spread * 1.6,
-          rng,
-        )
-      }
-      const nowIdle = entry.enemy.mind.state === 'idle'
-      if (entry.wasIdle && !nowIdle) playAlert(rng())
-      entry.wasIdle = nowIdle
-
-      // `didStrike`, by contrast, is SET by `step` rather than cleared by it,
-      // so it has to be read on the other side.
-      // The strike lands at the end of the wind-up, and only if the player is
-      // still in range -- the FSM already decided that.
-      if (entry.enemy.mind.didStrike) {
-        const ranged = entry.enemy.def.projectile
-        if (ranged) {
-          // Launched from the creature's own height toward the player's chest,
-          // so the arc is visible against the floor rather than skimming it.
-          const glob = globs.spawn(
-            entry.enemy.x,
-            entry.enemy.z,
-            entry.enemy.def.height * world.level.wallHeight * 0.8,
-            player.x,
-            player.z,
-            world.space.eyeY(EYE_HEIGHT) - 0.35,
-            ranged.speed,
-            entry.enemy.def.damage,
-          )
-          if (glob) {
-            glob.radius = ranged.radius
-            playSpit(rng())
-          }
-        } else {
-          const result = damagePlayer(health, entry.enemy.def.damage)
-          if (result.died) playDeath()
-          else if (result.applied) playHurt(rng())
-        }
-      }
     }
+    for (const type of calls) playCall(type)
 
-    // After everyone has moved, so the push resolves the positions they
-    // actually ended up in rather than the ones they started from.
-    separateEnemies(
-      world.live.map((l) => l.enemy),
-      world.level,
-    )
+    // A wisp every fourth tick off anything still brined, corpses excepted.
+    for (const { enemy } of world.live) {
+      if (enemy.mind.brine <= 0 || !isAlive(enemy.mind) || ++sizzleTick % 4 !== 0) continue
+      const spread = enemy.def.radius * world.s
+      tracers.emitSizzle(
+        enemy.x * world.s + (rng() - 0.5) * spread * 1.6,
+        enemy.def.height * world.level.wallHeight * (0.5 + rng() * 0.5),
+        enemy.z * world.s + (rng() - 0.5) * spread * 1.6,
+        rng,
+      )
+    }
 
     for (const outcome of globs.step(
       world.level,

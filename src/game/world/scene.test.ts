@@ -136,7 +136,7 @@ describe('respawnEnemies', () => {
     for (const entry of world.live) {
       entry.enemy.x += 3
       entry.enemy.mind.hp = 1
-      entry.wasIdle = false
+      entry.enemy.wasUnaware = false
     }
 
     respawnEnemies(world)
@@ -144,7 +144,7 @@ describe('respawnEnemies', () => {
       expect(entry.enemy.x).toBe(entry.spawnX)
       expect(entry.enemy.z).toBe(entry.spawnZ)
       expect(entry.enemy.mind.hp).toBe(entry.enemy.def.hp)
-      expect(entry.wasIdle).toBe(true)
+      expect(entry.enemy.wasUnaware).toBe(true)
     }
   })
 

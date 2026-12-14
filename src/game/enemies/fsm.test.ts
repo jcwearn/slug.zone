@@ -96,6 +96,7 @@ describe('chase', () => {
   })
 
   it('keeps coming after losing sight, so cover is not an off switch', () => {
+    // Nobody has told it that it has arrived where it last saw the player.
     expect(step(mind, grub, blind, STEP).velocity).toBe(grub.speed)
     expect(mind.state).toBe('chase')
   })
@@ -150,10 +151,9 @@ describe('attack', () => {
 })
 
 describe('damage and death', () => {
-  it('subtracts hp and provokes', () => {
+  it('takes the damage off its health', () => {
     damage(mind, grub, 5, never)
     expect(mind.hp).toBe(grub.hp - 5)
-    expect(mind.provoked).toBe(true)
   })
 
   it('staggers when the pain roll succeeds', () => {
@@ -527,23 +527,20 @@ describe('standoff', () => {
     expect(step(slug, grub, seeing(6), STEP).velocity).toBe(grub.speed)
   })
 
-  it('does not back away from a player it has never noticed', () => {
-    // Reachable, not synthetic: shoot a sleeping slug from outside its cone
-    // and `damage` puts it in pain and then in chase without it ever having
-    // seen anyone. Without the guard it moonwalks away from a player it does
-    // not know is there.
+  it('does not back away from a player it cannot see', () => {
+    // Shot in the back and roused, it walks to where the shot came from. With
+    // the standoff rule applying blind it would moonwalk away from a player it
+    // does not know the position of.
     //
     // Sight is broken and the cooldown is long on purpose. With either of them
     // available the attack branch answers first and this passes whatever the
-    // standoff rule does -- which is exactly how the first version of this
-    // test managed to survive deleting the guard it was written for.
+    // standoff rule does.
     const slug = createMind(kiter)
     slug.state = 'chase'
     slug.attackCooldown = 5
     const unseen: Perception = { distance: 1, hasLineOfSight: false, angleToPlayer: Math.PI }
 
-    expect(slug.provoked).toBe(false)
-    expect(step(slug, kiter, unseen, STEP).velocity).toBe(0)
+    expect(step(slug, kiter, unseen, STEP).velocity).toBe(kiter.speed)
   })
 })
 
@@ -553,7 +550,6 @@ describe('charge', () => {
   it('closes during its own wind-up', () => {
     const slug = createMind(brute)
     slug.state = 'chase'
-    slug.provoked = true
     step(slug, brute, seeing(1), STEP)
     expect(slug.state).toBe('attack')
 
@@ -564,7 +560,6 @@ describe('charge', () => {
   it('plants its feet if it has no charge', () => {
     const slug = createMind(grub)
     slug.state = 'chase'
-    slug.provoked = true
     step(slug, grub, seeing(0.5), STEP)
     expect(slug.state).toBe('attack')
     expect(step(slug, grub, seeing(0.5), STEP).velocity).toBe(0)
@@ -574,7 +569,6 @@ describe('charge', () => {
     // Otherwise it keeps lunging through the player after connecting.
     const slug = createMind(brute)
     slug.state = 'chase'
-    slug.provoked = true
     step(slug, brute, seeing(1), STEP)
 
     // `didStrike` is a one-tick flag, so the intent has to be caught on the
@@ -632,7 +626,6 @@ describe('brine', () => {
   it('slows a creature to 60% of its speed', () => {
     const soaked = createMind(grub)
     soaked.state = 'chase'
-    soaked.provoked = true
     expect(step(soaked, grub, seeing(5), STEP).velocity).toBe(2.4)
     douse(soaked, grub, 1)
     expect(step(soaked, grub, seeing(5), STEP).velocity).toBeCloseTo(1.44, 9)

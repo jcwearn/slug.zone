@@ -107,8 +107,8 @@ const level: LevelSource = {
     { type: 'spitter', x: 6.5, z: 21.5 },
     { type: 'grub', x: 13.5, z: 22.5 },
 
-    // One creature on the legs, not four. A loop accumulates: `provoked` never
-    // resets and a Grub runs at 2.4 against a 2.6 walk, so anything roused on
+    // One creature on the legs, not four. A loop accumulates: a Grub runs at
+    // 2.4 against a 2.6 walk and follows the way you went, so anything roused on
     // the way round is still behind you when you get where you were going.
     // With four out here the bot arrived at the last chamber towing a train
     // and met eight creatures at once.
