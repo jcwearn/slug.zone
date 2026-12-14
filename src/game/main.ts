@@ -59,6 +59,7 @@ import {
   playGib,
   playSquelch,
   playGrinderBlast,
+  playSprinklerTick,
   playImpact,
   playRicochet,
   playDeath,
@@ -667,6 +668,7 @@ new Loop({
         kickFeel(feel, result.def!)
         snarlTimer = 0.35
         if (result.def!.id === 'grinder') playGrinderBlast(rng())
+        else if (result.def!.id === 'sprinkler') playSprinklerTick(rng())
         else playSaltBlast(rng())
         // Semi-automatic: drop the held flag so the shot needs a fresh click.
         if (!result.def!.automatic) input.releaseFire()

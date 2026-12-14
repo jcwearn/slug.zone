@@ -23,6 +23,20 @@ export interface Grain {
   colour: number
   /** World units per second squared. */
   gravity: number
+  /**
+   * Grains per pellet that drop from the muzzle instead of flying. They fall
+   * close to the eye, so a fast weapon stacks them into blocks over its aim.
+   */
+  spill: number
+}
+
+export interface Bloom {
+  /** The cone's half-angle once fully open, radians. */
+  spread: number
+  /** Seconds of firing to open from `spread` to here. */
+  open: number
+  /** Seconds off the trigger to close again from fully open. */
+  close: number
 }
 
 export interface WeaponDef {
@@ -35,9 +49,13 @@ export interface WeaponDef {
   ammoPerShot: number
   /** Seconds between shots. */
   cooldown: number
+  /** Seconds the trigger has to be held before the first shot. 0 is instant. */
+  spinUp: number
+  /** How held fire opens the cone, or null for a fixed one. */
+  bloom: Bloom | null
   /** Projectiles emitted per shot. >1 is a spread. */
   pellets: number
-  /** Max half-angle of the spread cone, radians. 0 is perfectly accurate. */
+  /** Max half-angle of the spread cone before any bloom, radians. 0 is perfectly accurate. */
   spread: number
   damage: number
   /** Grid units. Beyond this a hitscan shot does nothing. */

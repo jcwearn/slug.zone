@@ -124,6 +124,10 @@ const level: LevelSource = {
     { type: 'pickup', item: 'coarse', x: 22.5, z: 6.5 },
     { type: 'pickup', item: 'medkit', x: 11.5, z: 12.5 },
     { type: 'pickup', item: 'health', x: 15.5, z: 21.5 },
+    // Fine salt, for a player who carried the Sprinkler in.
+    { type: 'pickup', item: 'fine', x: 12.5, z: 1.5 },
+    { type: 'pickup', item: 'finebag', x: 4.5, z: 8.5 },
+    { type: 'pickup', item: 'fine', x: 15.5, z: 16.5 },
   ],
   par: 240_000,
 }

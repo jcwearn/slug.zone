@@ -23,6 +23,9 @@ export class Viewmodel {
   private readonly root = new THREE.Group()
   private readonly shaker: THREE.Group
   private readonly grinder: THREE.Group
+  private readonly sprinkler: THREE.Group
+  private readonly head: THREE.Group
+  private headSpeed = 0
   private readonly flash: THREE.Mesh
   private readonly crosshair = new Crosshair()
   private flashTimer = 0
@@ -42,7 +45,11 @@ export class Viewmodel {
     this.grinder = grinder.group
     this.crank = grinder.crank
     this.grinder.visible = false
-    this.root.add(this.shaker, this.grinder)
+    const sprinkler = buildSprinkler()
+    this.sprinkler = sprinkler.group
+    this.head = sprinkler.head
+    this.sprinkler.visible = false
+    this.root.add(this.shaker, this.grinder, this.sprinkler)
 
     // Bottom-right, angled in. The offsets are eyeballed against the 320x200
     // target -- at this resolution a few pixels is a large move.
@@ -86,14 +93,29 @@ export class Viewmodel {
   update(arsenal: Arsenal, dt: number, bobPhase: number, moving: boolean): void {
     this.shaker.visible = arsenal.current === 'saltshaker'
     this.grinder.visible = arsenal.current === 'grinder'
+    this.sprinkler.visible = arsenal.current === 'sprinkler'
+
+    // The head winds up with the trigger and coasts down after it, so the
+    // spin-up is seen as well as waited for.
+    if (arsenal.current === 'sprinkler' && arsenal.spin > 0) {
+      this.headSpeed = HEAD_SPEED * Math.min(1, arsenal.spin / WEAPONS.sprinkler.spinUp)
+    } else {
+      this.headSpeed *= Math.exp(-HEAD_DRAG * dt)
+    }
+    this.head.rotation.y += this.headSpeed * dt
 
     this.flashTimer = Math.max(0, this.flashTimer - dt)
     this.flash.visible = this.flashTimer > 0
     if (this.flash.visible) {
       // Follow whichever weapon is up, to that weapon's own muzzle.
-      const host = arsenal.current === 'grinder' ? this.grinder : this.shaker
+      const [host, muzzle] =
+        arsenal.current === 'grinder'
+          ? [this.grinder, GRINDER_MUZZLE]
+          : arsenal.current === 'sprinkler'
+            ? [this.sprinkler, SPRINKLER_MUZZLE]
+            : [this.shaker, SHAKER_MUZZLE]
       if (this.flash.parent !== host) host.add(this.flash)
-      this.flash.position.copy(arsenal.current === 'grinder' ? GRINDER_MUZZLE : SHAKER_MUZZLE)
+      this.flash.position.copy(muzzle)
 
       // Fade out across the flash's life rather than blinking off, and vary
       // the size so repeated fire is not one sprite pulsing.
@@ -146,6 +168,11 @@ const FLASH_TIME = 0.06
 /** Muzzle points in each weapon group's own local space. */
 const SHAKER_MUZZLE = new THREE.Vector3(0, 0.14, 0)
 const GRINDER_MUZZLE = new THREE.Vector3(0, 0.16, 0)
+const SPRINKLER_MUZZLE = new THREE.Vector3(0, 0.12, -0.03)
+/** Radians a second at full spin, short of a turn per frame so it reads as turning. */
+const HEAD_SPEED = 17
+/** How fast the head loses that once the trigger is let go, per second. */
+const HEAD_DRAG = 3
 
 const metal = (color: number) => new THREE.MeshLambertMaterial({ color, flatShading: true })
 
@@ -217,6 +244,52 @@ function buildGrinder(): { group: THREE.Group; crank: THREE.Group } {
 
   group.rotation.x = -0.35
   return { group, crank }
+}
+
+/** The Sprinkler: a garden head with three bent arms on a brass pipe. */
+function buildSprinkler(): { group: THREE.Group; head: THREE.Group } {
+  const group = new THREE.Group()
+  const brass = metal(0xc8a04a)
+  const steel = metal(0x8a8f98)
+
+  const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.024, 0.2, 8), brass)
+  pipe.position.set(0, -0.01, 0)
+  group.add(pipe)
+
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.03, 8), steel)
+  collar.position.set(0, 0.075, 0)
+  group.add(collar)
+
+  const hose = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, 0.055), metal(0x2f7a3a))
+  hose.position.set(0, -0.13, 0.015)
+  hose.rotation.x = 0.25
+  group.add(hose)
+
+  const head = new THREE.Group()
+  head.position.set(0, 0.11, 0)
+  group.add(head)
+
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.03, 0.035, 8), brass)
+  head.add(hub)
+
+  const armGeo = new THREE.BoxGeometry(0.075, 0.014, 0.016)
+  const nozzleGeo = new THREE.BoxGeometry(0.018, 0.022, 0.034)
+  const blue = metal(0x6fb8d8)
+  for (let i = 0; i < 3; i++) {
+    const arm = new THREE.Group()
+    arm.rotation.y = (i * Math.PI * 2) / 3
+    const bar = new THREE.Mesh(armGeo, steel)
+    bar.position.set(0.05, 0, 0)
+    // Bent across the arm, which is what makes a turn read as a turn.
+    const nozzle = new THREE.Mesh(nozzleGeo, blue)
+    nozzle.position.set(0.09, 0.003, -0.012)
+    arm.add(bar, nozzle)
+    head.add(arm)
+  }
+
+  // Tipped toward the eye far enough to see the arms go round, not edge-on.
+  group.rotation.x = 0.2
+  return { group, head }
 }
 
 export const VIEWMODEL_ACCENT = LIME

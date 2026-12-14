@@ -145,6 +145,11 @@ const level: LevelSource = {
     { type: 'pickup', item: 'health', x: 19.5, z: 13.5 },
     { type: 'pickup', item: 'armourshard', x: 12.5, z: 15.5 },
 
+    // Fine salt, for a player who carried the Sprinkler in.
+    { type: 'pickup', item: 'fine', x: 12.5, z: 3.5 },
+    { type: 'pickup', item: 'finebag', x: 15.5, z: 11.5 },
+    { type: 'pickup', item: 'fine', x: 7.5, z: 14.5 },
+
     // Behind the panel on the hall's west face.
     { type: 'pickup', item: 'coarsebox', x: 8.5, z: 8.5 },
     { type: 'pickup', item: 'medkit', x: 9.5, z: 9.5 },

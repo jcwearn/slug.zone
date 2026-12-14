@@ -17,7 +17,7 @@
 | G6. Content (E1M2–E1M5)       | Complete    | 2026-08-27 | Registry, progression, E1M1 reworked, E1M2–E1M5 shipped. Five levels, 89 creatures       |
 | G7. Boss                      | Complete    | 2026-08-27 | The Matriarch: two phases, new silhouette, in E1M5's nest                                |
 | G8. Music                     | Complete    | 2026-08-22 | Tone.js; composed 72-bar track, six sections; M mutes, `[` `]` set volume, persisted     |
-| Gunplay pass                  | In Progress | 2026-12-14 | Weapon feel and jobs first; the Sprinkler, Ice Melter and Salt Lick follow               |
+| Gunplay pass                  | In Progress | 2026-12-14 | Weapon feel and jobs, then the Sprinkler; the Ice Melter and Salt Lick follow            |
 | G9. Mobile controls           | Not Started | —          | —                                                                                        |
 | G10. Polish                   | Not Started | —          | —                                                                                        |
 | Final. DNS cutover            | Not Started | —          | Blocked on the friend who controls DNS                                                   |
@@ -25,8 +25,8 @@
 ## Where things stand
 
 **Everything through G8 is merged.** After it, the first piece of a gunplay pass
-gave the Salt Shaker and the Grinder their own feel and job; 828 tests across 42
-test files. The six open PRs on the repo are all dependabot
+gave the Salt Shaker and the Grinder their own feel and job, and the second added
+the Sprinkler; 858 tests across 42 test files. The six open PRs on the repo are all dependabot
 bumps against the deleted 2019 browserify tree and can be closed unread.
 
 **The episode is finishable end to end.** Five levels, 89 creatures, a boss, a
@@ -52,11 +52,17 @@ infinite ammo, near-zero spread and vertical autoaim, so it no longer does the
 Grinder's job. The bot takes more damage for it with the Shaker alone. No person
 has played the change yet.
 
+The Sprinkler is in slot 3: ten fine-salt grains a second after a short spin-up,
+opening its cone as it is held. It is found in E1M2's spawn room. In the duels it
+is the best answer to a swarm of six Grubs; against one to three the Grinder is
+still quicker. **Only E1M2 places the weapon**, so a player who dies on E1M3 or
+later restarts without it and the fine salt there goes unused until the next run.
+No person has played it.
+
 ## Next up, in the order I would do it
 
-1. **The rest of the gunplay pass.** Three new weapons, approved and not yet
-   built: the Sprinkler, the Ice Melter and the Salt Lick. They start once the
-   feel and jobs of the first two have merged.
+1. **The rest of the gunplay pass.** Two new weapons, approved and not yet
+   built: the Ice Melter, then the Salt Lick.
 2. **Play it again, now that it is whole.** Specifically the Matriarch, the
    level transitions, and the ending — none of those existed when it was last
    played. The transitions and `advance()` are still verified by reading only:
@@ -106,11 +112,14 @@ PLAY_OUT=/tmp/play.txt npx vitest run src/game/playthrough.test.ts && cat /tmp/p
 | E1M1  | 10.3s | 5/15  | 22     | 10.3s             | 5/15  | 22     |
 | E1M2  | 14.6s | 7/16  | 23     | 15.1s             | 6/16  | 33     |
 | E1M3  | 29.8s | 16/19 | 84     | 36.4s             | 12/19 | 141    |
-| E1M4  | 22.7s | 8/18  | 24     | 25.2s             | 6/18  | 45     |
-| E1M5  | 22.2s | 9/21  | 42     | 22.5s             | 8/21  | 42     |
+| E1M4  | 22.8s | 8/18  | 24     | 25.2s             | 6/18  | 45     |
+| E1M5  | 22.5s | 9/21  | 28     | 22.5s             | 8/21  | 42     |
 
 From E1M2 the first run arrives holding the Grinder with 20 coarse salt and uses
-it inside 4 cells; the second leaves every weapon on the floor.
+it inside 4 cells, and from E1M3 the Sprinkler with 40 fine, which it takes up
+when it sees three Grubs at once; the second leaves every weapon on the floor.
+That swarm rarely comes up on the bot's routes, so these figures say almost
+nothing about the Sprinkler. The duels are what hold it.
 
 **Read the damage column as the cost of the bot's ROUTE, not as difficulty.** It
 sprints between fights, walks inside them, and shoots only what gets in the way,

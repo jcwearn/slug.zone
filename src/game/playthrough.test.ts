@@ -10,7 +10,14 @@ import { worldSpace } from './world/space.ts'
 import { createPlayer, EYE_HEIGHT, updatePlayer } from './player/controller.ts'
 import { createHealth, damagePlayer, tickHealth } from './player/health.ts'
 import { collect, createPickups, pickupsTouching, type Pickup } from './pickups/pickups.ts'
-import { createArsenal, damageAtRange, fire, selectWeapon, tickArsenal } from './weapons/arsenal.ts'
+import {
+  createArsenal,
+  damageAtRange,
+  fire,
+  hasAmmoFor,
+  selectWeapon,
+  tickArsenal,
+} from './weapons/arsenal.ts'
 import { WEAPONS } from './weapons/definitions.ts'
 import { ENEMIES } from './enemies/definitions.ts'
 import { aimDirection } from './player/aim.ts'
@@ -26,7 +33,7 @@ import {
   updateEnemy,
   type Enemy,
 } from './enemies/enemy.ts'
-import { activeDef, isAlive as isAliveEnemy } from './enemies/fsm.ts'
+import { activeDef } from './enemies/fsm.ts'
 import { nearestHit, verticalAutoAim } from './enemies/hitscan.ts'
 import { Globs } from './enemies/projectiles.ts'
 import { atExit, createSession, tickRun } from './session.ts'
@@ -63,6 +70,11 @@ const STEP = 1 / 60
 const TIME_LIMIT = 600
 /** The bot reaches for the Grinder inside this many cells, as a player would. */
 const GRINDER_REACH = 4
+/** This many Grubs in sight is a swarm, which is what the Sprinkler is for. */
+const SWARM_SEEN = 3
+/** Salt the bot arrives with when it carries a weapon in. */
+const CARRIED_COARSE = 20
+const CARRIED_FINE = 40
 
 /** Yaw that points from (fromX,fromZ) at (toX,toZ), player convention. */
 const facing = (fromX: number, fromZ: number, toX: number, toZ: number) =>
@@ -125,12 +137,10 @@ interface Report {
   died: boolean
 }
 
-/** Coarse salt the bot arrives with when it carries the Grinder in. */
-const CARRIED_COARSE = 20
-
 /**
- * From the second level on the bot arrives holding the Grinder, as a player
- * who finished the level before would. `saltOnly` instead leaves every weapon
+ * The bot arrives holding what a player who finished the level before would:
+ * the Grinder from the second level on, and the Sprinkler from the third,
+ * since the second is where it is found. `saltOnly` instead leaves every weapon
  * on the floor, which is the pistol start a player gets after dying: a level
  * has to be beatable that way.
  */
@@ -154,9 +164,16 @@ function play(source: (typeof LEVELS)[number], { saltOnly = false } = {}): Repor
   const session = createSession(level, live.length, pickups.length)
   if (saltOnly) {
     for (const item of pickups) item.taken = item.def.effect.kind === 'weapon'
-  } else if (source !== LEVELS[0]) {
-    arsenal.owned.add('grinder')
-    arsenal.ammo.coarse = CARRIED_COARSE
+  } else {
+    const at = LEVELS.indexOf(source)
+    if (at >= 1) {
+      arsenal.owned.add('grinder')
+      arsenal.ammo.coarse = CARRIED_COARSE
+    }
+    if (at >= 2) {
+      arsenal.owned.add('sprinkler')
+      arsenal.ammo.fine = CARRIED_FINE
+    }
   }
 
   const held = new Set<Action>()
@@ -212,13 +229,14 @@ function play(source: (typeof LEVELS)[number], { saltOnly = false } = {}): Repor
 
     // --- shoot whatever is in the way ---
     const alive = targetable(live)
-    const threat = alive
+    const inSight = alive
       .filter((e) => hasLineOfSight(level, player.x, player.z, e.x, e.z))
       .filter((e) => Math.hypot(e.x - player.x, e.z - player.z) < 12)
       .sort(
         (a, b) =>
           Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z),
-      )[0]
+      )
+    const threat = inSight[0]
 
     // Wedged? The player is BLOCKED by creatures rather than pushing through
     // them, so walking at one just stops. Standing there is how the bot lost a
@@ -259,10 +277,20 @@ function play(source: (typeof LEVELS)[number], { saltOnly = false } = {}): Repor
       const flat = Math.hypot(threat.x - player.x, threat.z - player.z) * s
       const midY = (threat.def.height * level.wallHeight) / 2
       player.pitch = Math.atan2(midY - space.eyeY(EYE_HEIGHT), Math.max(flat, 1e-6))
-      // The Grinder up close while there is salt for it, the Shaker otherwise.
-      // Refused while it is already up or a switch is in flight.
-      const close = flat / s <= GRINDER_REACH && arsenal.ammo.coarse > 0
-      selectWeapon(arsenal, close && arsenal.owned.has('grinder') ? 'grinder' : 'saltshaker')
+      // The Sprinkler into a swarm, the Grinder up close, the Shaker otherwise,
+      // each while there is salt for it. Refused while it is already up or a
+      // switch is in flight.
+      const swarm = inSight.filter((e) => e.def.id === 'grub').length >= SWARM_SEEN
+      const close = flat / s <= GRINDER_REACH
+      const loaded = (id: string) => arsenal.owned.has(id) && hasAmmoFor(arsenal, WEAPONS[id])
+      selectWeapon(
+        arsenal,
+        swarm && loaded('sprinkler')
+          ? 'sprinkler'
+          : close && loaded('grinder')
+            ? 'grinder'
+            : 'saltshaker',
+      )
       const result = fire(arsenal, rng)
       if (result.fired) {
         const targets = alive.map((enemy) => ({
@@ -428,8 +456,12 @@ function play(source: (typeof LEVELS)[number], { saltOnly = false } = {}): Repor
   }
 }
 
+/** Grid units between neighbours in a pack. */
+const PACK_SPACING = 1.2
+
 /**
- * A duel in an empty room: one player, one weapon, one creature.
+ * A duel in an empty room: one player, one weapon, and one creature or a pack
+ * of the same one.
  *
  * The playthrough cannot answer this. A bot heading for the exit will walk
  * past anything that is not in the doorway, so E1M5 finishing proves only that
@@ -445,7 +477,7 @@ function duel(
   weapon: string,
   creature: string,
   start: number,
-  { seed = 4, hp = 100 }: { seed?: number; hp?: number } = {},
+  { seed = 4, hp = 100, count = 1 }: { seed?: number; hp?: number; count?: number } = {},
 ) {
   const arena = parseLevel({
     ...LEVELS[0],
@@ -467,10 +499,12 @@ function duel(
   const pool = WEAPONS[weapon].ammo
   if (pool) arsenal.ammo[pool] = arsenal.ammoMax[pool]
 
-  const foe = spawnEnemy(creature, 9.5, 15.5 - start)
+  const foes = Array.from({ length: count }, (_, i) =>
+    spawnEnemy(creature, 9.5 + (i - (count - 1) / 2) * PACK_SPACING, 15.5 - start),
+  )
   // Looking at the player, so armour is what it is in a fight rather than a
   // back that happens to be turned.
-  foe.facing = facing(foe.x, foe.z, player.x, player.z)
+  for (const foe of foes) foe.facing = facing(foe.x, foe.z, player.x, player.z)
   const globs = new Globs()
   const held = new Set<Action>()
   const input = { isDown: (a: Action) => held.has(a), consumeLook: () => ({ yaw: 0, pitch: 0 }) }
@@ -483,27 +517,37 @@ function duel(
     damagePlayer(health, amount)
     damageTaken += before - (health.hp + health.armour)
   }
+  const distanceTo = (foe: Enemy) => Math.hypot(foe.x - player.x, foe.z - player.z)
+  const burst = (foe: Enemy) => {
+    if (!foe.mind.justDied) return
+    hurt(burstDamage(foe, player.x, player.z))
+    burstChain(foe, foes, rng)
+  }
 
-  while (t < 180 && !health.dead && isAliveEnemy(foe.mind)) {
-    if (activeDef(foe.mind, foe.def) !== foe.def) sawSecondPhase = true
+  while (t < 180 && !health.dead && targetable(foes).length > 0) {
+    const alive = targetable(foes)
+    if (alive.some((foe) => activeDef(foe.mind, foe.def) !== foe.def)) sawSecondPhase = true
+    const nearest = alive.reduce((a, b) => (distanceTo(a) <= distanceTo(b) ? a : b))
 
-    // Face it, and circle. The direction flips on a slow beat so it works its
-    // way all the way round rather than oscillating over the same arc.
-    player.yaw = facing(player.x, player.z, foe.x, foe.z)
-    const flat = Math.hypot(foe.x - player.x, foe.z - player.z) * s
+    // Face the nearest, and circle. The direction flips on a slow beat so it
+    // works its way all the way round rather than oscillating over the same arc.
+    player.yaw = facing(player.x, player.z, nearest.x, nearest.z)
     player.pitch = Math.atan2(
-      (foe.def.height * arena.wallHeight) / 2 - space.eyeY(EYE_HEIGHT),
-      Math.max(flat, 1e-6),
+      (nearest.def.height * arena.wallHeight) / 2 - space.eyeY(EYE_HEIGHT),
+      Math.max(distanceTo(nearest) * s, 1e-6),
     )
     held.clear()
     held.add(Math.floor(t / 3) % 2 === 0 ? 'left' : 'right')
-    if (Math.hypot(foe.x - player.x, foe.z - player.z) > start) held.add('forward')
+    if (distanceTo(nearest) > start) held.add('forward')
 
     const shot = fire(arsenal, rng)
     if (shot.fired) {
-      const targets = [{ target: foe, cylinder: enemyCylinder(foe, s, arena.wallHeight) }]
+      const targets = alive.map((foe) => ({
+        target: foe,
+        cylinder: enemyCylinder(foe, s, arena.wallHeight),
+      }))
       const eyeY = space.eyeY(EYE_HEIGHT)
-      let total = 0
+      const totals = new Map<Enemy, number>()
       for (const offset of shot.angles!) {
         const raw = aimDirection(player.yaw + offset, player.pitch)
         const hit = nearestHit(
@@ -516,17 +560,23 @@ function duel(
           targets,
           shot.def!.range * s,
         )
-        if (hit)
-          total += damageAtRange(shot.def!, hit.distance / s) * armourScale(foe, player.x, player.z)
+        if (!hit) continue
+        const dealt =
+          damageAtRange(shot.def!, hit.distance / s) * armourScale(hit.target, player.x, player.z)
+        totals.set(hit.target, (totals.get(hit.target) ?? 0) + dealt)
       }
-      if (total > 0) hitEnemy(foe, total, shot.def!.knockback, player.x, player.z, rng)
+      for (const [foe, total] of totals) {
+        hitEnemy(foe, total, shot.def!.knockback, player.x, player.z, rng)
+      }
     }
 
-    updatePlayer(player, arena, input, STEP, [{ x: foe.x, z: foe.z, radius: foe.def.radius }])
+    const blockers = targetable(foes).map((e) => ({ x: e.x, z: e.z, radius: e.def.radius }))
+    updatePlayer(player, arena, input, STEP, blockers)
 
-    if (foe.mind.justDied) hurt(burstDamage(foe, player.x, player.z))
-    updateEnemy(foe, arena, player.x, player.z, STEP, PLAYER_RADIUS)
-    if (foe.mind.didStrike) {
+    for (const foe of foes) {
+      burst(foe)
+      updateEnemy(foe, arena, player.x, player.z, STEP, PLAYER_RADIUS)
+      if (!foe.mind.didStrike) continue
       const ranged = activeDef(foe.mind, foe.def).projectile
       if (ranged) {
         const glob = globs.spawn(
@@ -544,6 +594,7 @@ function duel(
         hurt(activeDef(foe.mind, foe.def).damage)
       }
     }
+    separateEnemies(foes, arena)
     for (const outcome of globs.step(
       arena,
       STEP,
@@ -562,11 +613,11 @@ function duel(
     t += STEP
   }
   // The burst lands on the tick after the kill, which the loop never reaches.
-  if (foe.mind.justDied) hurt(burstDamage(foe, player.x, player.z))
+  for (const foe of foes) burst(foe)
 
   return {
     seconds: t,
-    killed: !isAliveEnemy(foe.mind),
+    killed: targetable(foes).length === 0,
     survived: !health.dead,
     sawSecondPhase,
     damageTaken,
@@ -575,17 +626,19 @@ function duel(
 
 /** Up in its face, and across a long hall. */
 const STARTS = [3, 12]
+/** How many Grubs make the swarm the matrix fights. */
+const SWARM = 6
 const SEEDS = 16
 
 /**
- * What a creature costs to kill with a weapon from a given start: seconds plus
- * health lost, averaged over seeds. Lower is the better answer. The player is
+ * What a creature, or a pack of them, costs to kill with a weapon from a given
+ * start: seconds plus health lost, averaged over seeds. Lower is the better answer. The player is
  * given health to spare so that a losing matchup still has a number.
  */
-function score(weapon: string, creature: string, start: number): number {
+function score(weapon: string, creature: string, start: number, count = 1): number {
   let total = 0
   for (let seed = 1; seed <= SEEDS; seed++) {
-    const fight = duel(weapon, creature, start, { seed, hp: 10_000 })
+    const fight = duel(weapon, creature, start, { seed, hp: 10_000, count })
     total += fight.killed ? fight.seconds + fight.damageTaken : Infinity
   }
   return total / SEEDS
@@ -594,14 +647,19 @@ function score(weapon: string, creature: string, start: number): number {
 describe('the weapons against the roster', () => {
   // The intent: every weapon has a job of its own, and none replaces another.
   // Range is part of a job, so a fight is a creature AND a distance: the
-  // Grinder's is up close and the Salt Shaker's is far off.
+  // Grinder's is up close and the Salt Shaker's is far off. Grubs come in
+  // numbers, so a swarm of them is a fight of its own.
   const arsenal = Object.keys(WEAPONS)
-  const fights = Object.keys(ENEMIES).flatMap((creature) =>
-    STARTS.map((start) => ({ creature, start, name: `${creature} at ${start}` })),
+  const fights = [
+    ...Object.keys(ENEMIES).map((creature) => ({ creature, count: 1, label: creature })),
+    { creature: 'grub', count: SWARM, label: 'grub swarm' },
+  ].flatMap(({ creature, count, label }) =>
+    STARTS.map((start) => ({ creature, count, start, name: `${label} at ${start}` })),
   )
   const scores = new Map(
     arsenal.map(
-      (w) => [w, new Map(fights.map((f) => [f.name, score(w, f.creature, f.start)]))] as const,
+      (w) =>
+        [w, new Map(fights.map((f) => [f.name, score(w, f.creature, f.start, f.count)]))] as const,
     ),
   )
   const of = (weapon: string, fight: string) => scores.get(weapon)!.get(fight)!
@@ -629,6 +687,18 @@ describe('the weapons against the roster', () => {
         `${weapon} beats ${other} everywhere`,
       ).toBe(false)
     }
+  })
+})
+
+describe('the Sprinkler against a swarm of Grubs', () => {
+  // The approved gunplay plan: the Sprinkler is the best answer to the Grub,
+  // by pinning a swarm. A lone Grub dies to one Grinder blast before anything
+  // can spin up, so the swarm is where that is true. A hall's width away, and
+  // closer than that.
+  it.each([3, 6])('is the best answer from %i cells', (start) => {
+    const sprinkler = score('sprinkler', 'grub', start, SWARM)
+    expect(sprinkler).toBeLessThan(score('saltshaker', 'grub', start, SWARM))
+    expect(sprinkler).toBeLessThan(score('grinder', 'grub', start, SWARM))
   })
 })
 
