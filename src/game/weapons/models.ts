@@ -153,15 +153,19 @@ export function buildSaw(skin: Skin): {
   const housing = new THREE.MeshLambertMaterial({ color: 0xd2561a })
   const steel = new THREE.MeshLambertMaterial({ color: 0x474f5f })
 
-  // Housing, with the raised plate every such saw has on its back.
+  // Housing, with the plate on its top and the vents on its back in a dark
+  // second tone, so it reads as a motor and not a flat orange slab.
   add(group, box(0.22, 0.13, 0.26), housing, 0, -0.2, 0.04)
-  add(group, box(0.07, 0.03, 0.07), housing, 0, -0.125, 0.06)
+  add(group, box(0.1, 0.03, 0.1), black, 0, -0.125, 0.04)
+  for (const dx of [-0.07, -0.035, 0, 0.035, 0.07]) {
+    add(group, box(0.012, 0.07, 0.01), black, dx, -0.2, 0.172)
+  }
   // Rear handle, below and behind the housing, for the right hand.
   add(group, tube(0.026, 0.026, 0.16, 10), black, 0.1, -0.3, 0.2)
   add(group, box(0.1, 0.03, 0.03), black, 0.06, -0.24, 0.18)
 
   // Top handle: a loop standing at the housing's front with the blade through
-  // it. The left hand holds its left post.
+  // it. The left hand lies over the top of it, as in the photo.
   const post = 0.085
   for (const side of [-1, 1]) {
     add(group, tube(0.024, 0.024, 0.15, 10), black, side * post, -0.1, -0.05)
@@ -170,7 +174,7 @@ export function buildSaw(skin: Skin): {
   add(group, box(2 * post, 0.03, 0.04), black, 0, -0.022, -0.05)
 
   // The bar runs away from the eye on its edge, out of the housing's front.
-  add(group, box(0.016, 0.1, 0.45), steel, 0, -0.1, -0.3)
+  add(group, box(0.016, 0.1, 0.7), steel, 0, -0.1, -0.42)
   add(group, tube(0.05, 0.05, 0.016, 12), steel, 0, -0.1, -0.77).rotation.z = Math.PI / 2
 
   // One run of three-sided cones turned to point right, along the blade's
@@ -178,8 +182,8 @@ export function buildSaw(skin: Skin): {
   // ends at the rounded nose.
   const chain = new THREE.Group()
   const tooth = new THREE.ConeGeometry(0.025, 0.035, 3)
-  for (let n = 0; n < 9; n++) {
-    const t = add(chain, tooth, skin('chrome'), 0.0255, -0.065, -0.07 - n * TOOTH_PITCH)
+  for (let n = 0; n < 8; n++) {
+    const t = add(chain, tooth, skin('chrome'), 0.0255, -0.065, -0.145 - n * TOOTH_PITCH)
     t.rotation.z = -Math.PI / 2
   }
   group.add(chain)

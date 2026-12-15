@@ -87,24 +87,24 @@ export class Viewmodel {
     // How far each is tipped, and lifted where its grip would sit under the bar
     // or its head would show edge-on.
     const tilts = [-0.35, -0.35, 0.55, 0.3, 0.12, 0.8]
-    const lifts = [0, 0, -0.02, -0.012, 0.05, 0.0]
+    const lifts = [0, 0, -0.02, -0.012, 0.05, -0.03]
     // The saw is turned so its bar leans in towards the middle, as a chainsaw
     // held low is seen from behind; every gun is turned the other way by the root.
-    const yaws = [0, 0, 0, 0, 0, 0]
+    const yaws = [0, 0, 0, 0, 0, 0.3]
     const ids = ['saltshaker', 'grinder', 'sprinkler', 'icemelter', 'saltlick', 'saltsaw']
     weapons.forEach((weapon, i) => {
       weapon.rotation.x = tilts[i]
       weapon.rotation.y = yaws[i]
       weapon.position.y = lifts[i]
-      if (ids[i] === 'saltsaw') weapon.position.x = -0.185
+      if (ids[i] === 'saltsaw') weapon.position.x = -0.08
       weapon.add(buildHand(GRIPS[ids[i]], skin))
       if (ids[i] === 'saltsaw') {
-        // The same hand mirrored about the handle's own axis, so it is a left
-        // hand whose forearm comes in from the other side.
-        const top = GRIPS.saltsawLeft
-        const left = buildHand(top, skin)
+        // The right hand's shape mirrored into a left hand, rolled so its forearm
+        // comes in from the left, and laid over the top handle's bar.
+        const left = buildHand(GRIPS.saltsawLeft, skin)
         left.scale.x = -1
-        left.position.x = 2 * top.x
+        left.rotation.z = -0.6
+        left.position.set(-0.06, -0.022, -0.05)
         weapon.add(left)
       }
     })
@@ -297,6 +297,6 @@ export const GRIPS: Record<string, Grip> = {
   saltlick: { x: 0, y: -0.12, z: 0.062, radius: 0.028 },
   /** The saw's rear handle, held by the right hand. */
   saltsaw: { x: 0.1, y: -0.3, z: 0.2, radius: 0.026 },
-  /** The saw's top handle, held by the left hand. */
-  saltsawLeft: { x: -0.085, y: -0.1, z: -0.05, radius: 0.024 },
+  /** The left hand's grip, at the origin: the hand is then moved onto the top handle. */
+  saltsawLeft: { x: 0, y: 0, z: 0, radius: 0.024 },
 }
