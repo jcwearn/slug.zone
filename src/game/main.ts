@@ -253,7 +253,7 @@ const stillQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
  * the health (the creature update), straight to this, and so cannot be heard
  * without being seen.
  */
-function struck(blow: Blow, died: boolean): void {
+function showHit(blow: Blow, died: boolean): void {
   if (died) playDeath()
   else playHurt(rng())
   strike(hurt, feel, player, blow, stillQuery.matches)
@@ -262,7 +262,7 @@ function struck(blow: Blow, died: boolean): void {
 /** Take a hit from `from` (grid units), and show it if it cost health. */
 function hitPlayer(amount: number, from: { x: number; z: number }): void {
   const result = damagePlayer(health, amount)
-  if (result.died || result.applied) struck({ amount, x: from.x, z: from.z }, result.died)
+  if (result.died || result.applied) showHit({ amount, x: from.x, z: from.z }, result.died)
 }
 
 /**
@@ -931,7 +931,7 @@ new Loop({
     const tells = new Set<Tell>()
     for (const event of events) {
       if (event.kind === 'hurt') {
-        struck({ amount: event.amount, x: event.x, z: event.z }, event.died)
+        showHit({ amount: event.amount, x: event.x, z: event.z }, event.died)
       } else if (event.kind === 'shrivel') {
         playShrivel(rng())
       } else if (event.kind === 'alert') {

@@ -92,6 +92,8 @@ describe('a blow from a creature', () => {
     const yaw = Math.PI / 2
     expect(Math.abs(relativeTo(yaw, bearingTo(player, ahead.x, ahead.z)))).toBeLessThan(0.3)
     const behind = firstBlow('grub', player.x + 1, player.z).blow
-    expect(Math.abs(relativeTo(yaw, bearingTo(player, behind.x, behind.z)))).toBeGreaterThan(Math.PI - 0.3)
+    expect(Math.abs(relativeTo(yaw, bearingTo(player, behind.x, behind.z)))).toBeGreaterThan(
+      Math.PI - 0.3,
+    )
   })
 })

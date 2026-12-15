@@ -114,7 +114,8 @@ export function toward(fade: Fade, yaw: number): [number, number, number] {
   return [Math.sin(rel), Math.cos(rel), Math.min(1, level(fade) * HIT_STRENGTH)]
 }
 
-const step = (a: number, b: number, x: number) => smooth(Math.min(1, Math.max(0, (x - a) / (b - a))))
+const step = (a: number, b: number, x: number) =>
+  smooth(Math.min(1, Math.max(0, (x - a) / (b - a))))
 
 /** Where across the view the fade begins and is full, along its own side. */
 export const SIDE_FROM = -0.25
@@ -133,7 +134,9 @@ export const MOST_SHUT = 0.97
 export function shutAt(px: number, py: number, hurt: readonly (readonly number[])[]): number {
   let shut = 0
   for (const [x, y, k] of hurt) {
-    const edge = step(SIDE_FROM, SIDE_TO, px * x + py * y) + RING_WEIGHT * step(RING_FROM, RING_TO, Math.hypot(px, py))
+    const edge =
+      step(SIDE_FROM, SIDE_TO, px * x + py * y) +
+      RING_WEIGHT * step(RING_FROM, RING_TO, Math.hypot(px, py))
     shut = Math.max(shut, k * Math.min(MOST_SHUT, edge))
   }
   return shut

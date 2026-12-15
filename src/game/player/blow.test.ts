@@ -48,8 +48,14 @@ describe('which side a blow came from', () => {
         const local = inCamera(yaw, dx, dz)
         const rel = relativeTo(yaw, bearingTo(player, player.x + dx, player.z + dz))
         const length = Math.hypot(local.x, local.z)
-        expect(Math.sin(rel), `right at yaw ${yaw} from ${dx},${dz}`).toBeCloseTo(local.x / length, 9)
-        expect(Math.cos(rel), `ahead at yaw ${yaw} from ${dx},${dz}`).toBeCloseTo(-local.z / length, 9)
+        expect(Math.sin(rel), `right at yaw ${yaw} from ${dx},${dz}`).toBeCloseTo(
+          local.x / length,
+          9,
+        )
+        expect(Math.cos(rel), `ahead at yaw ${yaw} from ${dx},${dz}`).toBeCloseTo(
+          -local.z / length,
+          9,
+        )
       }
     }
   })

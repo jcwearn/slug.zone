@@ -22,7 +22,16 @@ export interface Feel {
 }
 
 export function createFeel(): Feel {
-  return { climb: 0, recover: 0, shakePixels: 0, shakeLeft: 0, tick: 0, hitRoll: 0, hitPitch: 0, hitLeft: 0 }
+  return {
+    climb: 0,
+    recover: 0,
+    shakePixels: 0,
+    shakeLeft: 0,
+    tick: 0,
+    hitRoll: 0,
+    hitPitch: 0,
+    hitLeft: 0,
+  }
 }
 
 export function kickFeel(feel: Feel, def: WeaponDef): void {

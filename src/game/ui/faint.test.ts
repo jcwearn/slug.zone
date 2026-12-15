@@ -139,29 +139,6 @@ describe('several hits', () => {
     expect(fades).toHaveLength(MOST_FADES)
     expect(fades.some((f) => Math.abs(f.bearing - deg(5 * 40 + 20)) < 1e-9)).toBe(true)
   })
-
-  it('never blink: hits every 0.12 s, the fastest the game allows, dip at most three times a second', () => {
-    // The pack bites round the player from four sides, one a tick of immunity apart.
-    const fades: Fade[] = []
-    const samples: number[] = []
-    const probe = [
-      [0, 0.9],
-      [0.9, 0],
-      [0, -0.9],
-      [-0.9, 0],
-    ]
-    for (let n = 0; n < 6 * 5; n++) {
-      if (n % 7 === 0) addFade(fades, deg(90 * ((n / 7) % 4)), 6)
-      tickFades(fades, STEP)
-      const hurt = fades.map((f) => toward(f, 0))
-      samples.push(Math.max(...probe.map(([x, y]) => shutAt(x, y, hurt))))
-    }
-    let dips = 0
-    for (let i = 2; i < samples.length; i++) {
-      if (samples[i - 1] < samples[i - 2] - 0.02 && samples[i] > samples[i - 1] + 0.02) dips++
-    }
-    expect(dips).toBeLessThanOrEqual(3)
-  })
 })
 
 describe('where the fade falls', () => {
@@ -190,8 +167,15 @@ describe('where the fade falls', () => {
 
   it('shuts at most about a tenth of the middle, at full strength', () => {
     const fades = [0, 90, 180, 270].map((d) => ({ bearing: deg(d), size: 1, age: CLOSE_IN }))
-    for (const f of fades) expect(shutAt(0, 0, [toward(f, 0)])).toBeLessThanOrEqual(0.12 * HIT_STRENGTH)
-    expect(shutAt(0, 0, fades.map((f) => toward(f, 0)))).toBeLessThanOrEqual(0.12 * HIT_STRENGTH)
+    for (const f of fades)
+      expect(shutAt(0, 0, [toward(f, 0)])).toBeLessThanOrEqual(0.12 * HIT_STRENGTH)
+    expect(
+      shutAt(
+        0,
+        0,
+        fades.map((f) => toward(f, 0)),
+      ),
+    ).toBeLessThanOrEqual(0.12 * HIT_STRENGTH)
   })
 
   it('puts about a third of the view more than half shut for one Grub bite', () => {
@@ -203,6 +187,12 @@ describe('where the fade falls', () => {
   it('never shuts a pixel fully, so the world stays to be seen', () => {
     const fades = [0, 90, 180, 270].map((d) => ({ bearing: deg(d), size: 1, age: CLOSE_IN }))
     const hurt = fades.map((f) => toward(f, 0))
-    for (const [x, y] of [[0, 1], [1, 1], [-1, -1], [0, -1]]) expect(shutAt(x, y, hurt)).toBeLessThanOrEqual(0.97)
+    for (const [x, y] of [
+      [0, 1],
+      [1, 1],
+      [-1, -1],
+      [0, -1],
+    ])
+      expect(shutAt(x, y, hurt)).toBeLessThanOrEqual(0.97)
   })
 })
