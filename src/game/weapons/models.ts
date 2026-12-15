@@ -141,34 +141,36 @@ export const TOOTH_PITCH = 0.026
  */
 export function buildSaw(skin: Skin): { group: THREE.Group; chain: THREE.Group } {
   const group = new THREE.Group()
-  add(group, box(0.07, 0.065, 0.15), skin('iron'), 0, 0, 0.04)
-  // The shaker, laid on top of the motor's rear with its perforated lid up.
-  add(group, tube(0.03, 0.034, 0.07), skin('glass'), 0, 0.066, 0.07)
-  add(group, tube(0.032, 0.032, 0.01), skin('chrome'), 0, 0.106, 0.07)
-  add(
-    group,
-    tube(0.022, 0.032, 0.016),
-    [skin('chrome'), skin('holes'), skin('chrome')],
-    0,
-    0.119,
-    0.07,
-  )
+  // A chainsaw, not a gun: a squat motor housing, a closed rear handle under
+  // it for the right hand, a top handle over it for the left, and a long bar
+  // with the chain running round its edge.
+  add(group, box(0.1, 0.085, 0.17), skin('iron'), 0, 0, 0.04)
+  add(group, box(0.104, 0.02, 0.06), skin('lickblock'), 0, 0.03, 0.02)
+  // The salt tank, a small glass drum on the housing's back.
+  add(group, tube(0.026, 0.026, 0.05), skin('glass'), 0, 0.058, 0.09)
+  add(group, tube(0.027, 0.027, 0.008), skin('chrome'), 0, 0.086, 0.09)
+
+  // Rear handle: a grip and a strap under the housing, closed at both ends.
+  add(group, tube(0.026, 0.026, 0.12, 10), skin('darkwood'), 0, -0.115, 0.1)
+  add(group, box(0.03, 0.022, 0.15), skin('darkwood'), 0, -0.178, 0.04)
+  add(group, box(0.03, 0.14, 0.022), skin('darkwood'), 0, -0.105, -0.03)
+  // Top handle: a hoop over the housing's front.
+  add(group, tube(0.018, 0.018, 0.1, 10), skin('darkwood'), 0, 0.1, -0.02)
+  add(group, box(0.03, 0.06, 0.018), skin('iron'), 0, 0.06, -0.06)
+  add(group, box(0.03, 0.06, 0.018), skin('iron'), 0, 0.06, 0.02)
 
   // The bar points away from the eye, as the Ice Melter's wand does.
-  add(group, box(0.014, 0.05, 0.3), skin('chrome'), 0, 0.005, -0.2)
-  add(group, tube(0.026, 0.026, 0.016, 10), skin('iron'), 0, 0.005, -0.35).rotation.x = Math.PI / 2
+  add(group, box(0.016, 0.07, 0.4), skin('chrome'), 0, 0, -0.27)
+  add(group, tube(0.036, 0.036, 0.018, 10), skin('chrome'), 0, 0, -0.47).rotation.z = Math.PI / 2
+  add(group, box(0.03, 0.09, 0.02), skin('iron'), 0, 0, -0.085)
 
   const chain = new THREE.Group()
-  const tooth = box(0.034, 0.012, 0.018)
-  for (let i = -1; i < 11; i++) {
+  const tooth = box(0.03, 0.014, 0.018)
+  for (let i = -1; i < 15; i++) {
     for (const edge of [-1, 1]) {
-      add(chain, tooth, skin('lickblock'), 0, 0.005 + edge * 0.03, -0.045 - i * TOOTH_PITCH)
+      add(chain, tooth, skin('lickblock'), 0, edge * 0.04, -0.09 - i * TOOTH_PITCH)
     }
   }
   group.add(chain)
-
-  add(group, box(0.042, 0.13, 0.05), skin('darkwood'), 0, -0.1, 0.075).rotation.x = -0.28
-  add(group, box(0.012, 0.008, 0.05), skin('iron'), 0, -0.07, 0.02)
-  add(group, box(0.012, 0.04, 0.008), skin('iron'), 0, -0.05, -0.005)
   return { group, chain }
 }
