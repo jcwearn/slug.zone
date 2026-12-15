@@ -168,6 +168,9 @@ what catches the things a flood fill cannot: a body that does not fit through a
 gap, a corridor corked by something standing in it, a key that cannot actually be
 reached.
 
+The bot lives in `src/game/sim/`, beside the other players that
+`npm run playtest` compares between two versions of the game.
+
 ```sh
 PLAY_OUT=/tmp/play.txt npx vitest run src/game/playthrough.test.ts && cat /tmp/play.txt
 ```

@@ -47,9 +47,11 @@ export type CreatureEvent =
   | { kind: 'death'; enemy: Enemy }
   /** It has just noticed something is wrong. */
   | { kind: 'alert'; enemy: Enemy }
-  | { kind: 'call'; enemy: Enemy }
+  /** `told` is whoever had not noticed anything until this call. */
+  | { kind: 'call'; enemy: Enemy; told: Enemy[] }
   | { kind: 'spit'; enemy: Enemy }
-  | { kind: 'tell'; tell: Tell; enemy: Enemy }
+  /** A roar also says whom it woke, as a call does. */
+  | { kind: 'tell'; tell: Tell; enemy: Enemy; told?: Enemy[] }
   /** Brine has just finished it. */
   | { kind: 'shrivel'; enemy: Enemy }
   | { kind: 'hurt'; died: boolean }
@@ -108,8 +110,8 @@ export function updateCreatures(world: CreatureWorld, dt: number): CreatureEvent
     enemy.wasUnaware = unaware
 
     if (enemy.mind.didCall) {
-      events.push({ kind: 'call', enemy })
-      call(level, enemy, enemies, player.x, player.z)
+      const told = call(level, enemy, enemies, player.x, player.z)
+      events.push({ kind: 'call', enemy, told })
     }
 
     // Read after its own step, so that a shot, a burst or brine can be what
@@ -118,8 +120,8 @@ export function updateCreatures(world: CreatureWorld, dt: number): CreatureEvent
     if (phase.roar && !enemy.roared && isAlive(enemy.mind)) {
       enemy.roared = true
       enemy.roarTime = ROAR_SECONDS
-      events.push({ kind: 'tell', tell: 'roar', enemy })
-      roar(level, enemy, enemies, player.x, player.z)
+      const told = roar(level, enemy, enemies, player.x, player.z)
+      events.push({ kind: 'tell', tell: 'roar', enemy, told })
     }
 
     // A charge lands where it ran into you, not at the end of any wind-up.
@@ -199,28 +201,35 @@ export function updateCreatures(world: CreatureWorld, dt: number): CreatureEvent
 }
 
 /** Everyone near enough, by the way round, learns where the player is. */
-function call(level: Level, caller: Enemy, enemies: Enemy[], x: number, z: number): void {
+function call(level: Level, caller: Enemy, enemies: Enemy[], x: number, z: number): Enemy[] {
   const steps = pathsFor(level).toward(cellOf(level, caller.x, caller.z))
+  const told: Enemy[] = []
   for (const other of enemies) {
     if (other === caller || !isAlive(other.mind) || other.mind.contact) continue
     const away = steps[cellOf(level, other.x, other.z)]
     if (away < 0 || away > CALL_RANGE) continue
-    summon(other, x, z)
+    if (summon(other, x, z)) told.push(other)
   }
+  return told
 }
 
 /** A call with no limit but the walls and doors of the room. */
-function roar(level: Level, roarer: Enemy, enemies: Enemy[], x: number, z: number): void {
+function roar(level: Level, roarer: Enemy, enemies: Enemy[], x: number, z: number): Enemy[] {
   const room = roomOf(level, cellOf(level, roarer.x, roarer.z))
+  const told: Enemy[] = []
   for (const other of enemies) {
     if (other === roarer || !isAlive(other.mind) || other.mind.contact) continue
-    if (room.has(cellOf(level, other.x, other.z))) summon(other, x, z)
+    if (room.has(cellOf(level, other.x, other.z)) && summon(other, x, z)) told.push(other)
   }
+  return told
 }
 
-function summon(enemy: Enemy, x: number, z: number): void {
+/** True if this was the first it knew of anything. */
+function summon(enemy: Enemy, x: number, z: number): boolean {
+  const news = isUnaware(enemy.mind)
   tell(enemy, x, z)
   rouse(enemy.mind)
   // It was told, so it does not also growl as though it had noticed.
   enemy.wasUnaware = false
+  return news
 }

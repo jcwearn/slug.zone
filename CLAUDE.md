@@ -341,13 +341,15 @@ second, smoothed map away from the player. `paths.test.ts` chases round corners
 on every shipped level.
 
 **There is a bot.** `playthrough.test.ts` walks each shipped level from spawn to
-exit through the real collision, doors, keys and creatures, with no renderer. It
+exit through the real collision, doors, keys and creatures, with no renderer.
+The bot is in `sim/players.ts` and the tick it plays is in `sim/world.ts`, which
+the duels and the playtest harness share. It
 answers questions a flood fill cannot: whether a body with a radius fits, whether
 a corridor is corked by something standing in it, whether a key can actually be
 reached and picked up, and while a level is sealed it hunts the clutches. It
-found the bug above on its first run. It calls the same
+found the bug above on its first run. `sim/world.ts` calls the same
 `updateCreatures` as main.ts, but writes out the order around it a second time,
-so it cannot catch main.ts being reordered.
+so none of them can catch main.ts being reordered.
 
 **A level must not fight its roster one at a time.** What makes the bestiary
 work is that no two creatures are answered by the same habit, and that only
@@ -550,6 +552,25 @@ Reachability passes it only when every spot of every one of those is reachable.
 
 **`world/cellar.fixture.ts` is E1M1's first layout, kept for tests.** Collision
 and combat tests stand on it, so rebuilding a level does not move them.
+
+## Playtesting
+
+A change to creatures, levels or weapons is played before and after, with the
+`playtest` skill in `.claude/skills/`:
+
+```sh
+npm run playtest -- --level all --player bot,hold,still,explore --against main
+npm run playtest:live -- --level e1m1 --player hold
+```
+
+Open two replays, run the live check, and put a playtest report in the pull
+request that answers the skill's five questions.
+
+`src/game/sim/` is the game without a renderer, and `scripts/playtest*.mjs` are
+its command lines. `src/game/playtest.ts` lets the live check read the running
+game through `window.slugPlaytest`. main.ts reaches it only behind
+`import.meta.env.DEV`, with `?playtest&level=e1m2&seed=7`, so keep it that way:
+the production build must not carry it.
 
 ## Deploying
 
