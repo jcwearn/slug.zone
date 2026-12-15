@@ -319,6 +319,21 @@ describe('the second wave', () => {
     empty(world, room.id)
     tick(world, BUBBLE_SECONDS / 2)
     expect(world.rooms!.state[room.id], 'cleared while the drains bubbled').toBe('locked')
+
+    // The wave climbs out on a tick when nothing else lives; the room is not clear then.
+    let arrived: RoomEvent[] = []
+    for (let t = 0; t < BUBBLE_SECONDS * 60 && arrived.length === 0; t++) {
+      arrived = tick(world, DT).filter((e) => e.kind === 'spawn')
+    }
+    expect(arrived.length).toBe(room.second.length)
+    for (const e of arrived) if (e.kind === 'spawn') world.enemies.push(e.enemy)
+    tick(world, 0.5)
+    expect(world.rooms!.state[room.id], 'cleared as the wave arrived').toBe('locked')
+    expect(world.doors.some((d) => d.gate)).toBe(true)
+
+    empty(world, room.id)
+    tick(world, 0.5)
+    expect(world.rooms!.state[room.id]).toBe('cleared')
   })
 })
 
@@ -440,6 +455,37 @@ describe('a fight across two rooms', () => {
     for (const e of occupants(world.rooms!, world.enemies, other.id)) e.mind.state = 'dead'
     const lit = tick(world, 1)
     expect(lit.filter((e) => e.kind === 'bubble').length).toBeGreaterThan(0)
+  })
+})
+
+describe('standing in the doorway between the rooms of one fight', () => {
+  it('keeps the outer gates down, the count up and the clutch hatching', () => {
+    const { world, room } = waveFloor()
+    const spec = world.level.plan!.doors[room.doors[0]]
+    const other = world.level.plan!.rooms[spec.a === room.id ? spec.b : spec.a]
+    const between = world.doors.find((d) => d.x === spec.x && d.z === spec.z)!
+    for (const r of [room, other]) openAll(doorsOf(world, r))
+    world.player.x = spec.x + 0.5
+    world.player.z = spec.z + 0.5
+    shotFired(world.rooms!, roomsContext(world))
+    standIn(world, room)
+    tick(world, 2)
+    const outer = [...doorsOf(world, room), ...doorsOf(world, other)].filter((d) => d !== between)
+    expect(outer.some((d) => d.gate)).toBe(true)
+    const shut = outer.filter((d) => d.gate)
+
+    world.player.x = spec.x + 0.5
+    world.player.z = spec.z + 0.5
+    tick(world, 1)
+    expect(world.rooms!.here).toBe(-1)
+    for (const d of shut) expect(d.gate, 'a gate lifted with the player in the doorway').toBe(true)
+    expect(creaturesLeft(world.rooms!, world.enemies)).not.toBeNull()
+
+    const nest = spawnEnemy('clutch', 0, 0)
+    const at = middleOf(world, other)
+    nest.x = at.x
+    nest.z = at.z
+    expect(hatchesHere(world.rooms!)(nest)).toBe(true)
   })
 })
 

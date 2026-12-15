@@ -28,12 +28,11 @@ export function stuck(
   let idle = 0
   let problem: string | null = null
   play(world, createTester(player), seconds, () => {
-    const here = rooms.here
-    if (here < 0 || rooms.state[here] !== 'locked') {
+    const group = rooms.fight
+    if (group < 0) {
       idle = 0
       return
     }
-    const group = rooms.group[here]
     const alive = world.enemies.some(
       (e) =>
         isAlive(e.mind) &&
@@ -44,7 +43,7 @@ export function stuck(
     const coming = rooms.due.some((d, r) => d >= 0 && rooms.group[r] === group)
     idle = alive || coming ? 0 : idle + 1 / 60
     if (idle > GRACE && !problem)
-      problem = `seed ${seed}, ${player}: nothing to kill in room ${here} at ${world.t.toFixed(1)}s`
+      problem = `seed ${seed}, ${player}: nothing to kill in the fight at ${world.t.toFixed(1)}s`
   })
   return problem
 }

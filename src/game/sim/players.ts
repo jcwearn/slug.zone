@@ -245,8 +245,7 @@ function toNest(
 
 /** Ticks between plans while locked in with creatures, which do not hold still. */
 const FIGHT_REPLAN = 20
-const fighting = (world: SimWorld) =>
-  Boolean(world.rooms && world.rooms.state[world.rooms.here] === 'locked')
+const fighting = (world: SimWorld) => Boolean(world.rooms && world.rooms.fight >= 0)
 
 /** Into the creatures of the fight the player is locked in, nearest first. */
 function toFight(world: SimWorld, from: number): number[] | null {

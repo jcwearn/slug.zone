@@ -162,7 +162,7 @@ export function runLevel(source: LevelSource, options: RunOptions): Run {
       if (event.kind === 'chest') floor.chestsOpened++
       if (event.kind === 'bubble') waved.add(event.room)
     }
-    if (world.rooms.here >= 0 && world.rooms.state[world.rooms.here] === 'locked') {
+    if (world.rooms.fight >= 0) {
       floor.lockedSeconds += 1 / 60
     }
   })

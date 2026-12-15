@@ -407,7 +407,9 @@ bulkhead and the hand-built E1M1's wing doors exist to split fights, and removin
 them.
 
 **A placed creature keeps to an area round its post**: `EnemyDef.area` path
-cells, or its room for the Matriarch. At the edge it stops, watches and attacks
+cells, or its room for the Matriarch and for the creatures of a generated room
+(`Posting.area` is the room's own cells there, and a shot from a doorway clears it).
+At the edge it stops, watches and attacks
 if it can reach; three seconds after losing you out there it goes home on guard.
 Backing off, running and ducking may carry it out, and it walks back after; all
 three end with the hunt, or it would never settle at its post. A

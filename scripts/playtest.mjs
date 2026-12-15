@@ -113,6 +113,10 @@ async function runOnRef(ref) {
     // lacks. A ref that has its own keeps them: copying this tree's would play this tree's
     // generator for both sides of the comparison.
     const rooms = existsSync(join(root, 'src/game/rooms'))
+    // The suite reads the run's seed from `run.ts`, which a ref before 80e3aea lacks.
+    if (!existsSync(join(root, 'src/game/run.ts'))) {
+      cpSync(join(ROOT, 'src/game/run.ts'), join(root, 'src/game/run.ts'))
+    }
     if (!rooms) {
       cpSync(join(ROOT, 'src/game/rooms'), join(root, 'src/game/rooms'), {
         recursive: true,

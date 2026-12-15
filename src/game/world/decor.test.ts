@@ -4,6 +4,7 @@ import { placeLamps } from './lightgrid.ts'
 import { parseLevel, cellAt } from './level.ts'
 import { LEVELS } from './levels/index.ts'
 import { PLAYER_RADIUS } from '../engine/collision.ts'
+import { generateLevelOne } from '../rooms/generate.ts'
 
 /**
  * SLZ-5, the approved art plan: nothing collides with a prop. A crate the
@@ -26,6 +27,17 @@ describe.each(LEVELS)('crates on $id', (source) => {
       // can come to it.
       expect(Math.abs(at.x - wallX) + CRATE_SIZE / 2).toBeLessThanOrEqual(PLAYER_RADIUS * s)
       expect(Math.abs(at.z - wallZ) + CRATE_SIZE / 2).toBeLessThanOrEqual(PLAYER_RADIUS * s)
+    }
+  })
+})
+
+describe('drains on a generated floor', () => {
+  it('are the ones a second wave climbs out of, and no others', () => {
+    for (const seed of [3, 7, 11]) {
+      const level = parseLevel(generateLevelOne(seed).source)
+      const planned = level.plan!.rooms.flatMap((r) => r.drains.map((d) => `${d.x},${d.z}`))
+      const drawn = placeDecor(level, placeLamps(level)).drains.map((d) => `${d.x},${d.z}`)
+      expect(drawn.sort(), `seed ${seed}`).toEqual(planned.sort())
     }
   })
 })

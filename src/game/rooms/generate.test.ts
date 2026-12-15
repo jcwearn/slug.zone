@@ -93,7 +93,7 @@ describe('the generated level one', () => {
 
   it('holds a second wave back in rooms on the way, not only in the side rooms', () => {
     // Budget 5 scaled by 0.8 leaves a single room on the way four creatures and a
-    // round of luck; a budget scaled twice never reached five at all.
+    // round of luck to reach the five a second wave needs.
     const withWave = floors.filter(({ plan }) =>
       plan.rooms.some((r) => r.onPath && r.role === 'fight' && r.second.length > 0),
     )

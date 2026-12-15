@@ -4,8 +4,6 @@ import { parseLevel } from '../world/level.ts'
 import { generateLevelOne } from './generate.ts'
 import { ChestViews } from './views.ts'
 
-/** A review found opened chests leaving graphics memory behind on a floor rebuilt every run. */
-
 function disposals(group: THREE.Object3D) {
   const freed: THREE.BufferGeometry[] = []
   const all: THREE.BufferGeometry[] = []

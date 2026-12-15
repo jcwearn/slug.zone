@@ -166,32 +166,22 @@ const BUBBLE_RISE = 0.6
 const BUBBLES = 4
 
 /**
- * A dark grate on the floor at every cell a second wave can climb out of. While
- * a wave is due the grates it will use boil with rising bubbles, which is the
- * warning the player gets before anything arrives.
+ * Bubbles over the drains a wave is about to climb out of, which `decor.ts`
+ * draws as grates. While a wave is due the ones it will use boil: the warning
+ * the player gets before anything arrives.
  */
 export class DrainViews {
   readonly group = new THREE.Group()
   private readonly drains: { room: number; x: number; z: number; bubbles: THREE.Mesh[] }[] = []
-  private readonly geometry = {
-    grate: new THREE.CircleGeometry(0.42, 14),
-    bubble: new THREE.SphereGeometry(0.08, 6, 5),
-  }
-  private readonly material = {
-    grate: new THREE.MeshBasicMaterial({ color: 0x15171b }),
-    bubble: new THREE.MeshBasicMaterial({ color: 0x7fd8a0, fog: false }),
-  }
+  private readonly geometry = new THREE.SphereGeometry(0.08, 6, 5)
+  private readonly material = new THREE.MeshBasicMaterial({ color: 0x7fd8a0, fog: false })
 
   constructor(level: Level) {
     const s = level.cellSize
     for (const room of level.plan?.rooms ?? []) {
       for (const at of room.drains) {
-        const grate = new THREE.Mesh(this.geometry.grate, this.material.grate)
-        grate.rotation.x = -Math.PI / 2
-        grate.position.set((at.x + 0.5) * s, 0.02, (at.z + 0.5) * s)
-        this.group.add(grate)
         const bubbles = Array.from({ length: BUBBLES }, () => {
-          const bubble = new THREE.Mesh(this.geometry.bubble, this.material.bubble)
+          const bubble = new THREE.Mesh(this.geometry, this.material)
           bubble.visible = false
           this.group.add(bubble)
           return bubble
@@ -227,8 +217,8 @@ export class DrainViews {
   }
 
   dispose(): void {
-    for (const g of Object.values(this.geometry)) g.dispose()
-    for (const m of Object.values(this.material)) m.dispose()
+    this.geometry.dispose()
+    this.material.dispose()
   }
 }
 
@@ -303,10 +293,11 @@ export class PlateViews {
     })
   }
 
-  sync(doors: Door[], level: Level): void {
+  sync(doors: Door[], level: Level, barred: (door: number) => boolean): void {
     const rise = level.wallHeight * 0.58
     for (const { mesh, door, beyond } of this.plates) {
-      mesh.visible = !this.rooms.opened[beyond]
+      // The leaf is away while its gate's bars stand, and the plate with it.
+      mesh.visible = !this.rooms.opened[beyond] && !barred(door)
       mesh.position.y = rise + doors[door].openness * (level.wallHeight + 0.06)
     }
   }

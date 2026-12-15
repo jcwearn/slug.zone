@@ -65,7 +65,10 @@ export class DoorViews {
   private gateFor(door: Door, level: Level): THREE.Group {
     const s = level.cellSize
     const h = level.wallHeight
-    const iron = (this.iron ??= new THREE.MeshLambertMaterial({ color: IRON }))
+    const iron = (this.iron ??= lightMaterial(
+      new THREE.MeshLambertMaterial({ color: IRON }),
+      'body',
+    ))
     const bar = new THREE.BoxGeometry(BAR_WIDTH * s, h, BAR_WIDTH * s)
     const rail = new THREE.BoxGeometry(s, 0.14, 0.12 * s)
     this.barGeometry.push(bar, rail)
@@ -113,6 +116,11 @@ export class DoorViews {
       this.materials.set(cacheKey, material)
     }
     return material
+  }
+
+  /** Whether this door's gate bars are up, in place of its leaf. */
+  isBarred(i: number): boolean {
+    return this.barred[i]
   }
 
   /** Lift every leaf to match its openness. */
