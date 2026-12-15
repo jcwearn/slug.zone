@@ -43,6 +43,10 @@ held in a bare hand. No person has played them yet.
 Levels then got an objective: salt every egg clutch or the exit stays sealed.
 Creature spots are rolled on each attempt, and taking a card can let creatures
 out behind you. E1M1 is rebuilt around this; no person has played it.
+Creatures no longer all come at once. One still at its post is slower and
+narrower to notice, a call reaches only those that can see the caller, a distant
+shot only turns a head, and each placed creature keeps to the ground round its
+post. No person has played it.
 Before that, every creature got one shared brain: it walks round
 corners, hears shots, searches where it lost you and calls others nearby.
 On top of it each regular creature now moves, attacks and defends its own way:

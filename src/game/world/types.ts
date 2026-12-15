@@ -39,12 +39,15 @@ export interface EntitySpec {
   type: string
   x: number
   z: number
-  /** Radians. Only meaningful for the player start. */
+  /**
+   * The way the player or a creature faces, radians: 0 is -z, -PI/2 is +x. A
+   * creature without one faces into its room.
+   */
   angle?: number
   /** For `type: 'pickup'`. */
   item?: string
   /** A creature's other posts: each attempt picks one of these or (x, z). */
-  or?: Spot[]
+  or?: (Spot & { angle?: number })[]
 }
 
 export interface LevelSource {

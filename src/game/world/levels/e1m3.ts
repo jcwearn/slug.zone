@@ -17,11 +17,12 @@ import type { LevelSource } from '../types.ts'
  * rather than a field.
  *
  * The bulkhead across row 9 is there for a different reason, and the bot found
- * it: whatever sees you, hears you or is called to you follows you. One
- * undivided hall therefore is not eleven encounters, it is one encounter with
- * eleven creatures in it, and the bot died three times over pinned in the
- * doorway with six of them on top of it. The two gaps in the bulkhead make the
- * north and the south separate fights that can still hear each other.
+ * it: whatever sees you, hears you or is called to you comes after you, as far
+ * as its area reaches. One undivided hall therefore is not eleven encounters,
+ * it is one encounter with eleven creatures in it, and the bot died three times
+ * over pinned in the doorway with six of them on top of it. The two gaps in the
+ * bulkhead make the north and the south separate fights that can still hear each
+ * other.
  *
  * The north-east wing has two yellow doors, two rows apart, for the same
  * reason: the crowd follows you in after the blue card, and with one doorway a

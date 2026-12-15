@@ -7,7 +7,7 @@ import { LEVELS } from '../world/levels/index.ts'
 import { updateCreatures, type CreatureEvent } from './creatures.ts'
 import { ENEMIES } from './definitions.ts'
 import { brineEnemy, hitEnemy, makeNoise, spawnEnemy, updateEnemy, type Enemy } from './enemy.ts'
-import { canSee, createMind, step } from './fsm.ts'
+import { AT_POST, canSee, createMind, sensesOf, step } from './fsm.ts'
 import { Globs } from './projectiles.ts'
 import { WEAPONS } from '../weapons/definitions.ts'
 
@@ -71,7 +71,7 @@ describe('noise', () => {
     const near = spawnEnemy('grub', 1.5 + reach, 1.5)
     const far = spawnEnemy('grub', 2.5 + reach, 1.5)
     makeNoise([near, far], level, 1.5, 1.5, reach)
-    expect([near.mind.state, far.mind.state]).toEqual(['investigate', 'idle'])
+    expect([near.mind.state, far.mind.state]).toEqual(['watch', 'idle'])
   })
 
   it('goes further from the Grinder than from the Salt Shaker', () => {
@@ -108,17 +108,15 @@ describe('a creature that hears a shot', () => {
 })
 
 describe('a call', () => {
-  // Row 1 holds the caller and the player; the listener is round the end of the
-  // wall, with no way to see either.
-  const grid = ['###########', '#.........#', '#########.#', '#.........#', '###########']
+  const grid = ['#################', '#...............#', '#################']
 
-  /** A listener `steps` cells of walking from a caller at (7.5, 1.5). */
+  /** A listener `steps` cells behind the caller, looking away from the player. */
   const hears = (steps: number) => {
     const level = room(grid)
-    // 2 east, 2 south, then west along row 3.
     const caller = spawnEnemy('grub', 7.5, 1.5)
-    const listener = spawnEnemy('grub', 9.5 - (steps - 4), 3.5)
+    const listener = spawnEnemy('grub', 7.5 + steps, 1.5)
     caller.facing = toward(caller, 2.5, 1.5)
+    listener.facing = toward(listener, 15.5, 1.5)
     const w = world(level, [caller, listener], { x: 2.5, z: 1.5 })
     let called = false
     for (let t = 0; t < 1 && !called; t += STEP) {
@@ -130,12 +128,25 @@ describe('a call', () => {
 
   it('reaches a creature six cells away, and tells it where the player is', () => {
     const listener = hears(6)
-    expect(listener.mind.state).toBe('chase')
+    expect(listener.mind.state).toBe('alert')
     expect([listener.goalX, listener.goalZ]).toEqual([2.5, 1.5])
   })
 
   it('does not reach one seven cells away', () => {
     expect(hears(7).mind.state).toBe('idle')
+  })
+
+  // The keep-each-fight-where-it-starts plan: a call is by sight.
+  it('does not move one six cells of walking away that cannot see the caller', () => {
+    const level = room(['###########', '#.........#', '#########.#', '#.........#', '###########'])
+    const caller = spawnEnemy('grub', 7.5, 1.5)
+    // 2 east, 2 south, 2 west.
+    const listener = spawnEnemy('grub', 7.5, 3.5)
+    caller.facing = toward(caller, 2.5, 1.5)
+    const events = run(world(level, [caller, listener], { x: 2.5, z: 1.5 }), 2)
+    expect(events.filter((e) => e.kind === 'call')).toHaveLength(1)
+    expect(listener.mind.state).toBe('idle')
+    expect([listener.x, listener.z]).toEqual([7.5, 3.5])
   })
 
   /** A Spitter watching the player down row 1, with a row to hide in below. */
@@ -200,8 +211,9 @@ describe('a call', () => {
   it('does not make the listener growl as though it had spotted something', () => {
     const level = room(grid)
     const caller = spawnEnemy('grub', 7.5, 1.5)
-    const listener = spawnEnemy('grub', 7.5, 3.5)
+    const listener = spawnEnemy('grub', 10.5, 1.5)
     caller.facing = toward(caller, 2.5, 1.5)
+    listener.facing = toward(listener, 15.5, 1.5)
     const events = run(world(level, [caller, listener], { x: 2.5, z: 1.5 }), 1)
     expect(events.filter((e) => e.kind === 'alert').map((e) => e.enemy)).toEqual([caller])
   })
@@ -222,7 +234,7 @@ describe('losing the player', () => {
     grub.facing = toward(grub, lastSeen.x, lastSeen.z)
     const player = { ...lastSeen }
     const w = world(level, [grub], player)
-    run(w, grub.def.reactionTime + 4 * STEP)
+    run(w, grub.def.reactionTime * AT_POST.reaction + 4 * STEP)
     expect(grub.mind.state).toBe('chase')
     player.x = 5.5
     player.z = 4.5
@@ -255,8 +267,9 @@ describe('losing the player', () => {
     const grub = ENEMIES.grub
     const off = { distance: 3, hasLineOfSight: true, angleToPlayer: grub.sightCone * 1.4 }
     expect(canSee(grub, off)).toBe(false)
-    expect(canSee(grub, off, true)).toBe(true)
-    expect(canSee(grub, { ...off, angleToPlayer: grub.sightCone * 1.6 }, true)).toBe(false)
+    const guard = sensesOf({ ...createMind(grub), guard: true })
+    expect(canSee(grub, off, guard)).toBe(true)
+    expect(canSee(grub, { ...off, angleToPlayer: grub.sightCone * 1.6 }, guard)).toBe(false)
   })
 
   it('on guard, reacts twice as fast', () => {
@@ -384,7 +397,7 @@ describe('updateCreatures', () => {
     grub.braved = true
     grub.facing = toward(grub, 1.5, 1.5)
     const w = world(level, [grub], { x: 1.5, z: 1.5 })
-    const events = run(w, grub.def.reactionTime + grub.def.attackWindup + 0.2)
+    const events = run(w, grub.def.reactionTime * AT_POST.reaction + grub.def.attackWindup + 0.2)
     expect(events.filter((e) => e.kind === 'hurt')).toHaveLength(1)
     expect(w.health.hp).toBe(100 - grub.def.damage)
   })

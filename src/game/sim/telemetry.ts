@@ -252,7 +252,7 @@ export function createTelemetry(world: SimWorld): Telemetry {
       if (!isAlive(enemy.mind)) record.died ??= world.t
       if (was === now || record.rooted || !unaware(was)) continue
 
-      if (now === 'investigate') {
+      if (now === 'investigate' || now === 'watch') {
         record.woke ??= waking(enemy, 'heard', null)
         continue
       }
@@ -261,12 +261,13 @@ export function createTelemetry(world: SimWorld): Telemetry {
 
       let cause: Cause = 'hit'
       let caller: Enemy | undefined
-      if (phase === 'thought' && now === 'alert') cause = 'saw'
+      const teller = shouts.find((e) => e.told?.includes(enemy))
+      if (phase === 'thought' && !teller && now === 'alert') cause = 'saw'
       else if (phase === 'thought' && now !== 'pain' && now !== 'dying') {
         cause = 'called'
         // A ref from before the events said whom they woke leaves it to reach.
         caller = (
-          shouts.find((e) => e.told?.includes(enemy)) ??
+          teller ??
           shouts.find((e) => {
             const away = between(e.enemy.x, e.enemy.z, enemy.x, enemy.z)
             return away >= 0 && away <= CALL_RANGE

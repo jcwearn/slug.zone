@@ -120,7 +120,8 @@ export function addCreature(world: World, scene: THREE.Scene, enemy: Enemy): voi
 function populate(world: World, scene: THREE.Scene, seed: number): void {
   for (const entity of rollEntities(world.level, seed)) {
     if (entity.type === 'pickup') continue
-    addCreature(world, scene, spawnEnemy(entity.type, entity.x, entity.z))
+    const posting = { level: world.level, angle: entity.angle }
+    addCreature(world, scene, spawnEnemy(entity.type, entity.x, entity.z, posting))
   }
   world.ambushes = createAmbushes(world.level)
 }

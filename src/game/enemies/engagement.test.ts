@@ -12,7 +12,7 @@ import {
   updateEnemy,
   tell,
 } from './enemy.ts'
-import { createMind, damage, isAlive } from './fsm.ts'
+import { createMind, damage, isAlive, rouse } from './fsm.ts'
 import { ENEMIES } from './definitions.ts'
 import { nearestHit, verticalAutoAim } from './hitscan.ts'
 import { createArsenal, damageAtRange, definition, fire, tickArsenal } from '../weapons/arsenal.ts'
@@ -180,6 +180,7 @@ describe('shooting an enemy', () => {
 describe('an enemy hunting the player', () => {
   it('closes the distance and lands a strike', () => {
     const grub = spawnEnemy('grub', 8.5, 1.5)
+    rouse(grub.mind)
     const [px, pz] = [1.5, 1.5]
     let strikes = 0
     let t = 0

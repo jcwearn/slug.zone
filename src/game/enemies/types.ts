@@ -2,6 +2,8 @@ export type EnemyState =
   | 'idle'
   | 'alert'
   | 'investigate'
+  /** Turned toward a distant shot, standing where it is. */
+  | 'watch'
   | 'chase'
   | 'search'
   | 'return'
@@ -141,6 +143,11 @@ export interface EnemyDef {
   gibThreshold: number
   /** Seconds after alerting before it starts moving. */
   reactionTime: number
+  /**
+   * How far a placed creature goes from its post: path cells, or `room` for the
+   * room it stands in. Null for one that goes nowhere.
+   */
+  area: number | 'room' | null
   /**
    * Which body the renderer builds. Colour and scale alone make a recoloured
    * Grub, not a new creature.

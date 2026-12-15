@@ -16,6 +16,7 @@ import {
   endCharge,
   hear,
   isAlive,
+  isUnaware,
   platingHit,
   rouse,
   shrivelled,
@@ -25,9 +26,10 @@ import {
   type EnemyMind,
   type Perception,
 } from './fsm.ts'
-import { canCharge, habitMove, type Duck, type Move, type Spot } from './habits.ts'
+import { canCharge, habitMove, slowed, type Duck, type Move, type Spot } from './habits.ts'
 import type { Cylinder } from './hitscan.ts'
-import { cellOf, headingAway, headingTo, pathsFor } from './paths.ts'
+import { cellOf, headingAway, headingTo, pathsFor, type Heading } from './paths.ts'
+import { areaAt, inArea, roomFacing, type Area } from './territory.ts'
 import type { EnemyDef } from './types.ts'
 
 /** A new move announcing itself, which the caller turns into a sound. */
@@ -81,6 +83,8 @@ export interface Enemy {
   /** Where it spawned, and where it goes back to after a fruitless search. */
   postX: number
   postZ: number
+  /** The ground round its post it keeps to; null for an arrival, which goes anywhere. */
+  area: Area
   /** Where it last saw the player, or where it was told to look. */
   goalX: number
   goalZ: number
@@ -166,7 +170,14 @@ const STUCK_DISTANCE = 0.3
 /** How fast the search sweep goes, radians of its cycle per second. */
 const SWEEP_RATE = 2
 
-export function spawnEnemy(type: string, x: number, z: number): Enemy {
+/** A creature placed by its level, which faces a way and keeps to an area. */
+export interface Posting {
+  level: Level
+  /** The level's own facing for it; without one it faces into its room. */
+  angle?: number
+}
+
+export function spawnEnemy(type: string, x: number, z: number, posting?: Posting): Enemy {
   const def = ENEMIES[type] ?? NESTS[type]
   if (!def) throw new Error(`unknown enemy type: ${type}`)
   return {
@@ -174,7 +185,8 @@ export function spawnEnemy(type: string, x: number, z: number): Enemy {
     mind: createMind(def),
     x,
     z,
-    facing: 0,
+    facing: posting ? (posting.angle ?? roomFacing(posting.level, x, z)) : 0,
+    area: posting ? areaAt(posting.level, def, x, z) : null,
     age: 0,
     lungeX: null,
     lungeZ: null,
@@ -247,6 +259,10 @@ const GORE_REACH = 0.05
 
 /** States whose line is latched as they begin. */
 const COMMITTED = new Set(['attack', 'paw', 'charge'])
+/** States in which one that is out of its area walks back into it. */
+const RETURNS = new Set(['chase', 'investigate', 'return'])
+/** Cells beyond its standoff that the player still counts as crowding it. */
+const CROWDED = 0.5
 
 export function updateEnemy(
   enemy: Enemy,
@@ -277,7 +293,10 @@ export function updateEnemy(
   // cone somewhere other than where the creature is looking.
   const bearing = Math.atan2(-dx, -dz)
 
+  const within = (atX: number, atZ: number) =>
+    inArea(level, enemy.area, enemy.postX, enemy.postZ, atX, atZ)
   const returning = enemy.mind.state === 'return'
+  const beyond = !within(enemy.goalX, enemy.goalZ)
   enemy.mind.ducking = enemy.duck !== null
   const perception: Perception = {
     distance,
@@ -292,11 +311,20 @@ export function updateEnemy(
           (returning ? enemy.postX : enemy.goalX) - enemy.x,
           (returning ? enemy.postZ : enemy.goalZ) - enemy.z,
         ) <= ARRIVED),
-    canCharge: canCharge(level, enemy, playerX, playerZ),
+    canCharge: canCharge(level, enemy, playerX, playerZ) && within(playerX, playerZ),
+    beyond,
   }
 
   const before = enemy.mind.state
   const intent = step(enemy.mind, enemy.def, perception, dt)
+  // Cover and running away belong to a hunt. The habits only wind them down
+  // while chasing, so one kept past it would never let the creature arrive home.
+  if (isUnaware(enemy.mind)) {
+    enemy.duck = null
+    enemy.fleeing = false
+    enemy.backing = 0
+    enemy.escape = 0
+  }
   if (enemy.mind.didCall) enemy.callTime = CALL_POSE_SECONDS
   if (enemy.mind.contact) {
     enemy.goalX = playerX
@@ -360,10 +388,15 @@ export function updateEnemy(
     enemy.facing = Math.atan2(-enemy.lungeX, -(enemy.lungeZ ?? 0))
   } else if (intent.turn || (heading && state === 'chase')) {
     // At the player while it can see them; otherwise where it is walking, so
-    // the sight cone looks down the path rather than through the wall. One
-    // running away looks where it runs.
+    // the sight cone looks down the path rather than through the wall, and one
+    // standing still looks where it was told to. One running away looks where
+    // it runs.
     const look =
-      (contact && !enemy.fleeing) || !heading ? bearing : Math.atan2(-heading.x, -heading.z)
+      contact && (!enemy.fleeing || !heading)
+        ? bearing
+        : heading
+          ? Math.atan2(-heading.x, -heading.z)
+          : Math.atan2(-(enemy.goalX - enemy.x), -(enemy.goalZ - enemy.z))
     const delta = angleDelta(enemy.facing, look)
     const maxTurn = enemy.def.turnSpeed * dt
     enemy.facing += Math.abs(delta) <= maxTurn ? delta : Math.sign(delta) * maxTurn
@@ -381,15 +414,41 @@ export function updateEnemy(
     }
   }
 
-  if (heading) {
+  // Running for cover or from the player may take it out of its area. Anything
+  // else stops at the edge, and one left outside goes back in.
+  const retreating =
+    intent.velocity < 0 ||
+    enemy.fleeing ||
+    enemy.duck !== null ||
+    enemy.backing > 0 ||
+    enemy.escape > 0
+  const inside = within(enemy.x, enemy.z)
+  if (!inside && !retreating && RETURNS.has(state)) {
+    // Not while going back would only put it where it has to back off again.
+    const crowded = contact && distance < activeDef(enemy.mind, enemy.def).standoff + CROWDED
+    if (!crowded) {
+      const home = headingTo(level, enemy.x, enemy.z, enemy.postX, enemy.postZ, enemy.def.radius)
+      walk(home, activeDef(enemy.mind, enemy.def).speed * slowed(enemy))
+    }
+  } else if (heading) {
+    walk(heading, move.speed, move.sway)
+  }
+
+  function walk(way: Heading | null, speed: number, sway?: { x: number; z: number }): void {
+    if (!way) return
     const moved = moveWithCollision(
       level,
       enemy.x,
       enemy.z,
-      (heading.x * move.speed + (move.sway?.x ?? 0)) * dt,
-      (heading.z * move.speed + (move.sway?.z ?? 0)) * dt,
+      (way.x * speed + (sway?.x ?? 0)) * dt,
+      (way.z * speed + (sway?.z ?? 0)) * dt,
       enemy.def.radius,
     )
+    if (inside && !retreating && !within(moved.x, moved.z)) {
+      // A charge pulls up at its edge, which is not the wall that dazes it.
+      if (enemy.mind.state === 'charge') endCharge(enemy.mind, enemy.def)
+      return
+    }
     enemy.x = moved.x
     enemy.z = moved.z
     if (enemy.mind.state === 'charge') {
@@ -400,7 +459,9 @@ export function updateEnemy(
   // Walking somewhere it cannot see the player, and getting nowhere: a body too
   // wide for the way, or another creature standing on the spot. Measured over a
   // second rather than a tick, so a jostle does not read as progress.
-  const travelling = enemy.mind.state === before && intent.velocity > 0 && !contact
+  // Waiting at its edge is not being stuck; the state machine times that.
+  const waiting = beyond && enemy.mind.state === 'chase'
+  const travelling = enemy.mind.state === before && intent.velocity > 0 && !contact && !waiting
   if (
     !travelling ||
     enemy.duck ||
@@ -578,8 +639,9 @@ export function tell(enemy: Enemy, x: number, z: number): void {
 
 /**
  * A shot fired at (x, z) floods `radius` cells through everything open, so a
- * shut door stops it. Whoever hears it and has no sight of the player goes to
- * where it came from -- not to wherever the player has got to since.
+ * shut door stops it. Whoever hears it within half of that and has no sight of
+ * the player goes to where it came from -- not to wherever the player has got
+ * to since. Farther off it only turns that way and watches.
  */
 export function makeNoise(
   enemies: Iterable<Enemy>,
@@ -593,8 +655,7 @@ export function makeNoise(
     if (!isAlive(enemy.mind) || enemy.mind.contact) continue
     const away = steps[cellOf(level, enemy.x, enemy.z)]
     if (away < 0 || away > radius) continue
-    tell(enemy, x, z)
-    hear(enemy.mind)
+    if (hear(enemy.mind, away <= radius / 2)) tell(enemy, x, z)
   }
 }
 

@@ -69,6 +69,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     sightRange: 14,
     gibThreshold: 38,
     reactionTime: 0.1,
+    area: 12,
     shape: 'slug',
     armour: null,
     standoff: 0,
@@ -114,6 +115,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     sightRange: 18,
     gibThreshold: 62,
     reactionTime: 0.3,
+    area: 6,
     shape: 'nudibranch',
     armour: null,
     // Gives ground when you close, which is what turns "walk at it until it
@@ -156,6 +158,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     // Above a Grinder volley, so only a salt lick blows one to pieces.
     gibThreshold: 100,
     reactionTime: 0.3,
+    area: 8,
     shape: 'bloat',
     armour: null,
     standoff: 0,
@@ -198,6 +201,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     sightRange: 16,
     gibThreshold: 90,
     reactionTime: 0.25,
+    area: 8,
     shape: 'brute',
     armour: null,
     standoff: 0,
@@ -247,6 +251,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     sightRange: 14,
     gibThreshold: 70,
     reactionTime: 0.4,
+    area: 5,
     shape: 'shell',
     // A wide arc and a hard multiplier together. A narrow arc makes strafing a
     // few degrees the answer, and a soft multiplier makes shooting the shell
@@ -306,6 +311,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     // that can be blown to pieces by a lucky volley has no ending.
     gibThreshold: 900,
     reactionTime: 0.5,
+    area: 'room',
     shape: 'matriarch',
     // Softer than the Shellback's tenth, because there is sixty times as much
     // of her to get through: at a tenth the front is not a reason to move
@@ -370,6 +376,7 @@ export const NESTS: Record<string, EnemyDef> = {
     sightRange: 16,
     gibThreshold: 60,
     reactionTime: 0,
+    area: null,
     shape: 'clutch',
     armour: null,
     standoff: 0,

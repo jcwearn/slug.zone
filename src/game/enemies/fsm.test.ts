@@ -2,11 +2,13 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { armourScale, spawnEnemy } from './enemy.ts'
 import {
   activeDef,
+  AT_POST,
   canSee,
   createMind,
   damage,
   douse,
   isAlive,
+  rouse,
   shrivelled,
   step,
   type EnemyMind,
@@ -36,6 +38,9 @@ const advance = (mind: EnemyMind, p: Perception, seconds: number) => {
   }
   return strikes
 }
+
+/** Longer than a Grub takes to react from its post. */
+const NOTICED = grub.reactionTime * AT_POST.reaction + 2 * STEP
 
 const never = () => 1 // pain roll never succeeds
 const always = () => 0 // pain roll always succeeds
@@ -76,7 +81,9 @@ describe('alert', () => {
   it('waits out the reaction time before chasing', () => {
     step(mind, grub, seeing(6), STEP)
     expect(mind.state).toBe('alert')
-    advance(mind, seeing(6), grub.reactionTime + STEP)
+    advance(mind, seeing(6), grub.reactionTime * AT_POST.reaction - 2 * STEP)
+    expect(mind.state).toBe('alert')
+    advance(mind, seeing(6), 3 * STEP)
     expect(mind.state).toBe('chase')
   })
 
@@ -88,7 +95,7 @@ describe('alert', () => {
 
 describe('chase', () => {
   beforeEach(() => {
-    advance(mind, seeing(6), grub.reactionTime + 2 * STEP)
+    advance(mind, seeing(6), NOTICED)
   })
 
   it('moves toward a visible player', () => {
@@ -115,7 +122,7 @@ describe('chase', () => {
 
 describe('attack', () => {
   beforeEach(() => {
-    advance(mind, seeing(6), grub.reactionTime + 2 * STEP)
+    advance(mind, seeing(6), NOTICED)
   })
 
   it('lands the strike at the END of the windup', () => {
@@ -237,7 +244,7 @@ describe('damage and death', () => {
   })
 
   it('dies mid-windup without landing the strike', () => {
-    advance(mind, seeing(6), grub.reactionTime + 2 * STEP)
+    advance(mind, seeing(6), NOTICED)
     step(mind, grub, seeing(0.5), STEP)
     expect(mind.state).toBe('attack')
     damage(mind, grub, 999, never)
@@ -370,6 +377,8 @@ describe('attack commitment', () => {
         if (m.didStrike || m.justDied) struck = true
         if (t >= nextShot) {
           damage(m, def, SHOT_DAMAGE, rng)
+          // As `hitEnemy` does: a hit says where the player is.
+          if (isAlive(m)) rouse(m)
           nextShot = t + SHOT_INTERVAL
         }
       }
@@ -490,7 +499,8 @@ describe('standoff', () => {
   /** Walk the machine to a settled chase, past the reaction beat. */
   const chasing = (def = kiter, p: Perception = seeing(10)): EnemyMind => {
     const slug = createMind(def)
-    for (let t = 0; t < def.reactionTime + STEP * 2; t += STEP) step(slug, def, p, STEP)
+    for (let t = 0; t < def.reactionTime * AT_POST.reaction + STEP * 2; t += STEP)
+      step(slug, def, p, STEP)
     return slug
   }
 

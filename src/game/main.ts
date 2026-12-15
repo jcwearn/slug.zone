@@ -341,7 +341,6 @@ function restart(): void {
   Object.assign(arsenal, createArsenal())
   keys.clear()
 
-  respawnEnemies(world, view.scene, attemptSeed())
   resetPickups(world.pickups)
   resetExplored(world.explored)
   world.charted = 0
@@ -351,6 +350,8 @@ function restart(): void {
   // second run starts with every door already standing open.
   resetDoors(world.doors, world.level)
   world.doorViews.sync(world.doors, world.level)
+  // With the doors shut: a creature faces into what it can see from its post.
+  respawnEnemies(world, view.scene, attemptSeed())
 
   beginLevel()
 }

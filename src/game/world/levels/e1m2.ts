@@ -90,7 +90,7 @@ const level: LevelSource = {
     { type: 'grub', x: 14.5, z: 5.5 },
     { type: 'spitter', x: 17.5, z: 5.5 },
 
-    // Guarding the blue door, and facing it. A Shellback is armoured across
+    // Guarding the blue door. A Shellback is armoured across
     // the front 172 degrees, so taking it head-on in the mouth of a corridor
     // is the worst available option and there is room in the hall to go round.
     { type: 'shellback', x: 17.5, z: 3.5 },

@@ -95,7 +95,7 @@ export function createSim(level: Level, seed: number): SimWorld {
     mulberry32(seed),
     rollEntities(level, seed)
       .filter((e) => e.type !== 'pickup')
-      .map((e) => spawnEnemy(e.type, e.x, e.z)),
+      .map((e) => spawnEnemy(e.type, e.x, e.z, { level, angle: e.angle })),
   )
 }
 

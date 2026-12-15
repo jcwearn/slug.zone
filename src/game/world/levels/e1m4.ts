@@ -108,8 +108,8 @@ const level: LevelSource = {
     { type: 'grub', x: 13.5, z: 22.5 },
 
     // One creature on the legs, not four. A loop accumulates: a Grub runs at
-    // 2.4 against a 2.6 walk and follows the way you went, so anything roused on
-    // the way round is still behind you when you get where you were going.
+    // 2.4 against a 2.6 walk and follows the way you went as far as its area
+    // reaches, so what is roused on the way round can still be behind you.
     // With four out here the bot arrived at the last chamber towing a train
     // and met eight creatures at once.
     { type: 'grub', x: 1.5, z: 12.5 },
