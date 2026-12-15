@@ -127,11 +127,16 @@ export function drawReplay(level: Level, run: Run): string {
     ),
   )
   // A tick on the player's path every five seconds, to line it up with the calls.
+  let marked = run.trail[0]
   const clock = run.series.flatMap((moment, i) => {
     const step = Math.round(moment.t)
     const previous = i === 0 ? 0 : Math.round(run.series[i - 1].t)
-    if (step === previous || step % 5 !== 0 || !run.trail[i]) return []
-    const [x, z] = at(...run.trail[i])
+    const here = run.trail[i]
+    if (step === previous || step % 5 !== 0 || !here) return []
+    // A player standing still would stack every tick on one spot.
+    if (Math.hypot(here[0] - marked[0], here[1] - marked[1]) < 1) return []
+    marked = here
+    const [x, z] = at(...here)
       .split(',')
       .map(Number)
     return [
@@ -166,6 +171,11 @@ export function drawReplay(level: Level, run: Run): string {
     ...run.creatures.flatMap(creature),
     ...(trail.length > 1 ? [line(trail, INK.player, 2.5)] : []),
     ...clock,
+    ...(trail.length > 0
+      ? [
+          `<circle cx="${trail[0].split(',')[0]}" cy="${trail[0].split(',')[1]}" r="6" fill="${INK.player}"/>`,
+        ]
+      : []),
     ...numbers(run.creatures),
     ...run.rooms.map((room) =>
       label(
@@ -176,11 +186,6 @@ export function drawReplay(level: Level, run: Run): string {
       ),
     ),
     ...roster(run.creatures, map + 10),
-    ...(trail.length > 0
-      ? [
-          `<circle cx="${trail[0].split(',')[0]}" cy="${trail[0].split(',')[1]}" r="6" fill="${INK.player}"/>`,
-        ]
-      : []),
     '</svg>',
     '',
   ].join('\n')
