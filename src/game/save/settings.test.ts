@@ -9,7 +9,7 @@ import {
   VOLUME_STEP,
   volumePercent,
 } from './settings.ts'
-import type { StorageAdapter } from './scores.ts'
+import type { StorageAdapter } from './storage.ts'
 
 const fake = (initial?: string): StorageAdapter & { raw: () => string | null } => {
   const map = new Map<string, string>()
@@ -159,6 +159,20 @@ describe('loadSettings', () => {
     expect(loadSettings(fake('{"version":1,"musicVolume":"loud"}')).musicVolume).toBe(
       DEFAULT_MUSIC_VOLUME,
     )
+  })
+
+  it('loads without error beside best times an earlier version stored', () => {
+    // The best-time records were removed; their key stays in browsers that
+    // held them, and the volume beside it must still load.
+    const map = new Map<string, string>([
+      ['slugzone.records.v1', JSON.stringify({ version: 1, best: { e1m1: 61.5 } })],
+      [SETTINGS_KEY, JSON.stringify({ version: 1, musicVolume: 0.7 })],
+    ])
+    const store: StorageAdapter = {
+      getItem: (key) => map.get(key) ?? null,
+      setItem: (key, value) => void map.set(key, value),
+    }
+    expect(loadSettings(store).musicVolume).toBe(0.7)
   })
 
   it('degrades when the store itself throws', () => {

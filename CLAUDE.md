@@ -423,11 +423,18 @@ both SIZED from `level.width/height`, so both are rebuilt rather than reset;
 BEFORE tearing the current one down, so a malformed one throws with something
 still standing.
 
-**Every level must be beatable from a Salt Shaker start.** Dying restarts the
-level you are on with a fresh arsenal (`restart()`), while finishing one carries
-health, armour, weapons and ammo forward and drops the keycards
-(`campaign.ts`). So a level that can only be finished with the Grinder you found
-on the previous one is unwinnable for anyone who died on it.
+**A run is one life.** Dying anywhere ends it and `newRun()` in main.ts starts
+the next at level one with a fresh arsenal, full health and a new seed; finishing
+a level carries health, armour, weapons and ammo forward and drops the keycards
+(`campaign.ts`), and finishing the last one shows the win screen. `run.ts` holds
+the run number, the seed (`levelSeed` gives each level its own from it) and what
+the death and win screens say. Nothing about a run is saved; the only thing in
+storage is the volume (`save/settings.ts`), and a browser still holding the old
+best times ignores them.
+
+**Every level must be beatable from a Salt Shaker start.** A level that can only
+be finished with the Grinder you found on the previous one is a trap for anyone
+who reached it without it.
 `playthrough.test.ts` holds it by running each level again with every weapon
 left on the floor, over eight seeds, and asks that one of them gets out. One
 seed is not enough: the bot plans again whenever it picks anything up, so a

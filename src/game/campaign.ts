@@ -27,16 +27,15 @@ export type Onward =
 /**
  * What the tally screen should offer, and therefore what it should say.
  *
- * A discriminated union rather than a nullable level name, because there are
- * three outcomes and two of them have no name to show. It lives here rather
- * than with the screen that draws it because which of the three you get is a
+ * A discriminated union rather than a nullable level name, because
+ * there are two outcomes and one of them has no name to show. It lives here
+ * rather than with the screen that draws it because which you get is a
  * question about the campaign; the screen's only job is to letter it.
  */
-export type Outro = { kind: 'next'; name: string } | { kind: 'finished' } | { kind: 'replay' }
+export type Outro = { kind: 'next'; name: string } | { kind: 'replay' }
 
 export function outroFor(onwards: Onward | null): Outro {
   if (onwards?.kind === 'advance') return { kind: 'next', name: onwards.next.name }
-  if (onwards?.kind === 'finished') return { kind: 'finished' }
   return { kind: 'replay' }
 }
 
@@ -62,10 +61,8 @@ export function onward(finishedId: string): Onward {
  * phase would arrive mid-switch, leaving the viewmodel stuck lowering and
  * `lastPhase` desynced so the switch sound fires at nothing.
  *
- * Note what is NOT here: a pistol start on death. Dying restarts the level you
- * are on with a fresh arsenal, which means every level has to be beatable from
- * a Salt Shaker and nothing else. That is an authoring constraint no test can
- * check.
+ * Note what is NOT here: a fresh arsenal on death. Dying ends the run and
+ * `newRun` in main.ts starts the next one from level one.
  */
 export function carryInto(health: PlayerHealth, arsenal: Arsenal, keys: Set<string>): void {
   health.immunity = 0

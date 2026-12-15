@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { DEATH_PROMPT, DEATH_WORDS, TITLE_KEYS, TITLE_PROMPT, TITLE_WORDS } from './gate.ts'
+import {
+  DEATH_PROMPT,
+  DEATH_WORDS,
+  TITLE_KEYS,
+  TITLE_PROMPT,
+  TITLE_WORDS,
+  WIN_PROMPT,
+  WIN_WORDS,
+} from './gate.ts'
 import { hasGlyph, measureText } from './font.ts'
 
 // The approved plan: the title and death screens in the game's own font, with
@@ -11,6 +19,9 @@ const lines: [string, number][] = [
   [DEATH_WORDS[0], 2],
   [DEATH_WORDS[1], 5],
   [DEATH_PROMPT, 1],
+  [WIN_WORDS[0], 2],
+  [WIN_WORDS[1], 5],
+  [WIN_PROMPT, 1],
 ]
 
 describe('the title and death screens', () => {
