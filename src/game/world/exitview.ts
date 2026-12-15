@@ -72,7 +72,8 @@ export function paintGrate(): Painted {
         dot(grate, x, y, RAMPS.steel[x % 6 === 0 || y % 6 === 0 ? 3 : 1])
       } else {
         const depth = r / (radius - 3)
-        dot(grate, x, y, RAMPS.lime[depth < 0.4 ? 5 : depth < 0.75 ? 4 : 3])
+        // Dim on purpose: the exit prompt is lime, and is read against this.
+        dot(grate, x, y, RAMPS.lime[depth < 0.4 ? 2 : 1])
       }
     }
   }
