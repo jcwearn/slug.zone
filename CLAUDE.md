@@ -230,7 +230,9 @@ while it does (`walkingAt`). The route bot does not go looking for a
 Shellback to cut (`SAW_APPROACH` is 0): walking up to them cost it Salt Shaker
 starts on E1M3. It cuts one that comes to it; the duels close in. The Ice Melter's Shellback test leaves the saw out
 of its rivals, as the plan said: it kills a Shellback in about a third of the
-time. Its motor is one held voice, `setSawMotor` in `audio/sfx.ts`.
+time. Its motor is one held voice, `setSawMotor` in `audio/sfx.ts`. Each bite also
+throws red gore (`Tracers.emitGore`, how many from `goreCount` in `melee.ts`),
+picture only, beside the salt chips.
 
 **The Ice Melter is the one weapon that is not hitscan.** `weapons/droplets.ts`
 flies its droplets on an arc, and the game, the bot and the duels all launch and

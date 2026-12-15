@@ -84,12 +84,12 @@ export class Viewmodel {
     this.chainBottom = saw.bottom
     this.saw.visible = false
     // Longer than any gun, so smaller than its model, or the bar fills the view.
-    this.saw.scale.setScalar(0.68)
+    this.saw.scale.setScalar(0.62)
     const weapons = [this.shaker, this.grinder, this.sprinkler, this.melter, this.lobber, this.saw]
     // How far each is tipped, and lifted where its grip would sit under the bar
     // or its head would show edge-on.
-    const tilts = [-0.35, -0.35, 0.55, 0.3, 0.12, 0.3]
-    const lifts = [0, 0, -0.02, -0.012, 0.05, 0.03]
+    const tilts = [-0.35, -0.35, 0.55, 0.3, 0.12, 0.36]
+    const lifts = [0, 0, -0.02, -0.012, 0.05, 0.08]
     // The saw is turned a little so its bar leans in towards the middle, as a
     // chainsaw held low is seen from behind.
     const yaws = [0, 0, 0, 0, 0, 0.18]
@@ -299,7 +299,7 @@ export const GRIPS: Record<string, Grip> = {
   sprinkler: { x: 0, y: -0.06, z: 0, radius: 0.022 },
   icemelter: { x: 0, y: -0.07, z: 0.01, radius: 0.062 },
   saltlick: { x: 0, y: -0.12, z: 0.062, radius: 0.028 },
-  saltsaw: { x: 0.09, y: -0.06, z: 0.1, radius: 0.028 },
+  saltsaw: { x: 0.13, y: -0.07, z: 0.17, radius: 0.028 },
   /** The saw's left grip, held by the left hand. */
-  saltsawTop: { x: -0.09, y: -0.06, z: 0.1, radius: 0.028 },
+  saltsawTop: { x: -0.13, y: -0.07, z: 0.17, radius: 0.028 },
 }

@@ -45,7 +45,7 @@ import { isAlive, shrivelled } from './enemies/fsm.ts'
 import { nearestHit, verticalAutoAim, type HitCandidate } from './enemies/hitscan.ts'
 import { Droplets } from './weapons/droplets.ts'
 import { landBlocks } from './weapons/blast.ts'
-import { cut } from './weapons/melee.ts'
+import { cut, goreCount } from './weapons/melee.ts'
 import { BlockRenderer } from './weapons/blockrender.ts'
 import { WEAPONS } from './weapons/definitions.ts'
 import { DropletRenderer } from './weapons/dropletrender.ts'
@@ -637,6 +637,15 @@ function bite(weapon: WeaponDef): void {
       rng,
       weapon.grain,
       turned ? 3 : 6,
+    )
+    tracers.emitGore(
+      enemy.x * world.s,
+      world.space.eyeY(enemy.def.height * 0.5),
+      enemy.z * world.s,
+      (player.x - enemy.x) / away,
+      (player.z - enemy.z) / away,
+      rng,
+      goreCount(killed, turned),
     )
     if (killed) {
       if (enemy.mind.gibbed) playGib()

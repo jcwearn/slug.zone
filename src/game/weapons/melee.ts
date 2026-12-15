@@ -84,3 +84,9 @@ export function cut(
     return { enemy, killed: !isAlive(enemy.mind), turned: shield < 1 }
   })
 }
+
+/** Gore thrown by one bite: a small spray, a token one through plating, a burst on the kill. */
+export function goreCount(killed: boolean, turned: boolean): number {
+  if (killed) return 32
+  return turned ? 2 : 8
+}
