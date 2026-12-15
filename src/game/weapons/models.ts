@@ -153,12 +153,11 @@ export function buildSaw(skin: Skin): {
   const housing = new THREE.MeshLambertMaterial({ color: 0xd2561a })
   const steel = new THREE.MeshLambertMaterial({ color: 0x474f5f })
 
-  // Housing, with the plate on its top and the vents on its back in a dark
-  // second tone, so it reads as a motor and not a flat orange slab.
+  // Housing, with five dark slots across its top face: that is the face the
+  // player sees, so they read as a motor and not a flat orange slab.
   add(group, box(0.22, 0.13, 0.26), housing, 0, -0.2, 0.04)
-  add(group, box(0.1, 0.03, 0.1), black, 0, -0.125, 0.04)
   for (const dx of [-0.07, -0.035, 0, 0.035, 0.07]) {
-    add(group, box(0.012, 0.07, 0.01), black, dx, -0.2, 0.172)
+    add(group, box(0.012, 0.01, 0.07), black, dx, -0.133, 0.025)
   }
   // Rear handle, below and behind the housing, for the right hand.
   add(group, tube(0.026, 0.026, 0.16, 10), black, 0.1, -0.3, 0.2)
