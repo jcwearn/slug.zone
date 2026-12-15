@@ -129,42 +129,55 @@ export function buildLobber(skin: Skin): { group: THREE.Group; block: THREE.Mesh
 }
 
 /** Distance between one tooth and the next along the bar. */
-export const TOOTH_PITCH = 0.026
+export const TOOTH_PITCH = 0.04
 
 /**
- * The salt saw: a chainsaw on a pistol grip, its bar tipped with a chain of
- * rock-salt teeth and a glass shaker standing on the motor to feed it.
+ * The salt saw: a chainsaw seen from behind. A ring handle across the near end
+ * takes both hands, a motor sits ahead of it, and a flat guide bar runs away
+ * with a loop of rock-salt teeth round its edge.
  *
- * `chain` is the group of teeth, which `Viewmodel` slides along the bar by up
- * to one pitch so the chain is seen to run; the teeth are the same every
- * pitch, so the wrap is invisible.
+ * `top` and `bottom` are the two runs of the loop. `Viewmodel` slides them in
+ * opposite directions by up to one pitch, so the chain is seen to travel round
+ * the bar; the teeth are the same every pitch, so the wrap is invisible.
  */
-export function buildSaw(skin: Skin): { group: THREE.Group; chain: THREE.Group } {
+export function buildSaw(skin: Skin): {
+  group: THREE.Group
+  top: THREE.Group
+  bottom: THREE.Group
+} {
   const group = new THREE.Group()
-  // A chainsaw seen from behind and above: a wide closed handle across the
-  // near end for both hands, a squat motor, and a flat bar running away with
-  // the chain along both its long edges.
-  add(group, box(0.1, 0.04, 0.12), skin('iron'), 0, 0, 0.02)
-  add(group, box(0.05, 0.02, 0.1), skin('iron'), 0, 0.01, 0.1)
-  // Handle: two uprights for the hands, joined top and bottom.
+  // Motor housing with a bright cover, so it does not sink into the dark.
+  add(group, box(0.12, 0.05, 0.16), skin('iron'), 0, -0.02, 0.02)
+  add(group, tube(0.02, 0.02, 0.05, 10), skin('chrome'), 0.07, -0.01, 0.0).rotation.z = Math.PI / 2
+  add(group, tube(0.024, 0.024, 0.03, 10), skin('brass'), -0.07, -0.005, 0.06).rotation.z =
+    Math.PI / 2
+
+  // Handle: a flat ring behind the motor, with a grip on each side.
+  const ring = new THREE.TorusGeometry(0.1, 0.014, 8, 24)
+  const loop = add(group, ring, skin('iron'), 0, -0.03, 0.14)
+  loop.rotation.x = Math.PI / 2
+  loop.scale.set(1, 0.8, 1)
   for (const side of [-1, 1]) {
-    add(group, tube(0.026, 0.026, 0.12, 10), skin('iron'), side * 0.09, -0.06, 0.1)
+    add(group, tube(0.022, 0.022, 0.1, 10), skin('iron'), side * 0.09, -0.06, 0.1)
   }
-  add(group, box(0.2, 0.024, 0.026), skin('iron'), 0, 0.01, 0.1)
-  add(group, box(0.2, 0.024, 0.026), skin('iron'), 0, -0.12, 0.1)
+  add(group, box(0.12, 0.02, 0.03), skin('iron'), 0, -0.01, 0.06)
 
-  // The bar points away from the eye, as the Ice Melter's wand does.
-  add(group, box(0.03, 0.09, 0.28), skin('iron'), 0, 0.03, -0.2)
-  add(group, tube(0.045, 0.045, 0.014, 10), skin('iron'), 0, 0.03, -0.34).rotation.z = Math.PI / 2
-  add(group, box(0.12, 0.05, 0.016), skin('iron'), 0, 0.01, -0.06)
+  // The bar points away from the eye, as the Ice Melter's wand does: a bright
+  // face with the chain's two runs along its edges.
+  add(group, box(0.08, 0.012, 0.5), skin('chrome'), 0, 0.01, -0.31)
+  add(group, tube(0.036, 0.036, 0.012, 12), skin('chrome'), 0, 0.01, -0.56)
+  add(group, box(0.13, 0.03, 0.02), skin('iron'), 0, 0.005, -0.075)
 
-  const chain = new THREE.Group()
-  const tooth = box(0.05, 0.02, 0.018)
-  for (let i = -1; i < 10; i++) {
-    for (const edge of [-1, 1]) {
-      add(chain, tooth, skin('chrome'), 0, 0.03 + edge * 0.052, -0.09 - i * TOOTH_PITCH)
+  const runs = [new THREE.Group(), new THREE.Group()]
+  const tooth = box(0.03, 0.03, 0.03)
+  for (const [i, run] of runs.entries()) {
+    const x = i === 0 ? 0.05 : -0.05
+    for (let n = -1; n < 12; n++) {
+      // Turned a quarter-turn on its edge, a diamond, so the run reads as teeth
+      // and not as a row of blocks.
+      add(run, tooth, skin('lickblock'), x, 0.01, -0.1 - n * TOOTH_PITCH).rotation.z = Math.PI / 4
     }
+    group.add(run)
   }
-  group.add(chain)
-  return { group, chain }
+  return { group, top: runs[0], bottom: runs[1] }
 }

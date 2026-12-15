@@ -124,7 +124,7 @@ export const ITEMS: Record<string, ItemDef> = {
   saltsaw: {
     id: 'saltsaw',
     name: 'THE SALT SAW',
-    // Nothing to load: the shaker on its motor is the supply.
+    // Nothing to load: the chain is salt-toothed and needs no supply.
     effect: { kind: 'weapon', weapon: 'saltsaw', ammo: null, amount: 0 },
     height: 0.2,
   },

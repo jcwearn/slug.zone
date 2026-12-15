@@ -40,9 +40,11 @@ export class Viewmodel {
   private readonly melter: THREE.Group
   private readonly lobber: THREE.Group
   private readonly saw: THREE.Group
-  private readonly chain: THREE.Group
+  private readonly chainTop: THREE.Group
+  private readonly chainBottom: THREE.Group
   private chainSpeed = 0
   private chainPhase = 0
+  private buzz = 0
   /** The block sitting in the lobber's cradle, gone while it reloads. */
   private readonly loaded: THREE.Mesh
   private headSpeed = 0
@@ -78,17 +80,19 @@ export class Viewmodel {
     this.lobber.visible = false
     const saw = buildSaw(skin)
     this.saw = saw.group
-    this.chain = saw.chain
+    this.chainTop = saw.top
+    this.chainBottom = saw.bottom
     this.saw.visible = false
     // Longer than any gun, so smaller than its model, or the bar fills the view.
-    this.saw.scale.setScalar(0.72)
+    this.saw.scale.setScalar(0.68)
     const weapons = [this.shaker, this.grinder, this.sprinkler, this.melter, this.lobber, this.saw]
     // How far each is tipped, and lifted where its grip would sit under the bar
     // or its head would show edge-on.
-    const tilts = [-0.35, -0.35, 0.55, 0.3, 0.12, 0.4]
+    const tilts = [-0.35, -0.35, 0.55, 0.3, 0.12, 0.3]
     const lifts = [0, 0, -0.02, -0.012, 0.05, 0.03]
-    // Swung in towards the middle, so the saw's bar is seen along its side.
-    const yaws = [0, 0, 0, 0, 0, -0.12]
+    // The saw is turned a little so its bar leans in towards the middle, as a
+    // chainsaw held low is seen from behind.
+    const yaws = [0, 0, 0, 0, 0, 0.18]
     const ids = ['saltshaker', 'grinder', 'sprinkler', 'icemelter', 'saltlick', 'saltsaw']
     weapons.forEach((weapon, i) => {
       weapon.rotation.x = tilts[i]
@@ -181,7 +185,9 @@ export class Viewmodel {
       this.chainSpeed = CHAIN_IDLE + (CHAIN_SPEED - CHAIN_IDLE) * revs
     }
     this.chainPhase = (this.chainPhase + this.chainSpeed * dt) % TOOTH_PITCH
-    this.chain.position.z = this.chainPhase
+    // The two runs of the loop go opposite ways round the bar.
+    this.chainTop.position.z = this.chainPhase
+    this.chainBottom.position.z = TOOTH_PITCH - this.chainPhase
 
     this.flashTimer = Math.max(0, this.flashTimer - dt)
     this.flash.visible = this.flashTimer > 0
@@ -228,8 +234,15 @@ export class Viewmodel {
     const sway = moving ? Math.sin(bobPhase) * 0.012 : 0
     const bounce = moving ? Math.abs(Math.cos(bobPhase)) * 0.008 : 0
 
-    this.root.position.x = ROOT_X + sway
-    this.root.position.y = ROOT_Y - switchDrop * 0.4 + bounce - this.kick * 0.02
+    // The engine shakes the whole saw, more as it revs. Picture only.
+    this.buzz += dt * 70
+    const shake =
+      arsenal.current === 'saltsaw'
+        ? (0.0015 + 0.004 * ((this.chainSpeed - CHAIN_IDLE) / (CHAIN_SPEED - CHAIN_IDLE))) *
+          Math.sin(this.buzz)
+        : 0
+    this.root.position.x = ROOT_X + sway + shake
+    this.root.position.y = ROOT_Y - switchDrop * 0.4 + bounce - this.kick * 0.02 - shake * 0.7
     this.root.position.z = ROOT_Z + this.kick * 0.05
     this.root.rotation.x = this.kick * 0.16
   }
@@ -259,8 +272,9 @@ const SPRINKLER_MUZZLE = new THREE.Vector3(0, 0.12, -0.03)
 const MELTER_MUZZLE = new THREE.Vector3(0, 0.122, -0.18)
 const LOBBER_MUZZLE = new THREE.Vector3(0, 0.1, -0.08)
 /** How fast the saw's chain runs along its bar, model units a second. */
-const CHAIN_IDLE = 0.04
-const CHAIN_SPEED = 0.9
+/** A step of a quarter pitch a frame or less, or the teeth strobe instead of travelling. */
+const CHAIN_IDLE = 0.08
+const CHAIN_SPEED = 0.55
 /** Radians a second at full spin, short of a turn per frame so it reads as turning. */
 const HEAD_SPEED = 17
 /** How fast the head loses that once the trigger is let go, per second. */
@@ -286,6 +300,6 @@ export const GRIPS: Record<string, Grip> = {
   icemelter: { x: 0, y: -0.07, z: 0.01, radius: 0.062 },
   saltlick: { x: 0, y: -0.12, z: 0.062, radius: 0.028 },
   saltsaw: { x: 0.09, y: -0.06, z: 0.1, radius: 0.028 },
-  /** The saw's left upright, held by the left hand. */
+  /** The saw's left grip, held by the left hand. */
   saltsawTop: { x: -0.09, y: -0.06, z: 0.1, radius: 0.028 },
 }
