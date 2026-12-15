@@ -142,6 +142,23 @@ describe('a shot', () => {
     run(world(level, [grub], 1.5), 2)
     expect(grub.mind.state).toBe('watch')
   })
+
+  it('leaves it no longer sighted once it has stopped watching', () => {
+    const { level, grub } = heard(noise)
+    grub.facing = WEST
+    run(world(level, [grub], 1.5), WATCH_SECONDS + 1)
+    expect(grub.mind.state).toBe('idle')
+  })
+
+  it("takes none of a guard's sight away", () => {
+    const level = corridor(24)
+    const grub = placed(level, 'grub', 13.5)
+    grub.mind.guard = true
+    makeNoise([grub], level, 13.5 - noise, 1.5, noise)
+    // Twelve cells off: inside a Grub's full 14, outside seven tenths of it.
+    run(world(level, [grub], 1.5), 2)
+    expect(grub.mind.state).toBe('chase')
+  })
 })
 
 describe('a creature and its area', () => {
@@ -172,6 +189,32 @@ describe('a creature and its area', () => {
     expect(grub.mind.guard).toBe(true)
     until(w, grub, 'idle')
     expect(Math.abs(grub.x - 2.5)).toBeLessThan(0.5)
+  })
+
+  /** Hunting a player it cannot see, a tick short of giving up on them. */
+  function givingUp(type: string) {
+    const level = corridor(60)
+    const enemy = placed(level, type, 2.5)
+    rouse(enemy.mind)
+    enemy.goalX = 40.5
+    enemy.mind.lost = GIVE_UP_SECONDS - STEP
+    // Farther off than it can see, down the open corridor.
+    return { enemy, w: world(level, [enemy], 58.5) }
+  }
+
+  it('settles at its post after giving up on the way to cover', () => {
+    const { enemy, w } = givingUp('spitter')
+    enemy.duck = { cover: { x: 8.5, z: 1.5 }, peek: { x: 2.5, z: 1.5 }, phase: 'wait', time: 0 }
+    until(w, enemy, 'idle')
+    expect(Math.abs(enemy.x - 2.5)).toBeLessThan(0.5)
+  })
+
+  it('settles at its post after giving up while running away', () => {
+    const { enemy, w } = givingUp('grub')
+    enemy.braved = false
+    enemy.fleeing = true
+    until(w, enemy, 'idle')
+    expect(Math.abs(enemy.x - 2.5)).toBeLessThan(0.5)
   })
 
   it('attacks from the edge if it can reach', () => {

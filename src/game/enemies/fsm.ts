@@ -65,9 +65,9 @@ export const AT_POST: Senses = { cone: 0.6, range: 0.7, reaction: 2 }
 export const WATCHING: Senses = { cone: GUARD_CONE, range: AT_POST.range, reaction: 1 }
 
 export function sensesOf(mind: EnemyMind): Senses {
-  if (mind.state === 'watch') return WATCHING
   if (mind.guard) return ON_GUARD
-  return mind.state === 'idle' ? AT_POST : ALERT
+  if (mind.state === 'watch') return WATCHING
+  return mind.state === 'idle' || mind.state === 'return' ? AT_POST : ALERT
 }
 
 export interface EnemyMind {

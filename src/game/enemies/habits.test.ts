@@ -58,8 +58,15 @@ function run(w: World, seconds: number, each?: () => void): CreatureEvent[] {
 }
 
 /** A creature already fighting, facing the player. */
-function hunting(type: string, x: number, z: number, player: { x: number; z: number }): Enemy {
-  const enemy = spawnEnemy(type, x, z)
+function hunting(
+  type: string,
+  x: number,
+  z: number,
+  player: { x: number; z: number },
+  level?: Level,
+): Enemy {
+  // Given its level it keeps to its area, as one the level placed does.
+  const enemy = spawnEnemy(type, x, z, level && { level })
   enemy.mind.state = 'chase'
   enemy.mind.noticed = true
   enemy.wasUnaware = false
@@ -314,7 +321,7 @@ describe('a Spitter', () => {
           if (isSolid(level, Math.floor(at.x), Math.floor(at.z))) continue
           if (!hasLineOfSight(level, placed.x, placed.z, at.x, at.z)) continue
           approaches++
-          const spitter = hunting('spitter', placed.x, placed.z, at)
+          const spitter = hunting('spitter', placed.x, placed.z, at, level)
           const w = world(level, [spitter], at)
           let sought = false
           const trail: { x: number; z: number }[] = []

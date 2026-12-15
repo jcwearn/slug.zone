@@ -15,8 +15,13 @@ import type { LevelSource } from './world/types.ts'
 const ROLLS = Array.from({ length: 16 }, (_, i) => i + 1)
 const SALT_STARTS = Array.from({ length: 40 }, (_, i) => i + 1)
 const BY = 10
-/** Pistol starts in forty the route bot failed before the plan, level by level. */
-const SALT_FAILURES: Record<string, number> = { e1m1: 0, e1m2: 0, e1m3: 0, e1m4: 2, e1m5: 10 }
+/** The most a player shooting from the spawn may set off in those ten seconds. */
+const SET_OFF: Record<string, number> = { e1m1: 4, e1m2: 3, e1m3: 2, e1m4: 3, e1m5: 7 }
+/**
+ * Pistol starts in forty the route bot failed before the plan, level by level.
+ * A rebuilt level's are held by playthrough.test.ts.
+ */
+const SALT_FAILURES: Record<string, number> = { e1m2: 0, e1m3: 0, e1m4: 2, e1m5: 10 }
 
 /** Creatures with a clear line to the spawn, on the spots this roll gave them. */
 function inView(source: LevelSource, seed: number): number {
@@ -35,9 +40,13 @@ describe.each(LEVELS.map((source) => [source.id, source] as const))('%s', (id, s
     }
   }, 60_000)
 
-  it('has no more hunting after ten seconds of shooting from the spawn', () => {
+  // Two counts, because the shooting kills too fast for those left hunting to
+  // show how many came, and a shout from one in view carries past what the
+  // spawn can see, so everyone set off has a figure of its own.
+  it('does not pull the level in on a player shooting from the spawn', () => {
     for (const seed of ROLLS) {
       const run = runLevel(source, { player: 'hold', seed, seconds: BY })
+      expect(hunters(run).length, `roll ${seed}`).toBeLessThanOrEqual(SET_OFF[id])
       expect(run.series[run.series.length - 1].hunting, `roll ${seed}`).toBeLessThanOrEqual(
         inView(source, seed) + 1,
       )
@@ -57,10 +66,14 @@ describe.each(LEVELS.map((source) => [source.id, source] as const))('%s', (id, s
     60_000,
   )
 
-  it('fails no more pistol starts than before', () => {
-    const failed = SALT_STARTS.filter(
-      (seed) => runLevel(source, { player: 'bot', seed, saltOnly: true }).end !== 'exit',
-    )
-    expect(failed.length, `failed seeds ${failed.join(' ')}`).toBeLessThanOrEqual(SALT_FAILURES[id])
-  }, 120_000)
+  if (id in SALT_FAILURES) {
+    it('fails no more pistol starts than before', () => {
+      const failed = SALT_STARTS.filter(
+        (seed) => runLevel(source, { player: 'bot', seed, saltOnly: true }).end !== 'exit',
+      )
+      expect(failed.length, `failed seeds ${failed.join(' ')}`).toBeLessThanOrEqual(
+        SALT_FAILURES[id],
+      )
+    }, 120_000)
+  }
 })

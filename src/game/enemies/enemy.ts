@@ -16,6 +16,7 @@ import {
   endCharge,
   hear,
   isAlive,
+  isUnaware,
   platingHit,
   rouse,
   shrivelled,
@@ -316,6 +317,14 @@ export function updateEnemy(
 
   const before = enemy.mind.state
   const intent = step(enemy.mind, enemy.def, perception, dt)
+  // Cover and running away belong to a hunt. The habits only wind them down
+  // while chasing, so one kept past it would never let the creature arrive home.
+  if (isUnaware(enemy.mind)) {
+    enemy.duck = null
+    enemy.fleeing = false
+    enemy.backing = 0
+    enemy.escape = 0
+  }
   if (enemy.mind.didCall) enemy.callTime = CALL_POSE_SECONDS
   if (enemy.mind.contact) {
     enemy.goalX = playerX

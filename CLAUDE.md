@@ -319,9 +319,10 @@ takes only an unbroken line.
 **How much noticing takes depends on what it is doing**, and `sensesOf` in
 `fsm.ts` is the one place that says. Idle at its post it has `AT_POST`: 0.6 of
 its cone, 0.7 of its range and twice its reaction time, so it can be crept up
-on. Watching after a distant shot it has a guard's cone and no more range than
-at its post. On guard after a search it sees 1.5 times as wide at full range and
-reacts in half the time. A hit always counts, from anywhere.
+on; walking home from a watch it is the same. Watching after a distant shot it
+has a guard's cone and no more range than at its post. On guard, after a search
+or giving up, it sees 1.5 times as wide at full range and reacts in half the
+time, whatever it hears. A hit always counts, from anywhere.
 
 It faces `EntitySpec.angle` at its post, or else the middle of the floor it can
 see nearby (`roomFacing` in `territory.ts`).
@@ -349,12 +350,14 @@ them.
 **A placed creature keeps to an area round its post**: `EnemyDef.area` path
 cells, or its room for the Matriarch. At the edge it stops, watches and attacks
 if it can reach; three seconds after losing you out there it goes home on guard.
-Backing off, running and ducking may carry it out, and it walks back after. A
+Backing off, running and ducking may carry it out, and it walks back after; all
+three end with the hunt, or it would never settle at its post. A
 charge is not started at a player outside and pulls up at the edge without a
 daze. `spawnEnemy` only gives an area (and a facing) when it is handed a level,
 so ambushers, hatchlings, the brood and the duels' creatures hunt anywhere.
-`encounters.test.ts` holds, level by level, that the spawn does not pull in more
-than it can see and one.
+`encounters.test.ts` holds, level by level, that a player standing still at the
+spawn does not pull in more than can be seen from it and one, and that one
+shooting from there sets off no more than the level's figure.
 
 **Creatures walk distance maps.** `enemies/paths.ts` floods the cells from the
 target and steers straight only when the line is clear at both shoulders. A body
