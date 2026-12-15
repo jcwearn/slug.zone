@@ -138,7 +138,14 @@ function duel(
   arsenal.current = weapon
   // Looking at the player, so armour is what it is in a fight rather than a
   // back that happens to be turned.
-  for (const foe of foes) foe.facing = facing(foe.x, foe.z, player.x, player.z)
+  // And with the fight already on: from 12 cells one still at its post would
+  // never notice, and a duel is about the weapon.
+  for (const foe of foes) {
+    foe.facing = facing(foe.x, foe.z, player.x, player.z)
+    foe.mind.state = 'alert'
+    foe.mind.timer = foe.def.reactionTime + 1 / 60
+    foe.mind.noticed = true
+  }
 
   const held = new Set<Action>()
   let sawSecondPhase = false

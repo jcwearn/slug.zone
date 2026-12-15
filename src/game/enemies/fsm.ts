@@ -11,9 +11,11 @@ import type { EnemyDef, EnemyState } from './types.ts'
  * something you hope to notice while playing.
  *
  *   idle -> alert -> chase <-> attack
- *   idle -> investigate (heard a shot) -> search -> return -> idle
+ *   idle -> investigate (heard a shot nearby) -> search -> return -> idle
+ *   idle -> watch (heard a shot far off) -> return -> idle
+ *   chase (lost the player out of its area) -> return
  *   chase (lost the player, reached where it last saw them) -> search
- *   investigate, search, return -> alert on sight
+ *   investigate, watch, search, return -> alert on sight
  *   chase -> paw -> charge -> chase or daze   (a Brute)
  *   any live state -> tuck -> chase           (a Shellback)
  *   any live state -> pain -> chase
@@ -40,12 +42,41 @@ export const CALL_SECONDS = 3
 /** A creature that has been fooled once watches wider and reacts sooner. */
 export const GUARD_CONE = 1.5
 export const GUARD_REACTION = 0.5
+/** How long a distant shot keeps it watching. */
+export const WATCH_SECONDS = 10
+/** How long it waits for a player who has left its area before going home. */
+export const GIVE_UP_SECONDS = 3
+
+/** Multiples of its sight cone, sight range and reaction time. */
+export interface Senses {
+  cone: number
+  range: number
+  reaction: number
+}
+
+const ALERT: Senses = { cone: 1, range: 1, reaction: 1 }
+const ON_GUARD: Senses = { cone: GUARD_CONE, range: 1, reaction: GUARD_REACTION }
+/** Standing at its post with no reason to look, so it can be crept up on. */
+export const AT_POST: Senses = { cone: 0.6, range: 0.7, reaction: 2 }
+/**
+ * Turned toward a distant shot: a guard's cone, but no farther sight than from
+ * its post, or a shot would let it spot a player it could not have before.
+ */
+export const WATCHING: Senses = { cone: GUARD_CONE, range: AT_POST.range, reaction: 1 }
+
+export function sensesOf(mind: EnemyMind): Senses {
+  if (mind.state === 'watch') return WATCHING
+  if (mind.guard) return ON_GUARD
+  return mind.state === 'idle' ? AT_POST : ALERT
+}
 
 export interface EnemyMind {
   state: EnemyState
   hp: number
   /** Seconds left in whatever timed state it is in. */
   timer: number
+  /** Seconds it has gone after a player who left its area, without seeing them. */
+  lost: number
   /** Seconds until it may attack again. */
   attackCooldown: number
   /** It knows where the player is on this tick. */
@@ -104,6 +135,8 @@ export interface Perception {
   arrived?: boolean
   /** A charge has the range and the room to be sidestepped. */
   canCharge?: boolean
+  /** Where it last knew the player to be is outside its area. */
+  beyond?: boolean
 }
 
 export function createMind(def: EnemyDef): EnemyMind {
@@ -111,6 +144,7 @@ export function createMind(def: EnemyDef): EnemyMind {
     state: 'idle',
     hp: def.hp,
     timer: 0,
+    lost: 0,
     attackCooldown: 0,
     contact: false,
     guard: false,
@@ -141,11 +175,11 @@ function die(mind: EnemyMind, def: EnemyDef, amount: number): void {
 }
 
 /** Can it currently see the player: line of sight, in range, within its cone. */
-export function canSee(def: EnemyDef, perception: Perception, guard = false): boolean {
+export function canSee(def: EnemyDef, perception: Perception, senses = ALERT): boolean {
   return (
     perception.hasLineOfSight &&
-    perception.distance <= def.sightRange &&
-    perception.angleToPlayer <= def.sightCone * (guard ? GUARD_CONE : 1)
+    perception.distance <= def.sightRange * senses.range &&
+    perception.angleToPlayer <= def.sightCone * senses.cone
   )
 }
 
@@ -153,18 +187,40 @@ export function canSee(def: EnemyDef, perception: Perception, guard = false): bo
 export const isUnaware = (mind: EnemyMind) =>
   mind.state === 'idle' ||
   mind.state === 'investigate' ||
+  mind.state === 'watch' ||
   mind.state === 'search' ||
   mind.state === 'return'
 
-/** A shot was heard: go and look. One already hunting keeps hunting. */
-export function hear(mind: EnemyMind): void {
-  if (isUnaware(mind)) mind.state = 'investigate'
+/**
+ * A shot was heard. A near one sends it to look; a far one only turns it to
+ * watch, unless it is already following something up. True if where the shot
+ * came from is now where it should look.
+ */
+export function hear(mind: EnemyMind, near: boolean): boolean {
+  if (!isUnaware(mind)) return true
+  if (near) mind.state = 'investigate'
+  else if (mind.state === 'investigate' || mind.state === 'search') return false
+  else {
+    mind.state = 'watch'
+    mind.timer = WATCH_SECONDS
+  }
+  return true
 }
 
-/** Told where the player is, by a call or a hit: hunt, with no reaction beat. */
+/** Hit, or woken by a roar or an arrival: hunt, with no reaction beat. */
 export function rouse(mind: EnemyMind): void {
   mind.noticed = true
+  mind.lost = 0
   if (isUnaware(mind) || mind.state === 'alert') mind.state = 'chase'
+}
+
+/** Told where the player is by another's call: it takes its reaction beat first. */
+export function warn(mind: EnemyMind, base: EnemyDef): void {
+  mind.noticed = true
+  mind.lost = 0
+  if (!isUnaware(mind)) return
+  mind.timer = activeDef(mind, base).reactionTime * sensesOf(mind).reaction
+  mind.state = 'alert'
 }
 
 /**
@@ -377,7 +433,7 @@ function act(
   // Noticing takes the sight cone. Keeping track of a player it is already
   // fighting takes only an unbroken line, so circling behind is not vanishing.
   const sees =
-    canSee(def, perception, mind.guard) &&
+    canSee(def, perception, sensesOf(mind)) &&
     (mind.state !== 'search' || perception.angleToPlayer <= SEARCH_CONE)
   const tracks = perception.hasLineOfSight && perception.distance <= def.sightRange
   // A stagger does not make it lose a player it had, or recovering from every
@@ -392,7 +448,10 @@ function act(
     mind.state === 'tuck' ||
     (mind.state === 'pain' && hadContact)
   mind.contact = sees || (fighting && tracks)
-  if (mind.contact) mind.noticed = true
+  if (mind.contact) {
+    mind.noticed = true
+    mind.lost = 0
+  }
   // Here rather than in any one state: it calls when it spots the player, which
   // is the reaction beat for one that notices and mid-chase for one that was
   // told where to look.
@@ -402,8 +461,8 @@ function act(
   }
 
   if (sees && isUnaware(mind)) {
+    mind.timer = def.reactionTime * sensesOf(mind).reaction
     mind.state = 'alert'
-    mind.timer = def.reactionTime * (mind.guard ? GUARD_REACTION : 1)
     // Turning while idle would make it track the player before noticing them,
     // which reads as the enemy cheating.
     return HOLD
@@ -420,6 +479,11 @@ function act(
         return HOLD
       }
       return { velocity: def.speed, turn: true }
+
+    case 'watch':
+      mind.timer -= dt
+      if (mind.timer <= 0) mind.state = 'return'
+      return WATCH
 
     case 'search':
       mind.timer -= dt
@@ -449,7 +513,15 @@ function act(
 
     case 'chase':
       if (!mind.contact) {
-        if (perception.arrived) {
+        // A trail that leaves its area ends at the edge, which is nowhere to search.
+        if (perception.beyond) {
+          mind.lost += dt
+          if (mind.lost >= GIVE_UP_SECONDS) {
+            mind.state = 'return'
+            mind.guard = true
+            return HOLD
+          }
+        } else if (perception.arrived) {
           mind.state = 'search'
           mind.timer = SEARCH_SECONDS
           return HOLD

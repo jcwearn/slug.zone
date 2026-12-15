@@ -1,3 +1,4 @@
+import { hasLineOfSight } from '../engine/collision.ts'
 import type { Level } from '../world/level.ts'
 import { worldSpace } from '../world/space.ts'
 import { EYE_HEIGHT, pushPlayer, type PlayerState } from '../player/controller.ts'
@@ -14,7 +15,7 @@ import {
   type Enemy,
   type Tell,
 } from './enemy.ts'
-import { activeDef, isAlive, isUnaware, rouse, shrivelled } from './fsm.ts'
+import { activeDef, isAlive, isUnaware, rouse, shrivelled, warn } from './fsm.ts'
 import { findCover, orderGroups } from './habits.ts'
 import { cellOf, pathsFor, roomOf } from './paths.ts'
 import type { Globs } from './projectiles.ts'
@@ -200,7 +201,7 @@ export function updateCreatures(world: CreatureWorld, dt: number): CreatureEvent
   return events
 }
 
-/** Everyone near enough, by the way round, learns where the player is. */
+/** Everyone near enough, by the way round, who can see the caller learns where the player is. */
 function call(level: Level, caller: Enemy, enemies: Enemy[], x: number, z: number): Enemy[] {
   const steps = pathsFor(level).toward(cellOf(level, caller.x, caller.z))
   const told: Enemy[] = []
@@ -208,7 +209,10 @@ function call(level: Level, caller: Enemy, enemies: Enemy[], x: number, z: numbe
     if (other === caller || !isAlive(other.mind) || other.mind.contact) continue
     const away = steps[cellOf(level, other.x, other.z)]
     if (away < 0 || away > CALL_RANGE) continue
-    if (summon(other, x, z)) told.push(other)
+    if (!hasLineOfSight(level, other.x, other.z, caller.x, caller.z)) continue
+    const news = summon(other, x, z)
+    warn(other.mind, other.def)
+    if (news) told.push(other)
   }
   return told
 }
@@ -219,7 +223,10 @@ function roar(level: Level, roarer: Enemy, enemies: Enemy[], x: number, z: numbe
   const told: Enemy[] = []
   for (const other of enemies) {
     if (other === roarer || !isAlive(other.mind) || other.mind.contact) continue
-    if (room.has(cellOf(level, other.x, other.z)) && summon(other, x, z)) told.push(other)
+    if (!room.has(cellOf(level, other.x, other.z))) continue
+    const news = summon(other, x, z)
+    rouse(other.mind)
+    if (news) told.push(other)
   }
   return told
 }
@@ -228,7 +235,6 @@ function roar(level: Level, roarer: Enemy, enemies: Enemy[], x: number, z: numbe
 function summon(enemy: Enemy, x: number, z: number): boolean {
   const news = isUnaware(enemy.mind)
   tell(enemy, x, z)
-  rouse(enemy.mind)
   // It was told, so it does not also growl as though it had noticed.
   enemy.wasUnaware = false
   return news

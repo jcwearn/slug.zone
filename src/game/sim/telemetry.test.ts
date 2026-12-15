@@ -4,11 +4,11 @@ import { runLevel } from './run.ts'
 
 describe('what woke each creature', () => {
   // A report has to tell a creature that noticed the player from one a
-  // neighbour sent. On seed 7, with the player standing still at the spawn,
-  // two of E1M5's Slimebloats set off without seeing or hearing them: a Grub's
-  // call brings each.
+  // neighbour sent. On seed 7, with the player holding the spawn and shooting,
+  // two of E1M5's Slimebloats set off without having seen them or been in
+  // earshot to look: a Grub's call brings each.
   it('names the two E1M5 Slimebloats that move on seed 7 as called', () => {
-    const run = runLevel(e1m5, { player: 'still', seed: 7 })
+    const run = runLevel(e1m5, { player: 'hold', seed: 7 })
     const type = (id: number) => run.creatures.find((c) => c.id === id)?.type
 
     const woken = run.creatures

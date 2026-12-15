@@ -161,7 +161,8 @@ describe('a Grub on its own', () => {
 
   it('stands its ground with another creature within six cells', () => {
     const grub = hunting('grub', 7.5, 2.5, player)
-    const events = run(world(hall(20, 3), [grub, spawnEnemy('shellback', 12.5, 2.5)], player), 1)
+    const friend = hunting('shellback', 12.5, 2.5, player)
+    const events = run(world(hall(20, 3), [grub, friend], player), 1)
     expect(grub.x).toBeLessThan(7)
     expect(tells(events)).not.toContain('squeal')
   })
@@ -548,7 +549,7 @@ describe('a Shellback', () => {
     const enemy = spawnEnemy('shellback', 4.5, 3.5)
     enemy.facing = Math.atan2(-1, 0)
     tell(enemy, 1.5, 3.5)
-    hear(enemy.mind)
+    hear(enemy.mind, true)
     const from = enemy.facing
     const events = run(world(level, [enemy], { x: 1.5, z: 1.5 }), 3)
     expect(Math.abs(angleDelta(from, enemy.facing))).toBeGreaterThan(2)

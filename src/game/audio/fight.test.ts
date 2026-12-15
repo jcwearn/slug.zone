@@ -45,7 +45,7 @@ describe('a threat', () => {
 
   it('is not a creature that has only heard a shot', () => {
     const grub = spawnEnemy('grub', 2, 1)
-    hear(grub.mind)
+    hear(grub.mind, true)
     expect(threatNear([grub], 1, 1)).toBe(false)
   })
 

@@ -309,12 +309,22 @@ in; with each card beside its own door the bot took the nearer one, skipped half
 the level and finished having taken less damage than either level before it.
 Crossed over, whichever half you walk first you walk the other one afterwards.
 
-**A creature knows where you are only while it sees, hears or is called.**
+**A creature knows where you are only while it sees you or is told.**
 `mind.contact` is that knowledge and it lasts one tick. Without it a creature
 walks to `goalX/goalZ` -- where it last saw you, or where it was told to look --
 searches six seconds, goes back to its post and stays on guard for the rest of
-the level (cone 1.5x wider, reaction halved). Noticing takes the sight cone;
-keeping track of you once fighting takes only an unbroken line.
+the level. Noticing takes the sight cone; keeping track of you once fighting
+takes only an unbroken line.
+
+**How much noticing takes depends on what it is doing**, and `sensesOf` in
+`fsm.ts` is the one place that says. Idle at its post it has `AT_POST`: 0.6 of
+its cone, 0.7 of its range and twice its reaction time, so it can be crept up
+on. Watching after a distant shot it has a guard's cone and no more range than
+at its post. On guard after a search it sees 1.5 times as wide at full range and
+reacts in half the time. A hit always counts, from anywhere.
+
+It faces `EntitySpec.angle` at its post, or else the middle of the floor it can
+see nearby (`roomFacing` in `territory.ts`).
 
 `mind.noticed` is the one thing that does not wear off: set the first time a
 creature knows where you are, by sight, a hit or a call, and never cleared.
@@ -326,12 +336,25 @@ cone is capped while it does (`SEARCH_CONE` in `fsm.ts`) so that directly behind
 it stays unseen. Widening either takes away the hiding place: a Grub's own cone
 swung through the sweep covers all the way round.
 
-A shot is heard `WeaponDef.noise` cells of walking away, through anything open,
-and sends whoever hears it to the SHOT, not to you. A creature calls on spotting
-you -- once, and again only after losing you, three seconds apart at least -- and
-the call reaches six cells and does give your position. Closed doors stop both, so **an undivided space is
-still one encounter**: E1M3's bulkhead and E1M1's wing doors exist to split
-fights, and removing either joins them.
+A shot is heard `WeaponDef.noise` cells of walking away, through anything open.
+Within half of that the hearer walks to the SHOT, not to you; farther out it
+only turns toward it and watches for `WATCH_SECONDS`. A creature calls on
+spotting you -- once, and again only after losing you, three seconds apart at
+least -- and the call gives your position to those within six cells of walking
+**that can see the caller**, who take their reaction beat before coming. Closed
+doors stop both, so **an undivided space is still one encounter**: E1M3's
+bulkhead and E1M1's wing doors exist to split fights, and removing either joins
+them.
+
+**A placed creature keeps to an area round its post**: `EnemyDef.area` path
+cells, or its room for the Matriarch. At the edge it stops, watches and attacks
+if it can reach; three seconds after losing you out there it goes home on guard.
+Backing off, running and ducking may carry it out, and it walks back after. A
+charge is not started at a player outside and pulls up at the edge without a
+daze. `spawnEnemy` only gives an area (and a facing) when it is handed a level,
+so ambushers, hatchlings, the brood and the duels' creatures hunt anywhere.
+`encounters.test.ts` holds, level by level, that the spawn does not pull in more
+than it can see and one.
 
 **Creatures walk distance maps.** `enemies/paths.ts` floods the cells from the
 target and steers straight only when the line is clear at both shoulders. A body

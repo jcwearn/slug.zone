@@ -86,7 +86,7 @@ const centre = (level: Level, cell: number): Spot => ({
   z: Math.floor(cell / level.width) + 0.5,
 })
 
-const slowed = (enemy: Enemy) => (enemy.mind.brine > 0 ? BRINE.speed : 1)
+export const slowed = (enemy: Enemy) => (enemy.mind.brine > 0 ? BRINE.speed : 1)
 
 /**
  * The move a habit makes in place of the plain one the state machine asked for,

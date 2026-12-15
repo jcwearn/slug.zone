@@ -398,7 +398,7 @@ export function poseChannels(enemy: Enemy): PoseChannels {
   const { mind, def, age } = enemy
   const fusing = mind.state === 'attack' && def.habit?.kind === 'bomb'
   return {
-    tilt: mind.state === 'investigate' ? 1 : 0,
+    tilt: mind.state === 'investigate' || mind.state === 'watch' ? 1 : 0,
     look: mind.state === 'search' ? Math.sin(age * 3.5) : 0,
     rear: Math.sin((Math.PI * enemy.callTime) / CALL_POSE_SECONDS),
     swell: fusing ? 1 - Math.max(0, mind.timer) / activeDef(mind, def).attackWindup : 0,

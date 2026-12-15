@@ -15,11 +15,11 @@ export function rollEntities(level: Level, seed: number): EntitySpec[] {
   return level.entities.map((entity) => {
     if (entity.type === 'pickup') return entity
     const { or, ...rest } = entity
-    const spots: Spot[] = [rest, ...(or ?? [])]
+    const spots: NonNullable<EntitySpec['or']> = [rest, ...(or ?? [])]
     const open = spots.filter((s) => taken.every((t) => Math.hypot(s.x - t.x, s.z - t.z) > TAKEN))
     const from = open.length > 0 ? open : spots
     const spot = from[Math.floor(rng() * from.length)]
     taken.push(spot)
-    return { ...rest, x: spot.x, z: spot.z }
+    return { ...rest, x: spot.x, z: spot.z, angle: spot.angle }
   })
 }
