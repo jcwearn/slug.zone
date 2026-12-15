@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { Hud } from './hud.ts'
-import { MessageLine, PROMPT_Y } from './message.ts'
+import { MessageLine, NO_NOTICE, PROMPT_Y, type Notice } from './message.ts'
+import { GateScreen, type Gate } from './gate.ts'
 import { Intermission, type Outro } from './intermission.ts'
 import { Minimap } from './minimap.ts'
 import type { Tally } from './tally.ts'
@@ -8,39 +9,44 @@ import type { Explored } from '../world/explored.ts'
 import type { Level } from '../world/level.ts'
 import type { PlayerHealth } from '../player/health.ts'
 import type { Arsenal } from '../weapons/arsenal.ts'
-import type { Expression } from './face.ts'
+import { FaceSheet, type Expression } from './face.ts'
 
 /**
- * The screen-space layer: the status bar, the message line and the damage
- * flash.
+ * The screen-space layer: the status bar, the message plates, the full-screen
+ * screens and the damage flash.
  *
  * Orthographic over 0..1 in both axes, so positions read as fractions of the
  * screen and nothing has to know the render target's pixel size.
  */
-export interface Notice {
-  text: string
-  colour: string
-}
-
 export class ScreenLayer {
   readonly scene = new THREE.Scene()
+  /**
+   * Drawn before the weapon rather than over it: the automap's frame and
+   * backing are solid, and would cut the top off whatever reaches that corner.
+   */
+  readonly behind = new THREE.Scene()
   readonly camera = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1)
 
-  private readonly hud = new Hud()
+  // One sheet for every portrait on screen, decoded once.
+  private readonly faces = new FaceSheet()
+  /** What belongs to play: put away while a whole screen is up over it. */
+  private readonly play = new THREE.Group()
+  private readonly hud = new Hud(this.faces)
   private readonly message = new MessageLine()
   private readonly prompt = new MessageLine(PROMPT_Y)
-  private readonly intermission = new Intermission()
+  private readonly intermission = new Intermission(this.faces)
+  private readonly gate = new GateScreen(this.faces)
   private readonly minimap: Minimap
   private readonly flash: THREE.Mesh
   private readonly flashMaterial: THREE.MeshBasicMaterial
 
   constructor(level: Level) {
     this.minimap = new Minimap(level)
-    this.scene.add(this.minimap.mesh)
-    this.scene.add(this.hud.mesh)
-    this.scene.add(this.message.mesh)
-    this.scene.add(this.prompt.mesh)
+    this.behind.add(this.minimap.mesh)
+    this.play.add(this.hud.mesh, this.message.mesh, this.prompt.mesh)
+    this.scene.add(this.play)
     this.scene.add(this.intermission.mesh)
+    this.scene.add(this.gate.mesh)
 
     // Full-screen red wash, additive so it tints rather than covers -- an
     // opaque overlay at any real strength hides the thing that is hitting you,
@@ -64,13 +70,13 @@ export class ScreenLayer {
     arsenal: Arsenal,
     keys: Set<string>,
     expression: Expression = 'neutral',
-    notice: Notice = { text: '', colour: '' },
-    prompt: Notice = { text: '', colour: '' },
+    notice: Notice = NO_NOTICE,
+    prompt: Notice = NO_NOTICE,
     clutches: number | null = null,
   ): void {
     this.hud.update(health, arsenal, keys, expression, clutches)
-    this.message.update(notice.text, notice.colour)
-    this.prompt.update(prompt.text, prompt.colour)
+    this.message.update(notice)
+    this.prompt.update(prompt)
     // Capped well below 1: the flash should read as being hit, not as a
     // screen transition.
     this.flashMaterial.opacity = Math.min(0.55, health.painFlash * 0.55)
@@ -106,21 +112,27 @@ export class ScreenLayer {
    * nulled it and then fell through to this method, which turned the overlay
    * back on before throwing on the null it had just been handed.
    */
-  showTally(levelName: string, tally: Tally | null, outro: Outro): void {
+  showTally(levelName: string, tally: Tally | null, outro: Outro, bucket: number): void {
     if (!tally) {
-      this.intermission.hide()
+      this.hideTally()
       return
     }
-    this.intermission.show(levelName, tally, outro)
+    this.intermission.show(levelName, tally, outro, bucket)
+    this.cover()
+  }
+
+  /** The title or death screen over everything, or null for neither. */
+  showGate(gate: Gate | null, dt: number): void {
+    this.gate.show(gate, dt)
+    this.cover()
   }
 
   /**
    * Re-fit the automap for a new level.
    *
    * Only the minimap is level-shaped. The rest of the layer is not rebuilt on a
-   * transition on purpose: `ui/face.ts` loads the portrait sheet through a
-   * fresh `new Image()` per instance, so a rebuild would blank the HUD face
-   * until the decode landed.
+   * transition on purpose: a rebuild would load the portrait sheet afresh and
+   * blank the HUD face until the decode landed.
    */
   setLevel(level: Level): void {
     this.minimap.resize(level)
@@ -128,6 +140,12 @@ export class ScreenLayer {
 
   hideTally(): void {
     this.intermission.hide()
+    this.cover()
+  }
+
+  private cover(): void {
+    this.play.visible = !this.gate.mesh.visible && !this.intermission.mesh.visible
+    this.behind.visible = this.play.visible
   }
 
   dispose(): void {
@@ -135,6 +153,7 @@ export class ScreenLayer {
     this.message.dispose()
     this.prompt.dispose()
     this.intermission.dispose()
+    this.gate.dispose()
     this.minimap.dispose()
     this.flash.geometry.dispose()
     this.flashMaterial.dispose()

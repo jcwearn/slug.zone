@@ -76,9 +76,8 @@ export class Input {
     window.addEventListener('blur', this.onBlur)
     document.addEventListener('pointerlockchange', this.onLockChange)
     document.addEventListener('mousemove', this.onMouseMove)
-    // On window, not the canvas. The click-to-play overlay covers the canvas
-    // with inset:0, so a canvas-bound listener never sees the very click that
-    // is supposed to engage pointer lock.
+    // On window, not the canvas: the title screen asks for a click, and one on
+    // the black bars beside the picture counts.
     window.addEventListener('mousedown', this.onMouseDown)
     window.addEventListener('mouseup', this.onMouseUp)
     window.addEventListener('wheel', this.onWheel, { passive: true })

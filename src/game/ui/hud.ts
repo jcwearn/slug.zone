@@ -1,10 +1,13 @@
 import * as THREE from 'three'
-import { drawText, measureText } from './font.ts'
+import { canvasQuad, type CanvasQuad } from './canvas.ts'
+import { drawBig, drawText, measureBig, measureText, bigHeight } from './font.ts'
 import { FaceSheet, FRAME_HEIGHT, FRAME_WIDTH, frameOffset, type Expression } from './face.ts'
-import { KEY_COLOURS } from '../data/palette.ts'
+import { bevel, centred, css, fill, frame, rivet, sprite, type Rect } from './paint.ts'
+import { KEY_COLOURS, RAMPS } from '../data/palette.ts'
 import { faceBucket, type PlayerHealth } from '../player/health.ts'
-import type { Arsenal } from '../weapons/arsenal.ts'
-import { definition } from '../weapons/arsenal.ts'
+import { definition, type Arsenal } from '../weapons/arsenal.ts'
+import { WEAPONS } from '../weapons/definitions.ts'
+import type { AmmoKind } from '../weapons/types.ts'
 
 /**
  * The status bar, drawn to a canvas and blitted into the 320x200 target.
@@ -18,63 +21,92 @@ import { definition } from '../weapons/arsenal.ts'
  */
 
 const WIDTH = 320
-// Tall enough for the 32px portrait plus its frame.
 export const HUD_HEIGHT = 46
 
-/**
- * The two text rows: small dim captions, big values under them.
- *
- * Named and shared because they were not. The ammo count sat seven pixels
- * higher than the health and armour figures beside it, which nothing showed
- * until a weapon turned up with a name long enough to reach across -- "THE
- * GRINDER" ran straight through the digits. Both columns now sit on the same
- * two baselines by construction, and `hud.test.ts` holds them apart.
- */
-export const LABEL_Y = 9
-export const VALUE_Y = 22
-/** The clutch count sits in the gap between the portrait and the weapon. */
-export const CLUTCH_X = 184
-const LIME = '#54e508'
-const DIM = '#2c7a06'
-const RED = '#c8341a'
+/** Every segment's caption row, and the recess below it. */
+export const LABEL_Y = 4
+export const WELL_Y = 14
+export const WELL_HEIGHT = 28
+
+/** The steel segments, left to right. Together they cover the whole bar. */
+export const SEGMENTS = {
+  health: { x: 0, w: 62 },
+  armour: { x: 62, w: 62 },
+  keys: { x: 124, w: 16 },
+  face: { x: 140, w: 40 },
+  arms: { x: 180, w: 62 },
+  ammo: { x: 242, w: 78 },
+} as const
+
+export const well = ({ x, w }: { x: number; w: number }): Rect => ({
+  x: x + 3,
+  y: WELL_Y,
+  w: w - 6,
+  h: WELL_HEIGHT,
+})
+
+export const FACE_X = SEGMENTS.face.x + 2
+export const FACE_Y = 3
+
+/** Offsets inside a well. */
+export const ICON_X = 3
+export const FIGURE_RIGHT = 3
+const FIGURE_Y = WELL_Y + 8
+
+export const SLOT_WIDTH = 10
+export const SLOT_PITCH = 11
+export const SLOTS = 5
+export const CLUTCH_GAP = 3
+const CLUTCH_Y = WELL_Y + 17
+
+const LIT = css(RAMPS.lime[5])
+const DIM = css(RAMPS.lime[2])
+const RED = '#e04a2a'
 const BONE = '#e8e4d8'
+const LABEL = css(RAMPS.salt[4])
+
+const CROSS = ['..###..', '..###..', '#######', '#######', '#######', '..###..', '..###..']
+const SHIELD = ['#######', '#######', '#######', '#######', '.#####.', '..###..', '...#...']
+const AMMO_ICONS: Record<AmmoKind | 'none', { rows: string[]; colour: number }> = {
+  // The Salt Shaker itself, which spends nothing.
+  none: {
+    rows: ['.#.#.#.', '.#####.', '.......', '.#####.', '.#####.', '.#####.', '.#####.'],
+    colour: RAMPS.salt[5],
+  },
+  fine: {
+    rows: ['#.....#', '...#...', '.#...#.', '...#...', '#..#..#', '.......', '..#.#..'],
+    colour: RAMPS.salt[6],
+  },
+  coarse: {
+    rows: ['.##....', '.##....', '....##.', '....##.', '.......', '..##...', '..##...'],
+    colour: RAMPS.salt[4],
+  },
+  brine: {
+    rows: ['...#...', '...#...', '..###..', '.#####.', '.#####.', '.#####.', '..###..'],
+    colour: RAMPS.ice[6],
+  },
+  licks: {
+    rows: ['.......', '.#####.', '#######', '#######', '#######', '#######', '.......'],
+    colour: RAMPS.flesh[7],
+  },
+}
 
 export class Hud {
   readonly mesh: THREE.Mesh
-  private readonly canvas: HTMLCanvasElement
-  private readonly ctx: CanvasRenderingContext2D
-  private readonly texture: THREE.CanvasTexture
+  private readonly quad: CanvasQuad
   /** What was last drawn, so an unchanged HUD is not redrawn. */
   private signature = ''
-  private readonly faces = new FaceSheet()
 
-  constructor() {
-    this.canvas = document.createElement('canvas')
-    this.canvas.width = WIDTH
-    this.canvas.height = HUD_HEIGHT
-    const ctx = this.canvas.getContext('2d')
-    if (!ctx) throw new Error('2d context unavailable')
-    this.ctx = ctx
-
-    this.texture = new THREE.CanvasTexture(this.canvas)
-    this.texture.magFilter = THREE.NearestFilter
-    this.texture.minFilter = THREE.NearestFilter
-    this.texture.generateMipmaps = false
-    this.texture.colorSpace = THREE.SRGBColorSpace
-
-    // A unit quad; the HUD camera is orthographic over 0..1, so this maps
-    // straight onto the bottom strip of the screen.
-    this.mesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(1, 1),
-      new THREE.MeshBasicMaterial({ map: this.texture, transparent: true, depthTest: false }),
-    )
+  constructor(private readonly faces: FaceSheet) {
+    this.quad = canvasQuad(WIDTH, HUD_HEIGHT)
+    this.mesh = this.quad.mesh
     const barHeight = HUD_HEIGHT / 200
     this.mesh.scale.set(1, barHeight, 1)
     this.mesh.position.set(0.5, barHeight / 2, 0)
 
     // The sheet decodes after the first frames have already drawn. Clearing
     // the signature forces the next update to repaint with the portrait in.
-    this.faces.onReady(() => {
+    faces.onReady(() => {
       this.signature = ''
     })
   }
@@ -93,6 +125,7 @@ export class Hud {
       Math.ceil(health.armour),
       def.id,
       ammo,
+      [...arsenal.owned].sort().join(''),
       faceBucket(health),
       expression,
       [...keys].sort().join(''),
@@ -111,69 +144,153 @@ export class Hud {
     expression: Expression,
     clutches: number | null,
   ): void {
-    const ctx = this.ctx
-    ctx.clearRect(0, 0, WIDTH, HUD_HEIGHT)
+    this.drawSteel()
 
-    ctx.fillStyle = 'rgba(6, 10, 4, 0.82)'
-    ctx.fillRect(0, 0, WIDTH, HUD_HEIGHT)
-    ctx.fillStyle = DIM
-    ctx.fillRect(0, 0, WIDTH, 1)
-
-    // Health, left. Turns red under a quarter so the warning is peripheral --
-    // you should not have to read a number to know you are in trouble.
+    // Health turns red under a quarter so the warning is peripheral -- you
+    // should not have to read a number to know you are in trouble.
     const critical = health.hp / health.hpMax <= 0.25
-    drawText(ctx, 'HEALTH', 8, LABEL_Y, DIM, 1)
-    drawText(ctx, `${Math.ceil(health.hp)}%`, 8, VALUE_Y, critical ? RED : LIME, 2)
+    this.drawGauge(SEGMENTS.health, 'HEALTH', CROSS, RED, health.hp, critical ? RED : LIT)
+    const armoured = health.armour > 0
+    this.drawGauge(
+      SEGMENTS.armour,
+      'ARMOUR',
+      SHIELD,
+      css(armoured ? RAMPS.ice[6] : RAMPS.steel[4]),
+      health.armour,
+      armoured ? LIT : DIM,
+    )
 
-    // Armour, next along, dimmed to nothing when there is none.
-    drawText(ctx, 'ARMOUR', 70, LABEL_Y, DIM, 1)
-    drawText(ctx, `${Math.ceil(health.armour)}%`, 70, VALUE_Y, health.armour > 0 ? LIME : DIM, 2)
+    this.drawKeys(keys)
+    this.drawFace(faceBucket(health), expression)
+    this.drawArms(arsenal, clutches)
+    this.drawAmmo(arsenal)
 
-    this.drawFace(faceBucket(health), expression, 142, 4)
+    this.quad.texture.needsUpdate = true
+  }
 
-    // Keys, as three small pips. Present ones light up.
-    //
+  /** The bar itself: an opaque riveted plate to each segment. */
+  private drawSteel(): void {
+    const ctx = this.quad.ctx
+    for (const { x, w } of Object.values(SEGMENTS)) {
+      const plate = { x, y: 0, w, h: HUD_HEIGHT }
+      fill(ctx, plate, css(RAMPS.steel[3]))
+      // Fixed speckle, so the steel is not a flat fill.
+      for (let y = 2; y < HUD_HEIGHT - 1; y++) {
+        for (let dx = 1; dx < w - 1; dx++) {
+          const n = ((x + dx) * 7 + y * 13 + (x + dx) * y) % 23
+          if (n === 0) fill(ctx, { x: x + dx, y, w: 1, h: 1 }, css(RAMPS.steel[4]))
+          else if (n === 11) fill(ctx, { x: x + dx, y, w: 1, h: 1 }, css(RAMPS.steel[2]))
+        }
+      }
+      bevel(ctx, plate, css(RAMPS.steel[6]), css(RAMPS.steel[1]))
+      if (w > SEGMENTS.face.w) {
+        for (const rx of [x + 2, x + w - 4]) {
+          rivet(ctx, rx, 2)
+          rivet(ctx, rx, HUD_HEIGHT - 4)
+        }
+      }
+    }
+    fill(ctx, { x: 0, y: 0, w: WIDTH, h: 1 }, css(RAMPS.steel[7]))
+  }
+
+  private drawCaption(segment: { x: number; w: number }, text: string): void {
+    centred(this.quad.ctx, text, segment.x + segment.w / 2, LABEL_Y, LABEL)
+  }
+
+  private drawWell(segment: { x: number; w: number }): Rect {
+    const rect = well(segment)
+    fill(this.quad.ctx, rect, css(RAMPS.murk[1]))
+    bevel(this.quad.ctx, rect, css(RAMPS.steel[0]), css(RAMPS.steel[5]))
+    return rect
+  }
+
+  private drawGauge(
+    segment: { x: number; w: number },
+    caption: string,
+    icon: string[],
+    iconColour: string,
+    value: number,
+    colour: string,
+  ): void {
+    const ctx = this.quad.ctx
+    this.drawCaption(segment, caption)
+    const rect = this.drawWell(segment)
+    sprite(ctx, icon, rect.x + ICON_X, FIGURE_Y + (bigHeight - icon.length) / 2, iconColour)
+    const text = `${Math.ceil(value)}%`
+    drawBig(ctx, text, rect.x + rect.w - FIGURE_RIGHT - measureBig(text), FIGURE_Y, colour)
+  }
+
+  /** Three slots; a card sits in each one you hold. */
+  private drawKeys(keys: Set<string>): void {
+    const ctx = this.quad.ctx
     // Colours come from the shared table rather than being written out here,
-    // so the pip and the card lying on the cellar floor cannot drift apart.
+    // so the card here and the one lying on the cellar floor cannot drift apart.
     Object.entries(KEY_COLOURS).forEach(([name, colour], i) => {
-      ctx.fillStyle = keys.has(name) ? `#${colour.toString(16).padStart(6, '0')}` : '#1d2a16'
-      ctx.fillRect(128, 10 + i * 10, 6, 6)
+      const slot = { x: SEGMENTS.keys.x + 2, y: 5 + i * 13, w: 12, h: 10 }
+      fill(ctx, slot, css(RAMPS.murk[1]))
+      bevel(ctx, slot, css(RAMPS.steel[0]), css(RAMPS.steel[5]))
+      if (!keys.has(name)) return
+      fill(ctx, { x: slot.x + 1, y: slot.y + 1, w: 10, h: 8 }, css(colour))
+      fill(ctx, { x: slot.x + 2, y: slot.y + 3, w: 8, h: 2 }, BONE)
+      fill(ctx, { x: slot.x + 2, y: slot.y + 6, w: 4, h: 1 }, '#080a08')
     })
+  }
+
+  private drawArms(arsenal: Arsenal, clutches: number | null): void {
+    const ctx = this.quad.ctx
+    this.drawCaption(SEGMENTS.arms, 'ARMS')
+    const rect = this.drawWell(SEGMENTS.arms)
+
+    const left = rect.x + Math.floor((rect.w - (SLOTS * SLOT_PITCH - 1)) / 2)
+    const held = definition(arsenal).slot
+    const owned = new Set([...arsenal.owned].map((id) => WEAPONS[id].slot))
+    for (let slot = 1; slot <= SLOTS; slot++) {
+      const box = { x: left + (slot - 1) * SLOT_PITCH, y: WELL_Y + 3, w: SLOT_WIDTH, h: 11 }
+      if (slot === held) fill(ctx, box, LIT)
+      const colour = slot === held ? css(RAMPS.murk[1]) : owned.has(slot) ? LIT : css(RAMPS.murk[6])
+      drawText(ctx, `${slot}`, box.x + 3, box.y + 2, colour)
+    }
 
     // Clutches still to salt, on a level that has them.
     if (clutches !== null) {
-      drawText(ctx, 'CLUTCHES', CLUTCH_X, LABEL_Y, DIM, 1)
-      drawText(ctx, `${clutches}`, CLUTCH_X, VALUE_Y, clutches > 0 ? BONE : LIME, 2)
+      const word = measureText('CLUTCHES')
+      const width = word + CLUTCH_GAP + measureText(`${clutches}`)
+      const x = rect.x + Math.floor((rect.w - width) / 2)
+      drawText(ctx, 'CLUTCHES', x, CLUTCH_Y, DIM)
+      drawText(ctx, `${clutches}`, x + word + CLUTCH_GAP, CLUTCH_Y, clutches > 0 ? BONE : LIT)
     }
+  }
 
-    // Weapon and ammo, right-aligned so the numbers do not jump about as they
-    // change width.
+  private drawAmmo(arsenal: Arsenal): void {
+    const ctx = this.quad.ctx
     const def = definition(arsenal)
-    const name = def.name.toUpperCase()
-    drawText(ctx, name, WIDTH - 8 - measureText(name, 1), LABEL_Y, DIM, 1)
+    this.drawCaption(SEGMENTS.ammo, def.name.toUpperCase())
+    const rect = this.drawWell(SEGMENTS.ammo)
 
-    const ammoText = def.ammo === null ? '--' : `${arsenal.ammo[def.ammo]}`
-    const empty = def.ammo !== null && arsenal.ammo[def.ammo] <= 0
-    drawText(ctx, ammoText, WIDTH - 8 - measureText(ammoText, 2), VALUE_Y, empty ? RED : BONE, 2)
+    const icon = AMMO_ICONS[def.ammo ?? 'none']
+    sprite(ctx, icon.rows, rect.x + ICON_X, WELL_Y + 7, css(icon.colour))
 
-    this.texture.needsUpdate = true
+    const count = def.ammo === null ? null : arsenal.ammo[def.ammo]
+    const text = count === null ? '--' : `${count}`
+    const x = rect.x + rect.w - FIGURE_RIGHT - measureBig(text)
+    drawBig(ctx, text, x, WELL_Y + 5, count === 0 ? RED : BONE)
+
+    if (def.ammo === null || count === null) return
+    const bar = { x: rect.x + 3, y: WELL_Y + 20, w: rect.w - 6, h: 4 }
+    fill(ctx, bar, css(RAMPS.murk[4]))
+    const filled = Math.ceil((bar.w * count) / arsenal.ammoMax[def.ammo])
+    fill(ctx, { ...bar, w: filled }, LIT)
   }
 
   /**
-   * Blit one frame of the sheet, with a recessed border around it.
+   * Blit one frame of the sheet into a bevelled frame.
    *
-   * Draws the border regardless of whether the sheet has arrived, so the HUD
+   * Draws the frame regardless of whether the sheet has arrived, so the HUD
    * layout does not jump when it does.
    */
-  private drawFace(bucket: number, expression: Expression, x: number, y: number): void {
-    const ctx = this.ctx
-    ctx.fillStyle = '#0d1408'
-    ctx.fillRect(x - 2, y - 2, FRAME_WIDTH + 4, FRAME_HEIGHT + 4)
-    ctx.fillStyle = DIM
-    ctx.fillRect(x - 2, y - 2, FRAME_WIDTH + 4, 1)
-    ctx.fillRect(x - 2, y + FRAME_HEIGHT + 1, FRAME_WIDTH + 4, 1)
-    ctx.fillRect(x - 2, y - 2, 1, FRAME_HEIGHT + 4)
-    ctx.fillRect(x + FRAME_WIDTH + 1, y - 2, 1, FRAME_HEIGHT + 4)
+  private drawFace(bucket: number, expression: Expression): void {
+    const ctx = this.quad.ctx
+    frame(ctx, FACE_X, FACE_Y, FRAME_WIDTH, FRAME_HEIGHT)
 
     const sheet = this.faces.image
     if (!sheet) return
@@ -182,12 +299,20 @@ export class Hud {
     // Nearest-neighbour: imageSmoothingEnabled off, or the browser resamples
     // and the portrait goes soft against a hard-pixelated world.
     ctx.imageSmoothingEnabled = false
-    ctx.drawImage(sheet, sx, sy, FRAME_WIDTH, FRAME_HEIGHT, x, y, FRAME_WIDTH, FRAME_HEIGHT)
+    ctx.drawImage(
+      sheet,
+      sx,
+      sy,
+      FRAME_WIDTH,
+      FRAME_HEIGHT,
+      FACE_X,
+      FACE_Y,
+      FRAME_WIDTH,
+      FRAME_HEIGHT,
+    )
   }
 
   dispose(): void {
-    this.mesh.geometry.dispose()
-    ;(this.mesh.material as THREE.Material).dispose()
-    this.texture.dispose()
+    this.quad.dispose()
   }
 }

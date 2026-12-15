@@ -11,12 +11,12 @@ import { LEVELS } from './world/levels/index.ts'
 import { carryInto, onward, outroFor, type Onward } from './campaign.ts'
 import type { LevelSource } from './world/types.ts'
 import { createPlayer, EYE_HEIGHT, updatePlayer } from './player/controller.ts'
-import { createHealth, damagePlayer, tickHealth } from './player/health.ts'
-import { ScreenLayer, type Notice } from './ui/screen.ts'
+import { createHealth, damagePlayer, faceBucket, tickHealth } from './player/health.ts'
+import { ScreenLayer } from './ui/screen.ts'
+import { NO_NOTICE, type Notice, type NoticeKind } from './ui/message.ts'
 import type { Expression } from './ui/face.ts'
 import { collect, pickupsTouching, resetPickups } from './pickups/pickups.ts'
 import { posePickup } from './pickups/render.ts'
-import { LIME, RAMPS } from './data/palette.ts'
 import { resetDoors, tickDoors, tryOpen, unseal, useHint, useTarget } from './world/doors.ts'
 import { resetExplored, revealFrom } from './world/explored.ts'
 import { Reveal } from './world/reveal.ts'
@@ -108,14 +108,7 @@ import { threatNear } from './audio/fight.ts'
 const canvas = document.querySelector<HTMLCanvasElement>('#viewport')
 if (!canvas) throw new Error('#viewport canvas missing')
 
-/** The site lime, as the message line's CSS colour. Derived, never retyped. */
-const LIME_TEXT = `#${LIME.toString(16).padStart(6, '0')}`
-/** A refusal reads in the same red the status bar warns in. */
-const LOCKED_TEXT = '#c8341a'
-const GOLD_TEXT = `#${RAMPS.lamp[5].toString(16).padStart(6, '0')}`
-
 const view = new RetroRenderer(canvas)
-const overlay = document.querySelector<HTMLElement>('#gate')
 const rng = mulberry32(0xc0ffee)
 
 const lantern = lightWorld(view.scene)
@@ -248,11 +241,11 @@ const feel = createFeel()
  * into a stack of stale text.
  */
 const NOTICE_TIME = 2.2
-let notice: Notice = { text: '', colour: '' }
+let notice: Notice = NO_NOTICE
 let noticeTimer = 0
 
-function say(text: string, colour: string): void {
-  notice = { text, colour }
+function say(text: string, kind: NoticeKind): void {
+  notice = { text, kind }
   noticeTimer = NOTICE_TIME
 }
 
@@ -268,19 +261,18 @@ function say(text: string, colour: string): void {
 function promptNow(): Notice {
   // Same order as the use key: exit first, doors after.
   if (atExit(world.level, player.x, player.z)) {
-    return { text: 'PRESS E TO FINISH THE LEVEL', colour: LIME_TEXT }
+    return { text: 'FINISH THE LEVEL', kind: 'use' }
   }
   const hint = useHint(world.level, world.doors, player.x, player.z, player.yaw, keys)
-  if (hint.kind === 'open') return { text: 'PRESS E TO OPEN', colour: LIME_TEXT }
-  if (hint.kind === 'sealed') return { text: sealedMessage(), colour: LOCKED_TEXT }
+  if (hint.kind === 'open') return { text: 'OPEN', kind: 'use' }
+  if (hint.kind === 'sealed') return { text: sealedMessage(), kind: 'locked' }
   if (hint.kind === 'locked') {
-    return { text: `${hint.key.toUpperCase()} KEYCARD REQUIRED`, colour: LOCKED_TEXT }
+    return { text: `${hint.key.toUpperCase()} KEYCARD REQUIRED`, kind: 'locked' }
   }
-  return { text: '', colour: '' }
+  return NO_NOTICE
 }
 
 const input = new Input(canvas, () => {
-  overlay?.classList.add('hidden')
   // Order matters: the context has to exist before anything can be scheduled
   // on it, and both hang off the same gesture because a browser will not give
   // you an AudioContext without one.
@@ -296,8 +288,6 @@ function cueMusic(): void {
   // Only a level's own song waits for a fight: the others play whole.
   startMusic(track, { fights: track === world.level.music })
 }
-
-const deathScreen = document.querySelector<HTMLElement>('#dead')
 
 /**
  * The part of starting a level that is the same whether you just died on it or
@@ -318,7 +308,7 @@ function beginLevel(): void {
   blockRenderer.clear()
   reveal.clear()
   calmMusic()
-  notice = { text: '', colour: '' }
+  notice = NO_NOTICE
   noticeTimer = 0
   snarlTimer = 0
   Object.assign(feel, createFeel())
@@ -330,7 +320,6 @@ function beginLevel(): void {
   tally = null
   after = null
   screen.hideTally()
-  deathScreen?.classList.add('hidden')
 }
 
 /**
@@ -696,10 +685,11 @@ function resolveVolley(weapon: WeaponDef, angles: number[]): void {
 
 new Loop({
   update(dt) {
-    if (!input.isEngaged) {
-      overlay?.classList.remove('hidden')
-      return
-    }
+    // Death stays up over a released mouse: it is what the next click answers.
+    const gate = health.dead ? 'death' : input.isEngaged ? null : 'title'
+    screen.showGate(gate, dt)
+    viewmodel.showInPlay(gate === null && !tally)
+    if (!input.isEngaged) return
 
     // One tick behind whatever changed it, so no other path has to remember to.
     cueMusic()
@@ -708,7 +698,6 @@ new Loop({
       session.phase = 'dead'
       setThreat(false)
       Object.assign(feel, createFeel())
-      deathScreen?.classList.remove('hidden')
       // Fire restarts. The button is already down from whatever killed you, so
       // it has to be released first or the click that killed you also skips
       // the death screen.
@@ -748,16 +737,8 @@ new Loop({
         }
       }
 
-      screen.showTally(world.level.name, tally, outroFor(after))
-      screen.update(
-        health,
-        arsenal,
-        keys,
-        'neutral',
-        { text: '', colour: '' },
-        undefined,
-        clutchCount(),
-      )
+      screen.showTally(world.level.name, tally, outroFor(after), faceBucket(health))
+      screen.update(health, arsenal, keys, 'neutral', undefined, undefined, clutchCount())
       // Doors keep moving so a leaf caught mid-rise is not frozen behind the
       // tally, and the enemies are deliberately left where they stood.
       tickDoors(world.doors, world.level, dt)
@@ -785,7 +766,7 @@ new Loop({
       if (!result.taken) continue
       item.taken = true
       session.items++
-      say(result.message, LIME_TEXT)
+      say(result.message, 'pickup')
       if (item.def.effect.kind === 'key') playKeyPickup()
       else playPickup()
     }
@@ -793,7 +774,7 @@ new Loop({
     // Use, before the exit check: a door opened on the tick you step onto the
     // exit should still open.
     if (input.consumeMute()) {
-      say(toggleMusic() ? 'MUSIC ON' : 'MUSIC OFF', LIME_TEXT)
+      say(toggleMusic() ? 'MUSIC ON' : 'MUSIC OFF', 'pickup')
     }
 
     const notches = input.consumeVolume()
@@ -804,7 +785,7 @@ new Loop({
       setMusicVolume(next)
       settings.musicVolume = next
       saveSettings(store, settings)
-      say(`MUSIC ${volumePercent(next)}%`, LIME_TEXT)
+      say(`MUSIC ${volumePercent(next)}%`, 'pickup')
     }
 
     if (input.consumeUse()) {
@@ -826,7 +807,7 @@ new Loop({
         playDoor()
         if (result.door?.secret) {
           session.secrets++
-          say(`SECRET FOUND ${session.secrets} OF ${session.secretsTotal}`, GOLD_TEXT)
+          say(`SECRET FOUND ${session.secrets} OF ${session.secretsTotal}`, 'secret')
           playSecret()
           reveal.burst(world.level, result.door, player, tracers, rng)
         }
@@ -836,7 +817,7 @@ new Loop({
       } else if (result.outcome === 'locked' && result.door?.key) {
         // Counted at the moment of use rather than when the leaf finishes, so
         // the credit lands when the discovery does.
-        say(lockedMessage(result.door.key), LOCKED_TEXT)
+        say(lockedMessage(result.door.key), 'locked')
         playLocked()
       }
     }
@@ -937,7 +918,7 @@ new Loop({
 
     const roster = world.live.map((l) => l.enemy)
     if (!sealHolds(world.level, roster, world.ambushes) && unseal(world.doors)) {
-      say('THE WAY OUT IS OPEN', LIME_TEXT)
+      say('THE WAY OUT IS OPEN', 'good')
       playDoor()
       playSecret()
     }
@@ -1025,7 +1006,7 @@ new Loop({
     tickHealth(health, dt)
     snarlTimer = Math.max(0, snarlTimer - dt)
     noticeTimer = Math.max(0, noticeTimer - dt)
-    if (noticeTimer === 0 && notice.text !== '') notice = { text: '', colour: '' }
+    if (noticeTimer === 0) notice = NO_NOTICE
     screen.update(health, arsenal, keys, expressionNow(), notice, promptNow(), clutchCount())
     previousYaw = player.yaw
     viewmodel.update(arsenal, dt, player.bobPhase, moving)

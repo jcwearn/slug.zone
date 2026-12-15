@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { drawText, hasGlyph, measureText } from './font.ts'
+import { drawText, hasBigGlyph, hasGlyph, measureText } from './font.ts'
 import { ENEMIES } from '../enemies/definitions.ts'
 import { WEAPONS } from '../weapons/definitions.ts'
 
@@ -65,6 +65,20 @@ describe('drawText', () => {
     expect(lower.rects).toEqual(upper.rects)
   })
 
+  it('shades a glyph row by row when given a colour to each', () => {
+    const colours: string[] = []
+    const recorder = {
+      fillStyle: '',
+      fillRect() {
+        colours.push(recorder.fillStyle)
+      },
+    }
+    const ctx = recorder as unknown as CanvasRenderingContext2D
+    // An I lights every one of its seven rows.
+    drawText(ctx, 'I', 0, 0, ['a', 'b', 'c', 'd', 'e', 'f', 'g'])
+    expect([...new Set(colours)]).toEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g'])
+  })
+
   it('renders an unknown character as a visible box, not a blank', () => {
     // A missing glyph that draws nothing looks like a bug in the HUD layout
     // rather than a missing glyph.
@@ -84,11 +98,17 @@ describe('glyph coverage', () => {
       '--',
       ...Object.values(WEAPONS).map((w) => w.name.toUpperCase()),
       ...Object.values(ENEMIES).map((e) => e.name.toUpperCase()),
+      'ARMS',
+      'CLUTCHES',
     ]
     const missing = new Set<string>()
     for (const text of strings) {
       for (const ch of text) if (!hasGlyph(ch)) missing.add(ch)
     }
     expect([...missing], 'characters with no glyph').toEqual([])
+  })
+
+  it('has a tall figure for every character the bar and the tally print in it', () => {
+    expect([...'0123456789%/-'].filter((ch) => !hasBigGlyph(ch))).toEqual([])
   })
 })
