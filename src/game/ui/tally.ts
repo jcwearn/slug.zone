@@ -33,16 +33,12 @@ export interface Tally {
   hold: number
   time: string
   par: string
-  /** Empty until the level has been finished once. */
-  best: string
-  /** True when this run set a new best. */
-  record: boolean
 }
 
 /** Percentage points per second. Fast enough not to be a wait. */
 const CLIMB = 55
 
-export function createTally(session: Session, best: number | null, record: boolean): Tally {
+export function createTally(session: Session): Tally {
   return {
     rows: [
       // Only a level with nests has the row.
@@ -70,8 +66,6 @@ export function createTally(session: Session, best: number | null, record: boole
     hold: 0,
     time: formatTime(session.elapsed),
     par: formatTime(session.par),
-    best: best === null ? '' : formatTime(best),
-    record,
   }
 }
 

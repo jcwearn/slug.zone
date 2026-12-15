@@ -28,10 +28,6 @@ describe('outroFor', () => {
     expect(outroFor(onward(LEVELS[0].id))).toEqual({ kind: 'next', name: LEVELS[1].name })
   })
 
-  it('offers an ending after the last level', () => {
-    expect(outroFor(onward(LEVELS[LEVELS.length - 1].id))).toEqual({ kind: 'finished' })
-  })
-
   it('offers a replay for a level the registry does not know', () => {
     expect(outroFor(onward('nonsense'))).toEqual({ kind: 'replay' })
   })

@@ -10,10 +10,10 @@ import { RAMPS } from '../data/palette.ts'
  * What the click on this screen will do, and therefore what it should say.
  *
  * A discriminated union rather than a nullable level name, because there are
- * three outcomes and two of them have no name: the caption and the click come
+ * two outcomes and one of them has no name: the caption and the click come
  * from one value, so they cannot disagree.
  */
-export type Outro = { kind: 'next'; name: string } | { kind: 'finished' } | { kind: 'replay' }
+export type Outro = { kind: 'next'; name: string } | { kind: 'replay' }
 
 /**
  * The level-complete tally, drawn into the 320x200 target.
@@ -78,7 +78,6 @@ export class Intermission {
       levelName,
       ...tally.rows.map((r) => Math.floor(r.value)),
       tally.done,
-      tally.best,
       outro.kind,
       outro.kind === 'next' ? outro.name : '',
       bucket,
@@ -102,13 +101,11 @@ export class Intermission {
     // the exit behind still shows as a block down the middle of the tally.
     fill(ctx, { x: 0, y: 0, w: WIDTH, h: HEIGHT }, 'rgb(4, 8, 3)')
 
-    const ended = outro.kind === 'finished'
     fill(ctx, { x: 0, y: 6, w: WIDTH, h: 36 }, css(RAMPS.murk[2]))
-    const rule = ended ? PLATES.gold.edge : PLATES.green.edge
+    const rule = PLATES.green.edge
     fill(ctx, { x: 0, y: 6, w: WIDTH, h: 1 }, rule)
     fill(ctx, { x: 0, y: 41, w: WIDTH, h: 1 }, rule)
-    const title = ended ? 'THE CELLAR IS CLEAR' : 'LEVEL COMPLETE'
-    centred(ctx, title, MIDDLE, 13, ended ? GOLD : LIME, 2)
+    centred(ctx, 'LEVEL COMPLETE', MIDDLE, 13, LIME, 2)
     centred(ctx, levelName.toUpperCase(), MIDDLE, 30, DIM)
 
     this.drawFace(bucket, 30, 60)
@@ -130,9 +127,6 @@ export class Intermission {
         ['TIME', tally.time, BONE],
         ['PAR', tally.par, DIM],
       ]
-      if (tally.best) {
-        times.push([tally.record ? 'RECORD' : 'BEST', tally.best, tally.record ? GOLD : BONE])
-      }
       times.forEach(([label, value, colour], i) => {
         const y = TIMES_Y + i * TIMES_PITCH
         drawText(ctx, label, LABEL_X, y, DIM)
@@ -145,9 +139,6 @@ export class Intermission {
       if (outro.kind === 'next') {
         centred(ctx, `ENTERING ${outro.name.toUpperCase()}`, MIDDLE, NEXT_Y, DIM)
         plate(ctx, 'CLICK TO CONTINUE', MIDDLE, PROMPT_Y, PLATES.green)
-      } else if (outro.kind === 'finished') {
-        centred(ctx, 'EVERY SLUG IN THE HOUSE ACCOUNTED FOR', MIDDLE, NEXT_Y, DIM)
-        plate(ctx, 'CLICK TO GO ROUND AGAIN', MIDDLE, PROMPT_Y, PLATES.gold)
       } else {
         plate(ctx, 'CLICK TO PLAY AGAIN', MIDDLE, PROMPT_Y, PLATES.green)
       }

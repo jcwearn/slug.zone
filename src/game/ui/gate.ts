@@ -3,16 +3,17 @@ import { canvasQuad, type CanvasQuad } from './canvas.ts'
 import { FRAME_HEIGHT, FRAME_WIDTH, frameOffset, type FaceSheet } from './face.ts'
 import { centred, css, frame, plate, PLATES } from './paint.ts'
 import { RAMPS } from '../data/palette.ts'
+import { summaryLines, type RunSummary } from '../run.ts'
 
 /**
- * The two screens that wait for a click: the title, which is also what shows
- * whenever the mouse is released, and the death screen.
+ * The screens that wait for a click: the title, which is also what shows
+ * whenever the mouse is released, and the death and win screens, which end a run.
  *
  * Painted into the 320x200 target like everything else on screen, so their
  * type has the world's pixels.
  */
 
-export type Gate = 'title' | 'death'
+export type Gate = 'title' | 'death' | 'win'
 
 const WIDTH = 320
 const HEIGHT = 200
@@ -28,7 +29,9 @@ export const TITLE_KEYS = [
   'M MUSIC · [ ] VOLUME · ESC RELEASE',
 ]
 export const DEATH_WORDS = ['YOU HAVE BEEN', 'SALTED']
-export const DEATH_PROMPT = 'CLICK TO TRY AGAIN'
+export const DEATH_PROMPT = 'CLICK TO START A NEW RUN'
+export const WIN_WORDS = ['EVERY SLUG', 'SALTED']
+export const WIN_PROMPT = 'CLICK TO START A NEW RUN'
 
 /** Seconds the title's prompt stays lit, and then dark. */
 const BLINK = 0.55
@@ -45,6 +48,7 @@ const shade = (top: string, middle: string, bottom: string) => [
 ]
 const TITLE_SHADE = shade(css(RAMPS.lime[5]), css(RAMPS.lime[4]), css(RAMPS.lime[3]))
 const DEATH_SHADE = shade('#f0764a', '#e04a2a', '#b02c14')
+const WIN_SHADE = shade(css(RAMPS.lamp[5]), css(RAMPS.lamp[4]), css(RAMPS.lamp[3]))
 
 export class GateScreen {
   readonly mesh: THREE.Mesh
@@ -65,19 +69,21 @@ export class GateScreen {
     })
   }
 
-  show(gate: Gate | null, dt: number): void {
+  /** `summary` is what the death and win screens say about the run. */
+  show(gate: Gate | null, dt: number, summary: RunSummary | null = null): void {
     this.mesh.visible = gate !== null
     if (gate === null) return
 
     this.clock += dt
     const lit = this.still || this.clock % (BLINK * 2) < BLINK
-    const signature = gate === 'title' ? `title|${lit}` : 'death'
+    const lines = summary ? summaryLines(summary) : []
+    const signature = gate === 'title' ? `title|${lit}` : [gate, ...lines].join('|')
     if (signature === this.signature) return
     this.signature = signature
 
     this.quad.ctx.clearRect(0, 0, WIDTH, HEIGHT)
     if (gate === 'title') this.drawTitle(lit)
-    else this.drawDeath()
+    else this.drawEnd(gate, lines)
     this.quad.texture.needsUpdate = true
   }
 
@@ -94,22 +100,24 @@ export class GateScreen {
     TITLE_KEYS.forEach((line, i) => centred(ctx, line, MIDDLE, 132 + i * 11, css(RAMPS.salt[3])))
   }
 
-  private drawDeath(): void {
+  /** The death and win screens: one layout, with the run set out under the banner. */
+  private drawEnd(gate: 'death' | 'win', lines: string[]): void {
     const ctx = this.quad.ctx
-    ctx.fillStyle = 'rgba(48, 0, 0, 0.88)'
+    const won = gate === 'win'
+    ctx.fillStyle = won ? 'rgba(0, 24, 0, 0.9)' : 'rgba(48, 0, 0, 0.88)'
     ctx.fillRect(0, 0, WIDTH, HEIGHT)
 
     const x = MIDDLE - FRAME_WIDTH / 2
-    const y = 30
+    const y = 6
     frame(ctx, x, y, FRAME_WIDTH, FRAME_HEIGHT)
     const sheet = this.faces.image
     if (sheet) {
-      const dead = frameOffset(5, 'neutral')
+      const face = frameOffset(won ? 0 : 5, 'neutral')
       ctx.imageSmoothingEnabled = false
       ctx.drawImage(
         sheet,
-        dead.x,
-        dead.y,
+        face.x,
+        face.y,
         FRAME_WIDTH,
         FRAME_HEIGHT,
         x,
@@ -119,9 +127,12 @@ export class GateScreen {
       )
     }
 
-    centred(ctx, DEATH_WORDS[0], MIDDLE, 88, DEATH_SHADE, 2)
-    this.banner(DEATH_WORDS[1], 110, DEATH_SHADE, '#3a0a04')
-    plate(ctx, DEATH_PROMPT, MIDDLE, 160, PLATES.red)
+    const words = won ? WIN_WORDS : DEATH_WORDS
+    const colours = won ? WIN_SHADE : DEATH_SHADE
+    centred(ctx, words[0], MIDDLE, 52, colours, 2)
+    this.banner(words[1], 66, colours, won ? '#0a2a04' : '#3a0a04')
+    lines.forEach((line, i) => centred(ctx, line, MIDDLE, 108 + i * 10, css(RAMPS.salt[3])))
+    plate(ctx, won ? WIN_PROMPT : DEATH_PROMPT, MIDDLE, 172, won ? PLATES.gold : PLATES.red)
   }
 
   /** Block letters with a drop shadow. */

@@ -5,9 +5,9 @@ import { Input } from './engine/input.ts'
 import { mulberry32 } from './engine/math.ts'
 import { PLAYER_RADIUS, raycast, type Disc } from './engine/collision.ts'
 import { parseLevel } from './world/level.ts'
-import { addCreature, loadWorld, respawnEnemies, unloadWorld } from './world/scene.ts'
+import { addCreature, loadWorld, unloadWorld } from './world/scene.ts'
 import { lightWorld } from './world/lighting.ts'
-import { LEVELS } from './world/levels/index.ts'
+import { LEVELS, levelIndex } from './world/levels/index.ts'
 import { carryInto, onward, outroFor, type Onward } from './campaign.ts'
 import type { LevelSource } from './world/types.ts'
 import { createPlayer, EYE_HEIGHT, updatePlayer } from './player/controller.ts'
@@ -16,14 +16,15 @@ import { clearHurt, createHurt, strike, tickHurt, type Blow } from './player/blo
 import { ScreenLayer } from './ui/screen.ts'
 import { NO_NOTICE, type Notice, type NoticeKind } from './ui/message.ts'
 import type { Expression } from './ui/face.ts'
-import { collect, pickupsTouching, resetPickups } from './pickups/pickups.ts'
+import { collect, pickupsTouching } from './pickups/pickups.ts'
 import { posePickup } from './pickups/render.ts'
-import { resetDoors, tickDoors, tryOpen, unseal, useHint, useTarget } from './world/doors.ts'
-import { resetExplored, revealFrom } from './world/explored.ts'
+import { tickDoors, tryOpen, unseal, useHint, useTarget } from './world/doors.ts'
+import { revealFrom } from './world/explored.ts'
 import { Reveal } from './world/reveal.ts'
 import { atExit, createSession, finishLevel, tickRun } from './session.ts'
 import { createTally, pressTally, snapTally, stepTally, type Tally } from './ui/tally.ts'
-import { browserStorage, loadRecords, recordTime, saveRecords } from './save/scores.ts'
+import { browserStorage } from './save/storage.ts'
+import { bankLevel, createRun, levelSeed, summarise, type Run } from './run.ts'
 import { loadSettings, saveSettings, stepVolume, volumePercent } from './save/settings.ts'
 import { aimDirection, shotEndpoint } from './player/aim.ts'
 import {
@@ -143,12 +144,19 @@ view.scene.add(globRenderer.mesh)
 const playtest = import.meta.env.DEV ? playtestRequest(location.search) : null
 
 /**
- * A fresh layout for every attempt. Only the seed is left to chance: the draws
- * it feeds are `mulberry32`'s, so a layout can be had again from its seed.
+ * A fresh seed for every run. It is the only thing left to chance: every roll
+ * in the run comes from `mulberry32` draws seeded from it, so the same seed
+ * plays out the same way. A playtest request pins it.
  */
-function attemptSeed(): number {
+function runSeed(): number {
   return playtest?.seed ?? crypto.getRandomValues(new Uint32Array(1))[0]
 }
+
+/** Nothing about a run is saved: a reload is a first run again. */
+let run: Run = createRun(1, runSeed())
+
+/** Where the first run starts: level one, or the one a playtest asks for. Later runs start at level one. */
+const START = playtest?.level ?? 0
 
 /**
  * Everything belonging to the level currently being played.
@@ -158,7 +166,7 @@ function attemptSeed(): number {
  * rebuild thirteen of fourteen things and ship the fourteenth stale. See
  * `world/scene.ts`.
  */
-let world = loadWorld(parseLevel(LEVELS[playtest?.level ?? 0]), view.scene, attemptSeed())
+let world = loadWorld(parseLevel(LEVELS[START]), view.scene, levelSeed(run, START))
 applyLevelStyling()
 
 /**
@@ -185,6 +193,8 @@ const store = browserStorage()
 const settings = loadSettings(store)
 setMusicVolume(settings.musicVolume)
 let tally: Tally | null = null
+/** The last level is behind the player: the win screen is up. */
+let won = false
 /**
  * What the click on the finished tally will do.
  *
@@ -210,6 +220,16 @@ function resetSession(): void {
       world.pickups.length,
       nestsLeft(enemies),
     ),
+  )
+}
+
+/** What the death and win screens say about the run so far. */
+function runSummary() {
+  return summarise(
+    run,
+    session,
+    { index: levelIndex(world.level.id), count: LEVELS.length, name: world.level.name },
+    arsenal.owned,
   )
 }
 
@@ -356,44 +376,16 @@ function beginLevel(): void {
 }
 
 /**
- * Put everything back for another go on the level you are already on.
+ * Dying ends the run, and the next one starts at once: back to the first
+ * level, with the starting weapons only, full health, no armour and a seed of
+ * its own.
  *
- * A full reset rather than a page reload: reloading rebuilds the level meshes
- * and regenerates every texture, which is a visible pause for something that
- * should be instant. The `World` is reused, which is why the resets below are
- * resets rather than rebuilds.
+ * A fresh world rather than a reset of this one -- the levels are rolled from
+ * the run's seed, so the old one is of no use to the new run.
  */
-function restart(): void {
-  Object.assign(health, createHealth())
-  // Back to the Salt Shaker and nothing else. Keeping the Grinder across a
-  // death would make the first run the only one that has to find it -- and it
-  // is what makes every level have to be beatable from a Salt Shaker start.
-  Object.assign(arsenal, createArsenal())
-  keys.clear()
-
-  resetPickups(world.pickups)
-  resetExplored(world.explored)
-  world.charted = 0
-  screen.clearMinimap()
-  // `cell.open` outlives a restart because the Level object is reused -- that
-  // is the whole reason this is not a page reload. Without resetDoors the
-  // second run starts with every door already standing open.
-  resetDoors(world.doors, world.level)
-  world.doorViews.sync(world.doors, world.level)
-  // With the doors shut: a creature faces into what it can see from its post.
-  respawnEnemies(world, view.scene, attemptSeed())
-
-  beginLevel()
-}
-
-/**
- * Back to the top of the episode, carrying nothing.
- *
- * A second run has to start where the first one did, or the best times it sets
- * are not comparable with the ones already stored -- and arriving on E1M1
- * holding everything E1M5 gave you is not a second run, it is a victory lap.
- */
-function restartEpisode(): void {
+function newRun(): void {
+  run = createRun(run.number + 1, runSeed())
+  won = false
   Object.assign(health, createHealth())
   Object.assign(arsenal, createArsenal())
   keys.clear()
@@ -414,6 +406,7 @@ function restartEpisode(): void {
  * rather than throwing.
  */
 function advance(next: LevelSource): void {
+  bankLevel(run, session)
   carryInto(health, arsenal, keys)
   loadLevel(next)
 }
@@ -428,7 +421,7 @@ function advance(next: LevelSource): void {
 function loadLevel(next: LevelSource): void {
   const level = parseLevel(next)
   unloadWorld(world, view.scene)
-  world = loadWorld(level, view.scene, attemptSeed())
+  world = loadWorld(level, view.scene, levelSeed(run, levelIndex(next.id)))
   applyLevelStyling()
 
   screen.setLevel(world.level)
@@ -446,10 +439,8 @@ function lockedMessage(key: string): string {
 }
 
 /**
- * Reaching the exit: stop the clock, save the time, and build the tally.
- *
- * The record is read and written here rather than on the intermission screen,
- * so the number shown is the one that was actually stored.
+ * Reaching the exit: stop the clock, and build the tally -- or, past the last
+ * level, win the run.
  */
 function completeLevel(): void {
   finishLevel(session)
@@ -459,13 +450,10 @@ function completeLevel(): void {
   // mid-flight would hold the frozen picture askew.
   Object.assign(feel, createFeel())
   clearHurt(hurt)
-  // The record is written here, before the world can move on, so it can only
-  // ever land under the id of the level that was actually played.
-  const records = loadRecords(store)
-  const result = recordTime(records, world.level.id, session.elapsed)
-  if (result.improved) saveRecords(store, records)
-  tally = createTally(session, result.previous ?? result.best, result.improved)
   after = onward(world.level.id)
+  // The win screen stands in for the last level's tally.
+  if (after.kind === 'finished') won = true
+  else tally = createTally(session)
   playExit()
 }
 
@@ -733,8 +721,8 @@ if (import.meta.env.DEV && playtest) {
 new Loop({
   update(dt) {
     // Death stays up over a released mouse: it is what the next click answers.
-    const gate = health.dead ? 'death' : input.isEngaged ? null : 'title'
-    screen.showGate(gate, dt)
+    const gate = health.dead ? 'death' : won ? 'win' : input.isEngaged ? null : 'title'
+    screen.showGate(gate, dt, gate === 'death' || gate === 'win' ? runSummary() : null)
     viewmodel.showInPlay(gate === null && !tally)
     if (!input.isEngaged) return
 
@@ -751,9 +739,21 @@ new Loop({
       // the death screen.
       if (input.isDown('fire')) {
         input.releaseFire()
-        restart()
+        newRun()
       }
       tickHealth(health, dt)
+      screen.update(health, arsenal, keys, 'neutral', undefined, undefined, clutchCount())
+      return
+    }
+
+    if (won) {
+      setThreat(false)
+      // The same release as the death screen, for the same reason.
+      if (input.isDown('fire')) {
+        input.releaseFire()
+        newRun()
+        return
+      }
       screen.update(health, arsenal, keys, 'neutral', undefined, undefined, clutchCount())
       return
     }
@@ -779,8 +779,7 @@ new Loop({
           // `after` was decided at the exit, not here, so the caption the
           // player just read and the thing this does cannot disagree.
           if (after?.kind === 'advance') advance(after.next)
-          else if (after?.kind === 'finished') restartEpisode()
-          else restart()
+          else newRun()
           return
         }
       }

@@ -6,7 +6,7 @@
 import { startMusic, setMusicVolume, stopMusic } from '../game/audio/music.ts'
 import { songSeconds } from '../game/audio/song.ts'
 import { SONGS } from '../game/audio/songs/index.ts'
-import { browserStorage } from '../game/save/scores.ts'
+import { browserStorage } from '../game/save/storage.ts'
 import { loadSettings, volumePercent } from '../game/save/settings.ts'
 
 const store = browserStorage()

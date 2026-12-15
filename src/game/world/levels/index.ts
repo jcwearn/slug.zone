@@ -32,8 +32,7 @@ export function levelById(id: string): LevelSource | undefined {
  *
  * An unknown id is also null rather than an error. This is read on the
  * intermission screen -- the one moment the player has just won something --
- * and `save/scores.ts` already sets the precedent that nothing on that path
- * throws.
+ * and nothing on that path throws.
  */
 export function nextLevel(id: string): LevelSource | null {
   const at = levelIndex(id)

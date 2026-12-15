@@ -5,6 +5,7 @@ import { GateScreen, type Gate } from './gate.ts'
 import { Intermission, type Outro } from './intermission.ts'
 import { Minimap } from './minimap.ts'
 import type { Tally } from './tally.ts'
+import type { RunSummary } from '../run.ts'
 import type { Explored } from '../world/explored.ts'
 import type { Level } from '../world/level.ts'
 import type { PlayerHealth } from '../player/health.ts'
@@ -122,8 +123,8 @@ export class ScreenLayer {
   }
 
   /** The title or death screen over everything, or null for neither. */
-  showGate(gate: Gate | null, dt: number): void {
-    this.gate.show(gate, dt)
+  showGate(gate: Gate | null, dt: number, summary: RunSummary | null = null): void {
+    this.gate.show(gate, dt, summary)
     this.cover()
   }
 

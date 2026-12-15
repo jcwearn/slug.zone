@@ -22,19 +22,16 @@ const lines: [string, number][] = [
   ['LEVEL COMPLETE', 2],
   ['THE CELLAR IS CLEAR', 2],
   ['CLICK TO CONTINUE', 1],
-  ['EVERY SLUG IN THE HOUSE ACCOUNTED FOR', 1],
-  ['CLICK TO GO ROUND AGAIN', 1],
   ['CLICK TO PLAY AGAIN', 1],
   ['KILLS', 1],
   ['SECRETS', 1],
-  ['RECORD', 1],
 ]
 
-// The reported fault: BEST ran into the next-level line under it.
+// The reported fault: the last time ran into the next-level line under it.
 describe('the tally screen', () => {
   it('leaves a line of air between the last time and what happens next', () => {
-    const bestBottom = TIMES_Y + 2 * TIMES_PITCH + glyphHeight(1)
-    expect(NEXT_Y - bestBottom).toBeGreaterThanOrEqual(glyphHeight(1))
+    const timesBottom = TIMES_Y + TIMES_PITCH + glyphHeight(1)
+    expect(NEXT_Y - timesBottom).toBeGreaterThanOrEqual(glyphHeight(1))
   })
 
   it('keeps the times below the lowest row of figures', () => {

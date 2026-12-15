@@ -1,10 +1,10 @@
-import type { StorageAdapter } from './scores.ts'
+import type { StorageAdapter } from './storage.ts'
 
 /**
  * Player settings that outlive a session.
  *
- * Shares the injected storage adapter with `scores.ts`, so this is testable
- * under `environment: 'node'` and, like the scores, cannot throw: a browser
+ * Uses the injected storage adapter from `storage.ts`, so this is testable
+ * under `environment: 'node'` and cannot throw: a browser
  * that refuses to store anything is a reason to lose a preference, not a
  * reason for the game not to start.
  */

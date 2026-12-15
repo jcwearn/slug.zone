@@ -38,21 +38,19 @@ function toEnd(tally: ReturnType<typeof createTally>): { ticks: number; frames: 
 
 describe('createTally', () => {
   it('starts every row at zero', () => {
-    const tally = createTally(run(), null, false)
+    const tally = createTally(run())
     expect(tally.rows.map((r) => r.value)).toEqual([0, 0, 0])
     expect(tally.done).toBe(false)
   })
 
   it('targets the percentages the session actually holds', () => {
-    const tally = createTally(run(4, 4, 4, 8), null, false)
+    const tally = createTally(run(4, 4, 4, 8))
     expect(tally.rows.map((r) => r.target)).toEqual([100, 50, 100])
   })
 
-  it('formats the times, and leaves best blank until there is one', () => {
-    expect(createTally(run(), null, false).best).toBe('')
-    expect(createTally(run(), 61, false).best).toBe('1:01')
-    expect(createTally(run(), 61, false).time).toBe('1:14')
-    expect(createTally(run(), 61, false).par).toBe('1:30')
+  it('formats the time taken and the par', () => {
+    expect(createTally(run()).time).toBe('1:14')
+    expect(createTally(run()).par).toBe('1:30')
   })
 })
 
@@ -61,20 +59,20 @@ describe('the clutch row', () => {
   it('leads the tally on a level with clutches, as a count of the total', () => {
     const session = createSession({ ...level, par: PAR_MS }, 4, 8, 3)
     session.nests = 2
-    const [first] = createTally(session, null, false).rows
+    const [first] = createTally(session).rows
     expect(first).toMatchObject({ label: 'CLUTCHES', target: 2, suffix: '/3' })
-    expect(createTally(session, null, false).rows).toHaveLength(4)
+    expect(createTally(session).rows).toHaveLength(4)
   })
 
   it('is left off a level with none', () => {
-    expect(createTally(run(), null, false).rows.map((r) => r.label)).not.toContain('CLUTCHES')
+    expect(createTally(run()).rows.map((r) => r.label)).not.toContain('CLUTCHES')
   })
 })
 
 // The approved plan: a gold mark at 100 percent.
 describe('isFull', () => {
   it('marks a percentage once it has climbed to 100, and no sooner', () => {
-    const tally = createTally(run(4, 4, 7, 8), null, false)
+    const tally = createTally(run(4, 4, 7, 8))
     const [kills, items] = tally.rows
     expect(isFull(kills)).toBe(false)
     snapTally(tally)
@@ -85,12 +83,12 @@ describe('isFull', () => {
   it('marks a clutch count only when all of them are salted', () => {
     const session = createSession({ ...level, par: PAR_MS }, 4, 8, 3)
     session.nests = 2
-    const short = createTally(session, null, false)
+    const short = createTally(session)
     snapTally(short)
     expect(isFull(short.rows[0])).toBe(false)
 
     session.nests = 3
-    const all = createTally(session, null, false)
+    const all = createTally(session)
     snapTally(all)
     expect(isFull(all.rows[0])).toBe(true)
   })
@@ -100,7 +98,7 @@ describe('stepTally', () => {
   it('fills one row at a time', () => {
     // The sequential reveal is the whole character of the screen. Advancing
     // every row together makes it a static readout that fades in.
-    const tally = createTally(run(4, 4, 4, 8), null, false)
+    const tally = createTally(run(4, 4, 4, 8))
     stepTally(tally, STEP * 4)
     expect(tally.rows[0].value).toBeGreaterThan(0)
     expect(tally.rows[1].value).toBe(0)
@@ -108,7 +106,7 @@ describe('stepTally', () => {
   })
 
   it('never overshoots a target', () => {
-    const tally = createTally(run(4, 4, 4, 8), null, false)
+    const tally = createTally(run(4, 4, 4, 8))
     for (let i = 0; i < 400; i++) {
       stepTally(tally, STEP)
       for (const row of tally.rows) expect(row.value).toBeLessThanOrEqual(row.target)
@@ -116,7 +114,7 @@ describe('stepTally', () => {
   })
 
   it('finishes, and says so exactly once', () => {
-    const tally = createTally(run(), null, false)
+    const tally = createTally(run())
     let finishes = 0
     for (let i = 0; i < 600; i++) if (stepTally(tally, STEP).finished) finishes++
     expect(tally.done).toBe(true)
@@ -127,7 +125,7 @@ describe('stepTally', () => {
   it('clicks once per changed digit, not once per frame', () => {
     // A click every frame at 60fps is not a tally, it is a buzz. The count of
     // ticks must track the numbers climbed, not the frames spent climbing.
-    const tally = createTally(run(4, 4, 4, 8), null, false)
+    const tally = createTally(run(4, 4, 4, 8))
     const climbed = tally.rows.reduce((n, r) => n + r.target, 0)
     const { ticks, frames } = toEnd(tally)
 
@@ -138,14 +136,14 @@ describe('stepTally', () => {
   })
 
   it('does not click on a row that has nothing to count', () => {
-    const tally = createTally(run(0, 4, 0, 8), null, false)
+    const tally = createTally(run(0, 4, 0, 8))
     tally.rows[2].target = 0
     const { ticks } = toEnd(tally)
     expect(ticks).toBeLessThanOrEqual(tally.rows.length)
   })
 
   it('holds after finishing rather than doing anything further', () => {
-    const tally = createTally(run(), null, false)
+    const tally = createTally(run())
     toEnd(tally)
     const snapshot = tally.rows.map((r) => r.value)
     const step = stepTally(tally, STEP)
@@ -157,7 +155,7 @@ describe('stepTally', () => {
 
 describe('snapTally', () => {
   it('jumps straight to the end', () => {
-    const tally = createTally(run(4, 4, 4, 8), null, false)
+    const tally = createTally(run(4, 4, 4, 8))
     stepTally(tally, STEP)
     snapTally(tally)
     expect(tally.done).toBe(true)
@@ -165,7 +163,7 @@ describe('snapTally', () => {
   })
 
   it('resets the hold, so the same click cannot also restart the level', () => {
-    const tally = createTally(run(), null, false)
+    const tally = createTally(run())
     toEnd(tally)
     stepTally(tally, 5)
     snapTally(tally)
@@ -175,7 +173,7 @@ describe('snapTally', () => {
 
 describe('pressTally', () => {
   it('skips the count-up while it is still counting', () => {
-    const tally = createTally(run(), null, false)
+    const tally = createTally(run())
     expect(pressTally(tally)).toBe('snap')
     stepTally(tally, STEP)
     expect(pressTally(tally)).toBe('snap')
@@ -185,21 +183,21 @@ describe('pressTally', () => {
     // The fire button is still down from whatever was shot last. Without the
     // hold, the press that skipped the count-up also restarts, and the tally
     // is gone before anyone can read it.
-    const tally = createTally(run(), null, false)
+    const tally = createTally(run())
     snapTally(tally)
     expect(tally.hold).toBe(0)
     expect(pressTally(tally)).toBe('ignored')
   })
 
   it('replays once the tally has been up long enough to read', () => {
-    const tally = createTally(run(), null, false)
+    const tally = createTally(run())
     snapTally(tally)
     for (let t = 0; t <= READ_TIME + STEP; t += STEP) stepTally(tally, STEP)
     expect(pressTally(tally)).toBe('restart')
   })
 
   it('holds the line right at the threshold', () => {
-    const tally = createTally(run(), null, false)
+    const tally = createTally(run())
     snapTally(tally)
     stepTally(tally, READ_TIME)
     expect(pressTally(tally), 'exactly at the threshold is still too soon').toBe('ignored')
