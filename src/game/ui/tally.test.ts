@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createTally, pressTally, READ_TIME, snapTally, stepTally } from './tally.ts'
+import { createTally, isFull, pressTally, READ_TIME, snapTally, stepTally } from './tally.ts'
 import { createSession, type Session } from '../session.ts'
 import { parseLevel } from '../world/level.ts'
 import e1m1 from '../world/levels/e1m1.ts'
@@ -68,6 +68,31 @@ describe('the clutch row', () => {
 
   it('is left off a level with none', () => {
     expect(createTally(run(), null, false).rows.map((r) => r.label)).not.toContain('CLUTCHES')
+  })
+})
+
+// The approved plan: a gold mark at 100 percent.
+describe('isFull', () => {
+  it('marks a percentage once it has climbed to 100, and no sooner', () => {
+    const tally = createTally(run(4, 4, 7, 8), null, false)
+    const [kills, items] = tally.rows
+    expect(isFull(kills)).toBe(false)
+    snapTally(tally)
+    expect(isFull(kills)).toBe(true)
+    expect(isFull(items)).toBe(false)
+  })
+
+  it('marks a clutch count only when all of them are salted', () => {
+    const session = createSession({ ...level, par: PAR_MS }, 4, 8, 3)
+    session.nests = 2
+    const short = createTally(session, null, false)
+    snapTally(short)
+    expect(isFull(short.rows[0])).toBe(false)
+
+    session.nests = 3
+    const all = createTally(session, null, false)
+    snapTally(all)
+    expect(isFull(all.rows[0])).toBe(true)
   })
 })
 

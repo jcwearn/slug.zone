@@ -117,6 +117,12 @@ export class Viewmodel {
     this.scene.add(this.crosshair.mesh)
   }
 
+  /** The weapon and crosshair belong to play, not to a screen drawn over it. */
+  showInPlay(visible: boolean): void {
+    this.root.visible = visible
+    this.crosshair.mesh.visible = visible
+  }
+
   onFire(def: WeaponDef): void {
     this.flashTimer = FLASH_TIME
     this.kick = def.recoil.kick

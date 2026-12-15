@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { KEY_COLOURS } from '../data/palette.ts'
+import { KEY_COLOURS, RAMPS } from '../data/palette.ts'
+import { bevel, css, fill } from './paint.ts'
 import { isExplored, type Explored } from '../world/explored.ts'
 import type { Level } from '../world/level.ts'
 
@@ -21,8 +22,10 @@ const SCREEN_HEIGHT = 200
 /** Largest the map may grow in either axis, in screen pixels. */
 export const MAX_SPAN = 66
 const MARGIN = 4
-/** Clear of the message line along the top. */
-const TOP = 15
+/** Clear of the message plate along the top. */
+const TOP = 18
+/** Width of the steel frame around the map. */
+export const FRAME = 3
 
 const UNSEEN = 'rgba(0, 0, 0, 0)'
 const WALL = '#2c7a06'
@@ -70,8 +73,8 @@ export class Minimap {
     this.scale = scale
 
     this.canvas = document.createElement('canvas')
-    this.canvas.width = width
-    this.canvas.height = height
+    this.canvas.width = width + FRAME * 2
+    this.canvas.height = height + FRAME * 2
     const ctx = this.canvas.getContext('2d')
     if (!ctx) throw new Error('2d context unavailable')
     this.ctx = ctx
@@ -102,8 +105,8 @@ export class Minimap {
   resize(level: Level): void {
     const { scale, width, height } = minimapLayout(level)
     this.scale = scale
-    this.canvas.width = width
-    this.canvas.height = height
+    this.canvas.width = width + FRAME * 2
+    this.canvas.height = height + FRAME * 2
 
     // A NEW texture, not the same one pointed at a resized canvas.
     //
@@ -138,10 +141,14 @@ export class Minimap {
 
   /** Top right, in the ortho 0..1 screen space the layer uses. */
   private place(width: number, height: number): void {
-    const w = width / SCREEN_WIDTH
-    const h = height / SCREEN_HEIGHT
+    const w = (width + FRAME * 2) / SCREEN_WIDTH
+    const h = (height + FRAME * 2) / SCREEN_HEIGHT
     this.mesh.scale.set(w, h, 1)
-    this.mesh.position.set(1 - MARGIN / SCREEN_WIDTH - w / 2, 1 - TOP / SCREEN_HEIGHT - h / 2, 0)
+    this.mesh.position.set(
+      1 - (MARGIN - FRAME) / SCREEN_WIDTH - w / 2,
+      1 - (TOP - FRAME) / SCREEN_HEIGHT - h / 2,
+      0,
+    )
   }
 
   /**
@@ -190,6 +197,9 @@ export class Minimap {
     const ctx = this.ctx
     const s = this.scale
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height)
+    this.drawFrame()
+    ctx.save()
+    ctx.translate(FRAME, FRAME)
 
     for (const cell of level.cells) {
       if (cell.void) continue
@@ -216,7 +226,18 @@ export class Minimap {
     }
 
     this.drawPlayer(x * s, z * s, yaw)
+    ctx.restore()
     this.texture.needsUpdate = true
+  }
+
+  /** A steel rim, and a dark backing so unexplored ground reads as part of the map. */
+  private drawFrame(): void {
+    const ctx = this.ctx
+    const outer = { x: 0, y: 0, w: this.canvas.width, h: this.canvas.height }
+    fill(ctx, outer, 'rgba(5, 8, 4, 0.85)')
+    bevel(ctx, outer, css(RAMPS.steel[7]), css(RAMPS.steel[2]))
+    const inner = { x: 1, y: 1, w: outer.w - 2, h: outer.h - 2 }
+    bevel(ctx, inner, css(RAMPS.steel[4]), css(RAMPS.steel[4]))
   }
 
   /**

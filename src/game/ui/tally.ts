@@ -17,6 +17,12 @@ export interface TallyRow {
   suffix: string
 }
 
+/** Whether a row has counted up to everything there was: all of it, not most. */
+export function isFull(row: TallyRow): boolean {
+  const all = row.suffix === '%' ? 100 : Number(row.suffix.slice(1))
+  return Math.floor(row.value) >= all
+}
+
 export interface Tally {
   rows: TallyRow[]
   /** Which row is currently climbing. */

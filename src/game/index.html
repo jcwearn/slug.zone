@@ -6,38 +6,11 @@
     <meta name="description" content="Salt Shaker — a slug-infested retro shooter" />
     <title>Slug Zone // Salt Shaker</title>
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css?family=Press+Start+2P&display=swap"
-      rel="stylesheet"
-    />
     <link rel="stylesheet" href="./game.css" />
   </head>
 
   <body>
     <canvas id="viewport"></canvas>
-
-    <!--
-      The gate is a requirement, not a splash screen: requestPointerLock and
-      AudioContext both refuse without a user gesture, so this click is what
-      unlocks look controls now and sound later.
-    -->
-    <div id="gate">
-      <p class="title">SALT SHAKER</p>
-      <p class="hint">CLICK TO PLAY</p>
-      <p class="keys">
-        WASD MOVE &middot; MOUSE LOOK &middot; CLICK FIRE<br />
-        E / SPACE OPEN DOORS &middot; SHIFT RUN<br />
-        1 SHAKER &middot; 2 GRINDER &middot; 3 SPRINKLER &middot; 4 ICE MELTER &middot; 5 SALT LICK
-        &middot; WHEEL SWAP<br />
-        M MUSIC &middot; [ ] VOLUME &middot; ESC RELEASE
-      </p>
-    </div>
-    <div id="dead" class="hidden">
-      <p class="title">YOU HAVE BEEN SALTED</p>
-      <p class="hint">CLICK TO TRY AGAIN</p>
-    </div>
 
     <script type="module" src="./main.ts"></script>
   </body>

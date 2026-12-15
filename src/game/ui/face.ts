@@ -44,6 +44,50 @@ export function frameOffset(bucket: number, expression: Expression): { x: number
 
 export const sheetWidth = SHEET_COLS * FRAME_WIDTH
 
+/** The two open-mouth frames that kept a patch of the source page in the sheet. */
+export const PATCHED_FRAMES = [frameOffset(3, 'hurt'), frameOffset(4, 'hurt')]
+
+/**
+ * Make one frame's page patch transparent, in place.
+ *
+ * Flood filled from the lower right corner rather than by clearing every pale
+ * pixel: the glasses and teeth are as pale as the page, and do not touch it.
+ */
+export function clearCornerPatch(rgba: Uint8ClampedArray, width: number, height: number): void {
+  const pale = (i: number) => {
+    const [r, g, b, a] = [rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2], rgba[i * 4 + 3]]
+    // Low enough to take the muted pixels where the page blends into the jaw.
+    return a > 0 && Math.min(r, g, b) >= 90 && Math.max(r, g, b) - Math.min(r, g, b) < 45
+  }
+  const queue = [width * height - 1]
+  while (queue.length > 0) {
+    const i = queue.pop()!
+    if (!pale(i)) continue
+    rgba[i * 4 + 3] = 0
+    const x = i % width
+    if (x > 0) queue.push(i - 1)
+    if (x < width - 1) queue.push(i + 1)
+    if (i >= width) queue.push(i - width)
+    if (i < width * (height - 1)) queue.push(i + width)
+  }
+}
+
+/** The decoded sheet, with the patched frames cleared. */
+function masked(img: HTMLImageElement): HTMLCanvasElement {
+  const canvas = document.createElement('canvas')
+  canvas.width = img.width
+  canvas.height = img.height
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('2d context unavailable')
+  ctx.drawImage(img, 0, 0)
+  for (const { x, y } of PATCHED_FRAMES) {
+    const frame = ctx.getImageData(x, y, FRAME_WIDTH, FRAME_HEIGHT)
+    clearCornerPatch(frame.data, FRAME_WIDTH, FRAME_HEIGHT)
+    ctx.putImageData(frame, x, y)
+  }
+  return canvas
+}
+
 /**
  * Loads the sheet once and reports when it is ready.
  *
@@ -54,13 +98,13 @@ export const sheetWidth = SHEET_COLS * FRAME_WIDTH
  * not.
  */
 export class FaceSheet {
-  image: HTMLImageElement | null = null
+  image: HTMLCanvasElement | null = null
   private readonly listeners: (() => void)[] = []
 
   constructor(src = '/faces.png') {
     const img = new Image()
     img.onload = () => {
-      this.image = img
+      this.image = masked(img)
       for (const fn of this.listeners) fn()
     }
     // A portrait that fails to load must not take the HUD with it.

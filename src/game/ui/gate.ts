@@ -1,0 +1,137 @@
+import * as THREE from 'three'
+import { canvasQuad, type CanvasQuad } from './canvas.ts'
+import { FRAME_HEIGHT, FRAME_WIDTH, frameOffset, type FaceSheet } from './face.ts'
+import { centred, css, frame, plate, PLATES } from './paint.ts'
+import { RAMPS } from '../data/palette.ts'
+
+/**
+ * The two screens that wait for a click: the title, which is also what shows
+ * whenever the mouse is released, and the death screen.
+ *
+ * Painted into the 320x200 target like everything else on screen, so their
+ * type has the world's pixels.
+ */
+
+export type Gate = 'title' | 'death'
+
+const WIDTH = 320
+const HEIGHT = 200
+const MIDDLE = WIDTH / 2
+
+export const TITLE_WORDS = ['SALT', 'SHAKER']
+export const TITLE_PROMPT = 'CLICK TO PLAY'
+export const TITLE_KEYS = [
+  'WASD MOVE · MOUSE LOOK · CLICK FIRE',
+  'E / SPACE OPEN DOORS · SHIFT RUN',
+  '1 SHAKER · 2 GRINDER · 3 SPRINKLER',
+  '4 ICE MELTER · 5 SALT LICK · WHEEL SWAP',
+  'M MUSIC · [ ] VOLUME · ESC RELEASE',
+]
+export const DEATH_WORDS = ['YOU HAVE BEEN', 'SALTED']
+export const DEATH_PROMPT = 'CLICK TO TRY AGAIN'
+
+/** Seconds the title's prompt stays lit, and then dark. */
+const BLINK = 0.55
+
+/** One colour to each row of the glyph, light at the top. */
+const shade = (top: string, middle: string, bottom: string) => [
+  top,
+  top,
+  middle,
+  middle,
+  middle,
+  bottom,
+  bottom,
+]
+const TITLE_SHADE = shade(css(RAMPS.lime[5]), css(RAMPS.lime[4]), css(RAMPS.lime[3]))
+const DEATH_SHADE = shade('#f0764a', '#e04a2a', '#b02c14')
+
+export class GateScreen {
+  readonly mesh: THREE.Mesh
+  private readonly quad: CanvasQuad
+  private signature = ''
+  private clock = 0
+  private readonly still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+  constructor(private readonly faces: FaceSheet) {
+    this.quad = canvasQuad(WIDTH, HEIGHT)
+    this.mesh = this.quad.mesh
+    this.mesh.position.set(0.5, 0.5, 0)
+    // Over the tally, which a released mouse can leave standing underneath.
+    this.mesh.renderOrder = 20
+    this.mesh.visible = false
+    faces.onReady(() => {
+      this.signature = ''
+    })
+  }
+
+  show(gate: Gate | null, dt: number): void {
+    this.mesh.visible = gate !== null
+    if (gate === null) return
+
+    this.clock += dt
+    const lit = this.still || this.clock % (BLINK * 2) < BLINK
+    const signature = gate === 'title' ? `title|${lit}` : 'death'
+    if (signature === this.signature) return
+    this.signature = signature
+
+    this.quad.ctx.clearRect(0, 0, WIDTH, HEIGHT)
+    if (gate === 'title') this.drawTitle(lit)
+    else this.drawDeath()
+    this.quad.texture.needsUpdate = true
+  }
+
+  private drawTitle(lit: boolean): void {
+    const ctx = this.quad.ctx
+    // Far more opaque than it looks: the layer blends in linear light.
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.93)'
+    ctx.fillRect(0, 0, WIDTH, HEIGHT)
+
+    TITLE_WORDS.forEach((word, i) =>
+      this.banner(word, 16 + i * 41, TITLE_SHADE, css(RAMPS.lime[1])),
+    )
+    plate(ctx, TITLE_PROMPT, MIDDLE, 103, PLATES.green, { showText: lit })
+    TITLE_KEYS.forEach((line, i) => centred(ctx, line, MIDDLE, 132 + i * 11, css(RAMPS.salt[3])))
+  }
+
+  private drawDeath(): void {
+    const ctx = this.quad.ctx
+    ctx.fillStyle = 'rgba(48, 0, 0, 0.88)'
+    ctx.fillRect(0, 0, WIDTH, HEIGHT)
+
+    const x = MIDDLE - FRAME_WIDTH / 2
+    const y = 30
+    frame(ctx, x, y, FRAME_WIDTH, FRAME_HEIGHT)
+    const sheet = this.faces.image
+    if (sheet) {
+      const dead = frameOffset(5, 'neutral')
+      ctx.imageSmoothingEnabled = false
+      ctx.drawImage(
+        sheet,
+        dead.x,
+        dead.y,
+        FRAME_WIDTH,
+        FRAME_HEIGHT,
+        x,
+        y,
+        FRAME_WIDTH,
+        FRAME_HEIGHT,
+      )
+    }
+
+    centred(ctx, DEATH_WORDS[0], MIDDLE, 88, DEATH_SHADE, 2)
+    this.banner(DEATH_WORDS[1], 110, DEATH_SHADE, '#3a0a04')
+    plate(ctx, DEATH_PROMPT, MIDDLE, 160, PLATES.red)
+  }
+
+  /** Block letters with a drop shadow. */
+  private banner(text: string, y: number, colours: string[], shadow: string): void {
+    const ctx = this.quad.ctx
+    centred(ctx, text, MIDDLE + 2, y + 2, shadow, 5)
+    centred(ctx, text, MIDDLE, y, colours, 5)
+  }
+
+  dispose(): void {
+    this.quad.dispose()
+  }
+}

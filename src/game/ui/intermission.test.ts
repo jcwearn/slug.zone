@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { measureText } from './font.ts'
+import { bigHeight, glyphHeight, measureText } from './font.ts'
+import { NEXT_Y, rowY, TIMES_PITCH, TIMES_Y } from './intermission.ts'
 import { LEVELS } from '../world/levels/index.ts'
 
 /**
@@ -28,6 +29,19 @@ const lines: [string, number][] = [
   ['SECRETS', 1],
   ['RECORD', 1],
 ]
+
+// The reported fault: BEST ran into the next-level line under it.
+describe('the tally screen', () => {
+  it('leaves a line of air between the last time and what happens next', () => {
+    const bestBottom = TIMES_Y + 2 * TIMES_PITCH + glyphHeight(1)
+    expect(NEXT_Y - bestBottom).toBeGreaterThanOrEqual(glyphHeight(1))
+  })
+
+  it('keeps the times below the lowest row of figures', () => {
+    // Four rows at most: a level with clutches counts them too.
+    expect(rowY(4, 3) + bigHeight).toBeLessThan(TIMES_Y)
+  })
+})
 
 describe('what the intermission can draw', () => {
   it.each(lines)('%s fits across the screen', (text, scale) => {

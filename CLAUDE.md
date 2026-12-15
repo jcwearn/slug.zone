@@ -66,7 +66,15 @@ sheet: reference art, cropped, downsampled and quantised. `facesheet.test.ts`
 holds four properties, and two of them are opposites — no face may have a hole
 punched in it, and the corners must actually be cleared — because fixing one of
 those is how the other got broken. The private reference photo is not in this
-repo and must stay out; only the generated sheet is committed.
+repo and must stay out; only the generated sheet is committed. The two wounded
+open-mouth frames kept a patch of the white page; `clearCornerPatch` in
+`ui/face.ts` removes it as the sheet loads, so the file stays as drawn.
+
+**The screen layer blends in linear light,** where even a few percent of
+see-through shows a bright wall as a block of it. The status bar and the tally
+are opaque for that reason, and the bar covers the bottom `HUD_HEIGHT` rows of
+the picture. The title, death and tally screens are canvas screens in the game's
+own font; `ScreenLayer` puts the bar, map and plates away behind them.
 
 **A phase is what makes a boss, and `activeDef` is where it lives.**
 `EnemyDef.enrage` is a partial def that replaces its fields below a fraction of
