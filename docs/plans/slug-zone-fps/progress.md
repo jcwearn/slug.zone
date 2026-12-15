@@ -60,7 +60,7 @@ Spitters.
 The Matriarch now lays two Grubs every 8 s while she has the player in range, at
 most four of hers alive and none counted as a kill. When her shell splits she
 roars every creature in the nest awake and takes up the Brute's charge.
-1508 tests across 72 test files. The six open PRs on the repo
+1509 tests across 72 test files. The six open PRs on the repo
 are all dependabot
 bumps against the deleted 2019 browserify tree and can be closed unread.
 
@@ -184,7 +184,7 @@ PLAY_OUT=/tmp/play.txt npx vitest run src/game/playthrough.test.ts && cat /tmp/p
 
 | level | time  | kills | damage | Shaker only: time | kills | damage |
 | ----- | ----- | ----- | ------ | ----------------- | ----- | ------ |
-| E1M1  | 22.4s | 9/13  | 57     | 25.0s             | 9/13  | 45     |
+| E1M1  | 22.0s | 9/13  | 57     | 25.0s             | 9/13  | 51     |
 | E1M2  | 15.3s | 8/16  | 32     | 15.3s             | 7/16  | 33     |
 | E1M3  | 33.5s | 13/19 | 64     | 34.2s             | 12/19 | 139    |
 | E1M4  | 29.3s | 10/18 | 92     | 28.8s             | 12/18 | 115    |

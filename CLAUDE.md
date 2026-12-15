@@ -591,6 +591,14 @@ Moving one health pickup, or a Shellback that walks into a doorway, can turn a
 level it always finishes into one it does not. Re-run the playthrough after any
 edit to E1M1, however small.
 
+**E1M1's opening creatures face down the hall, away from the spawn.** With no
+`angle` a creature looks at the middle of its floor, which is where the player
+arrives, so it notices them on the first tick before any routine step.
+`encounters.test.ts` holds that most of those hunting a still player in the
+first five seconds moved first. E1M2 to E1M5 still face the spawn until they are
+rebuilt; a single facing rule for all of them delays the first notice, lets
+neighbours graze into call range, and breaks the `inView + 1` bound.
+
 **Creature spots are rolled per attempt.** A creature with `or` spots stands on
 one of them: `rollEntities(level, seed)` picks through `mulberry32`, and the
 picked spot is its post. `level.entities` alone shows only the first spot, so a

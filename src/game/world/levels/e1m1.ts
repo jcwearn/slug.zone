@@ -4,6 +4,9 @@ import type { LevelSource } from '../types.ts'
 // because a level you can read in the editor is a level you will actually
 // edit -- and level.test.ts parses every file in this directory, so a typo
 // here fails the suite rather than shipping.
+/** Facing +x, down the hall and away from the spawn. */
+const EAST = -Math.PI / 2
+
 const level: LevelSource = {
   id: 'e1m1',
   name: 'The Damp Cellar',
@@ -53,41 +56,46 @@ const level: LevelSource = {
     { type: 'player', x: 1.5, z: 8.5, angle: -Math.PI / 2 },
 
     // The first fight. All of these spots are in the open hall, so whichever
-    // the roll picks is in sight from the spawn.
+    // the roll picks is in sight from the spawn. They face away from it, down the
+    // hall, so that they are busy rather than staring at the player.
     {
       type: 'grub',
       x: 6.5,
       z: 7.5,
+      angle: EAST,
       or: [
-        { x: 7.5, z: 10.5 },
-        { x: 8.5, z: 8.5 },
+        { x: 7.5, z: 10.5, angle: EAST },
+        { x: 8.5, z: 8.5, angle: EAST },
       ],
     },
     {
       type: 'grub',
       x: 8.5,
       z: 10.5,
+      angle: EAST,
       or: [
-        { x: 9.5, z: 7.5 },
-        { x: 6.5, z: 9.5 },
+        { x: 9.5, z: 7.5, angle: EAST },
+        { x: 6.5, z: 9.5, angle: EAST },
       ],
     },
     {
       type: 'grub',
       x: 9.5,
       z: 9.5,
+      angle: EAST,
       or: [
-        { x: 10.5, z: 7.5 },
-        { x: 7.5, z: 8.5 },
+        { x: 10.5, z: 7.5, angle: EAST },
+        { x: 7.5, z: 8.5, angle: EAST },
       ],
     },
     {
       type: 'spitter',
       x: 10.5,
       z: 8.5,
+      angle: EAST,
       or: [
-        { x: 10.5, z: 10.5 },
-        { x: 8.5, z: 7.5 },
+        { x: 10.5, z: 10.5, angle: EAST },
+        { x: 8.5, z: 7.5, angle: EAST },
       ],
     },
 
