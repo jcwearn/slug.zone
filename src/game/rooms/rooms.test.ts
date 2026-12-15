@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { spawnEnemy, type Enemy } from '../enemies/enemy.ts'
+import { brineEnemy, hitEnemy, spawnEnemy, type Enemy } from '../enemies/enemy.ts'
+import { explode } from '../weapons/blast.ts'
+import { WEAPONS } from '../weapons/definitions.ts'
 import { isUnaware } from '../enemies/fsm.ts'
 import { createHealth } from '../player/health.ts'
 import { createArsenal } from '../weapons/arsenal.ts'
@@ -564,5 +566,92 @@ describe('a clutch', () => {
     expect(hatchesHere(rooms)(nest)).toBe(false)
     rooms.here = -1
     expect(hatchesHere(rooms)(nest)).toBe(false)
+  })
+})
+
+describe('a hit from outside the room', () => {
+  /** A floor with a creature-holding room two doors from the start, and the room between. */
+  function twoAway(): { world: SimWorld; far: RoomPlan; between: RoomPlan } {
+    for (let seed = 1; seed < 200; seed++) {
+      const world = floor(seed)
+      const plan = world.level.plan!
+      const start = plan.rooms.find((r) => r.role === 'start')!
+      const next = (r: RoomPlan) =>
+        r.doors.map((d) => (plan.doors[d].a === r.id ? plan.doors[d].b : plan.doors[d].a))
+      for (const m of next(start)) {
+        for (const f of next(plan.rooms[m])) {
+          const far = plan.rooms[f]
+          const direct = next(start).includes(f)
+          if (
+            f !== start.id &&
+            !direct &&
+            far.role === 'fight' &&
+            occupants(world.rooms!, world.enemies, f).length > 0
+          ) {
+            return { world, far, between: plan.rooms[m] }
+          }
+        }
+      }
+    }
+    throw new Error('no generated floor has a fight room two doors from the start')
+  }
+
+  const startOf = (world: SimWorld) => world.level.plan!.rooms.find((r) => r.role === 'start')!
+  const target = (world: SimWorld, room: RoomPlan) =>
+    occupants(world.rooms!, world.enemies, room.id).find((e) => !e.def.rooted)!
+  const hurt = {
+    bullet: (e: Enemy, w: SimWorld) => hitEnemy(e, 1, 0, w.player.x, w.player.z, w.rng),
+    droplet: (e: Enemy, w: SimWorld) => brineEnemy(e, 1, w.player.x, w.player.z),
+    block: (e: Enemy, w: SimWorld) => explode(WEAPONS.saltlick, w.level, e.x, e.z, [e], w.rng),
+  }
+
+  for (const [kind, hit] of Object.entries(hurt)) {
+    it(`a ${kind} from the room next door starts the fight and locks both rooms`, () => {
+      const { world, far, between } = twoAway()
+      const rooms = world.rooms!
+      standIn(world, between)
+      openAll(doorsOf(world, between))
+      openAll(doorsOf(world, far))
+      dozing(world, far.id)
+      const e = target(world, far)
+      hit(e, world)
+      tick(world, DT * 3)
+      expect(rooms.state[far.id]).toBe('locked')
+      expect(rooms.state[between.id]).toBe('locked')
+      expect(rooms.group[far.id]).toBe(rooms.group[between.id])
+      for (const o of occupants(rooms, world.enemies, far.id).filter((x) => !x.def.rooted)) {
+        expect(hunting(o), `${o.def.id} in ${o.mind.state}`).toBe(true)
+      }
+    })
+  }
+
+  it('a hit from two rooms away locks the room between too, so no gate shuts the player in with nothing to kill', () => {
+    const { world, far, between } = twoAway()
+    const rooms = world.rooms!
+    standIn(world, startOf(world))
+    openAll(doorsOf(world, between))
+    openAll(doorsOf(world, far))
+    hitEnemy(target(world, far), 1, 0, world.player.x, world.player.z, world.rng)
+    tick(world, DT * 3)
+    expect(rooms.state[between.id]).toBe('locked')
+    expect(rooms.state[far.id]).toBe('locked')
+    expect(rooms.group[startOf(world).id]).toBe(rooms.group[far.id])
+  })
+
+  it('a droplet landing a tick after it was thrown starts the fight in the headless tick too', () => {
+    const { world, far, between } = twoAway()
+    standIn(world, between)
+    openAll(doorsOf(world, between))
+    openAll(doorsOf(world, far))
+    brineEnemy(target(world, far), 1, world.player.x, world.player.z)
+    advance(world, none)
+    expect(world.rooms!.state[far.id]).toBe('locked')
+  })
+
+  it('leaves a room alone that nothing has hurt', () => {
+    const { world, far } = twoAway()
+    standIn(world, startOf(world))
+    tick(world, DT * 3)
+    expect(world.rooms!.state[far.id]).toBe('waiting')
   })
 })

@@ -408,7 +408,7 @@ them.
 
 **A placed creature keeps to an area round its post**: `EnemyDef.area` path
 cells, or its room for the Matriarch and for the creatures of a generated room
-(`Posting.area` is the room's own cells there, and a shot from a doorway clears it).
+(`Posting.area` is the room's own cells there, and a shot from a doorway or any hit from outside clears it).
 At the edge it stops, watches and attacks
 if it can reach; three seconds after losing you out there it goes home on guard.
 Backing off, running and ducking may carry it out, and it walks back after; all
@@ -633,7 +633,13 @@ newcomers and the chest's picture are the caller's. A room is `waiting`,
   to clear; the first version counted the room a creature was born in.
 - Locking: the player is inside a waiting room and further than `CLEAR_OF_DOOR`
   from every doorway. A shot fired from a doorway locks BOTH rooms as one fight
-  (`group`) and sets the shot-at room's creatures free of their area.
+  (`group`) and sets the shot-at room's creatures free of their area. So does
+  ANY hit on a creature in a waiting room, from wherever the player stands --
+  bullet, droplet or block, landing ticks after the trigger -- and the rooms on
+  the way between join too, or a gate between could shut the player in with
+  nothing to kill. `tickRooms` reads it off the creature's health and brine
+  (`struckFromOutside`), so a new weapon needs no call. A shot a shut shell turns
+  away does no damage and starts nothing.
 - Gates: a door is shut when exactly one side is in the player's locked group.
   The door between the two rooms of one fight stays open; shutting it was a
   deadlock. A gate drops only while `bodyInDoorway` is false and stops mid-fall
@@ -648,7 +654,7 @@ newcomers and the chest's picture are the caller's. A room is `waiting`,
   With two or fewer left for `TOLD_AFTER` seconds the rest are told where the
   player is and set hunting (`hunt`: `tell` plus `rouse`; `tell` alone moves a
   goal an idle, asleep or searching creature ignores).
-- The gates dropping, or a shot from a doorway, sets every creature of the
+- The gates dropping, a shot from a doorway, or a hit from outside, sets every creature of the
   room hunting at once, whatever it was doing: the plan's "the gate's clang ends
   them". The bar's count is the creatures left in that fight and its wave, and
   nothing outside one. A dropped gate is drawn as iron bars (`DoorViews`).

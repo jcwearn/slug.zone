@@ -261,13 +261,54 @@ export function shotFired(rooms: Rooms, ctx: RoomsContext): RoomEvent[] {
   if (!open || open.phase === 'closed' || open.gate) return events
   // Two cleared rooms have nothing to bring out.
   if (rooms.state[a] === 'cleared' && rooms.state[b] === 'cleared') return events
-  for (const room of [a, b]) {
+  start(rooms, ctx, [a, b], events)
+  return events
+}
+
+/** Brings out whatever waits in these rooms and locks them, with their neighbours in the fight, as one. */
+function start(rooms: Rooms, ctx: RoomsContext, list: number[], events: RoomEvent[]): void {
+  for (const room of list) {
     if (rooms.state[room] !== 'waiting') continue
     // They may leave their own room to reach the player; the lock below sends them.
     for (const e of occupants(rooms, ctx.enemies, room)) e.area = null
   }
-  lock(rooms, ctx, [a, b], events)
-  return events
+  lock(rooms, ctx, list, events)
+}
+
+/** The rooms to cross from where the player stands to `target`, both ends included. */
+function roomsBetween(rooms: Rooms, from: number[], target: number): number[] {
+  const plan = rooms.level.plan!
+  const back = new Map<number, number>(from.map((r) => [r, -1]))
+  const queue = [...from]
+  for (let i = 0; i < queue.length && !back.has(target); i++) {
+    for (const d of plan.rooms[queue[i]].doors) {
+      const { a, b } = plan.doors[d]
+      const next = a === queue[i] ? b : a
+      if (back.has(next)) continue
+      back.set(next, queue[i])
+      queue.push(next)
+    }
+  }
+  const path = [target]
+  for (let r = back.get(target); r !== undefined && r >= 0; r = back.get(r)) path.push(r)
+  return path
+}
+
+/**
+ * Anything that hurts a creature in a waiting room starts its fight, wherever
+ * the player stands: a bullet, a droplet or a block that comes down seconds
+ * after the trigger. It is read off the creature's own health and brine, so no
+ * weapon needs to say so. The rooms between join, or a gate between could shut
+ * the player in with nothing to kill.
+ */
+function struckFromOutside(rooms: Rooms, ctx: RoomsContext, events: RoomEvent[]): void {
+  const from = roomsAt(rooms, ctx.player.x, ctx.player.z)
+  for (const e of ctx.enemies) {
+    if (e.mind.hp >= e.def.hp && e.mind.brine <= 0) continue
+    const target = roomsAt(rooms, e.x, e.z).find((r) => rooms.state[r] === 'waiting')
+    if (target === undefined) continue
+    start(rooms, ctx, roomsBetween(rooms, from, target), events)
+  }
 }
 
 /** What a chest pays in, by what the player holds. The next useful thing when the asked one is not. */
@@ -388,6 +429,7 @@ export function tickRooms(rooms: Rooms, ctx: RoomsContext, dt: number): RoomEven
   rooms.clock += dt
   const { player, enemies } = ctx
   rooms.here = rooms.roomAt[cellOf(rooms.level, player.x, player.z)]
+  struckFromOutside(rooms, ctx, events)
 
   const here = rooms.here
   if (here >= 0 && rooms.state[here] === 'waiting' && clearOfDoorways(rooms, here, player)) {
