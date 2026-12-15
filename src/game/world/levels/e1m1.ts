@@ -1,12 +1,12 @@
 import type { LevelSource } from '../types.ts'
 
+/** Facing +x, down the hall and away from the spawn. */
+const EAST = -Math.PI / 2
+
 // Rows are z, columns are x. Kept as a string grid rather than a nested array
 // because a level you can read in the editor is a level you will actually
 // edit -- and level.test.ts parses every file in this directory, so a typo
 // here fails the suite rather than shipping.
-/** Facing +x, down the hall and away from the spawn. */
-const EAST = -Math.PI / 2
-
 const level: LevelSource = {
   id: 'e1m1',
   name: 'The Damp Cellar',

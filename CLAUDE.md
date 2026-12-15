@@ -592,12 +592,15 @@ level it always finishes into one it does not. Re-run the playthrough after any
 edit to E1M1, however small.
 
 **E1M1's opening creatures face down the hall, away from the spawn.** With no
-`angle` a creature looks at the middle of its floor, which is where the player
-arrives, so it notices them on the first tick before any routine step.
-`encounters.test.ts` holds that most of those hunting a still player in the
-first five seconds moved first. E1M2 to E1M5 still face the spawn until they are
-rebuilt; a single facing rule for all of them delays the first notice, lets
-neighbours graze into call range, and breaks the `inView + 1` bound.
+`angle` a creature looks at the middle of the floor within six cells of it. On
+E1M1 that is across the hall, with the spawn just inside a Grub's cone, so one
+notices the player on the first tick, before any routine step, and its call
+brings the others. `encounters.test.ts` holds that most of those hunting a still
+player in the first five seconds moved first. E1M2 to E1M5 are not turned: there
+one creature sees the spawn on the first tick while the rest mostly face
+sideways or away and join on its call, so they are not busy first. One facing
+rule for all of them delays that first notice, lets neighbours graze into call
+range, and breaks the `inView + 1` bound; their rebuild gives each its own.
 
 **Creature spots are rolled per attempt.** A creature with `or` spots stands on
 one of them: `rollEntities(level, seed)` picks through `mulberry32`, and the
