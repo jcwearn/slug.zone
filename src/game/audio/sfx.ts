@@ -981,6 +981,12 @@ function grit(ac: AudioContext): WaveShaperNode {
 }
 
 /**
+ * Scales the engine to sit with the other effects. Measured at full rev under
+ * load the unscaled engine peaked near 1.9 at the output and clipped.
+ */
+const MOTOR_LEVEL = 0.25
+
+/**
  * Run the saw's engine. `revs` is 0 at idle and 1 with the chain at full speed;
  * `load` is 1 while it is biting a creature. `null` puts it away.
  *
@@ -1063,5 +1069,5 @@ export function setSawMotor(state: { revs: number; load: number } | null): void 
   body.frequency.setTargetAtTime(500 + state.revs * 1100 - state.load * 250, now, 0.06)
   rattleTone.frequency.setTargetAtTime(2400 + state.revs * 1800, now, 0.06)
   rattle.gain.setTargetAtTime(0.03 + state.revs * 0.08 + state.load * 0.05, now, 0.06)
-  gain.gain.setTargetAtTime(1.6 + state.revs * 1.4 + state.load * 0.5, now, 0.05)
+  gain.gain.setTargetAtTime((1.6 + state.revs * 1.4 + state.load * 0.5) * MOTOR_LEVEL, now, 0.05)
 }
