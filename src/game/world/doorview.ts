@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { texture } from '../engine/textures.ts'
+import { SECRET, texture } from '../engine/textures.ts'
 import { KEY_COLOURS } from '../data/palette.ts'
 import type { Door } from './doors.ts'
 import type { Level } from './level.ts'
@@ -54,15 +54,17 @@ export class DoorViews {
     // A separate painter per colour would be three more textures to keep in
     // step for no visual gain.
     const tint = door.key ? KEY_COLOURS[door.key as keyof typeof KEY_COLOURS] : undefined
-    const cacheKey = `${door.texture}:${tint ?? 'plain'}`
+    // Themed like a wall, because a secret's leaf has to match the wall it
+    // hides among.
+    const themed = textureFor(levelId, 'wall', door.texture)
+    const key = door.secret ? SECRET + themed : themed
+    const cacheKey = `${key}:${tint ?? 'plain'}`
 
     let material = this.materials.get(cacheKey)
     if (!material) {
-      // Themed like a wall, because a secret's leaf has to match the wall it
-      // hides among.
       material = lightMaterial(
         new THREE.MeshLambertMaterial({
-          map: texture(textureFor(levelId, 'wall', door.texture)),
+          map: texture(key),
           color: tint ?? 0xffffff,
         }),
         'surface',

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { paint, TEXTURE_KEYS } from './textures.ts'
+import { paint, SECRET, TEXTURE_KEYS } from './textures.ts'
 import { PALETTE, RAMPS } from '../data/palette.ts'
 
 /**
@@ -32,5 +32,39 @@ describe('brick texture', () => {
 
     expect(texels.filter((c) => !brown.has(c) && !trim.has(c))).toEqual([])
     expect(texels.filter((c) => brown.has(c)).length).toBeGreaterThan(texels.length / 2)
+  })
+})
+
+/**
+ * SLZ-48, the approved plan: a secret wall gives itself away up close, painted
+ * from its own wall kind with dark seams at both edges and courses out of line.
+ */
+describe('secret leaf', () => {
+  /** Every wall a shipped secret hides in: each level's theme over brick. */
+  const walls = ['brick', 'greybrick', 'tile', 'coldbrick', 'nest']
+  const inPalette = new Set(PALETTE)
+  const column = (texels: number[], x: number) => texels.filter((_, i) => i % 64 === x)
+
+  it.each(walls)('over %s is palette colours with a dark seam down each edge', (wall) => {
+    const leaf = paint(SECRET + wall)
+
+    expect(leaf.filter((c) => !inPalette.has(c))).toEqual([])
+    for (const x of [0, 63]) expect(new Set(column(leaf, x))).toEqual(new Set([RAMPS.murk[0]]))
+    // Still that wall, and not one flat panel.
+    const own = new Set(paint(wall))
+    expect(leaf.filter((c) => own.has(c)).length).toBeGreaterThan(leaf.length * 0.8)
+  })
+
+  it('lays no mortar course level with the brick wall beside it', () => {
+    const mortar = new Set<number>(RAMPS.stone)
+    const courses = (texels: number[]) =>
+      Array.from({ length: 64 }, (_, y) => y).filter(
+        (y) => texels.slice(y * 64, (y + 1) * 64).filter((c) => mortar.has(c)).length > 40,
+      )
+    const beside = courses(paint('brick'))
+    const leaf = courses(paint(`${SECRET}brick`))
+
+    expect(leaf.length).toBeGreaterThan(5)
+    expect(leaf.filter((y) => beside.includes(y))).toEqual([])
   })
 })

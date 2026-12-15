@@ -19,7 +19,8 @@ import { LEVELS } from './levels/index.ts'
  * embedded in the new geometry. Dispose one of the SHARED caches and every
  * creature on every later level is built on disposed geometry.
  */
-vi.mock('../engine/textures.ts', () => ({
+vi.mock('../engine/textures.ts', async (original) => ({
+  ...(await original<typeof import('../engine/textures.ts')>()),
   texture: () => new THREE.Texture(),
   disposeTextures: () => {},
 }))

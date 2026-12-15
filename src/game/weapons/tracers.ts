@@ -193,7 +193,8 @@ export class Tracers {
     )
   }
 
-  private spawn(
+  /** One grain with its own flight, for effects that are not a spray. */
+  spawn(
     x: number,
     y: number,
     z: number,
