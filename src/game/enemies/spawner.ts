@@ -6,9 +6,9 @@ import { activeDef, isAlive, rouse } from './fsm.ts'
 import { cellOf, pathsFor } from './paths.ts'
 
 /**
- * Creatures that arrive during a level: hatched from a nest, or released at a
- * vent by an ambush. Both only report who arrived; the caller adds them to its
- * roster, which is what gives them a body to draw.
+ * Creatures that arrive during a level: hatched from a nest, laid by a mother,
+ * or released at a vent by an ambush. All only report who arrived; the caller
+ * adds them to its roster, which is what gives them a body to draw.
  */
 
 /** A vent in line of sight and this near, in grid units, is one the player would see used. */
@@ -41,8 +41,9 @@ function arrive(type: string, x: number, z: number, player: Player): Enemy {
 }
 
 /**
- * One tick of a nest: what it hatches now, if anything. The clock runs only
- * while it has cause and room, so a nest left alone owes no backlog.
+ * One tick of a nest, or of a creature with a brood: whatever it produces now.
+ * The clock runs only while it has cause and room, so one left alone owes no
+ * backlog.
  */
 export function hatch(
   nest: Enemy,
@@ -51,41 +52,50 @@ export function hatch(
   player: Player,
   rng: () => number,
   dt: number,
-): Enemy | null {
+): Enemy[] {
   const brood = activeDef(nest.mind, nest.def).brood
-  if (!brood || !isAlive(nest.mind)) return null
-  if (enemies.filter((e) => e.parent === nest && isAlive(e.mind)).length >= brood.cap) return null
+  if (!brood || !isAlive(nest.mind)) return []
+  const room = brood.cap - enemies.filter((e) => e.parent === nest && isAlive(e.mind)).length
+  if (room <= 0) return []
 
-  const hurt = nest.mind.hp < nest.def.hp
-  if (!hurt) {
-    if (!hasLineOfSight(level, nest.x, nest.z, player.x, player.z)) return null
+  if (!nest.def.rooted) {
+    const distance = Math.hypot(player.x - nest.x, player.z - nest.z)
+    if (!nest.mind.contact || distance > brood.reach) return []
+  } else if (nest.mind.hp >= nest.def.hp) {
+    if (!hasLineOfSight(level, nest.x, nest.z, player.x, player.z)) return []
     const away = pathsFor(level).toward(cellOf(level, player.x, player.z))[
       cellOf(level, nest.x, nest.z)
     ]
-    if (away < 0 || away > brood.reach) return null
+    if (away < 0 || away > brood.reach) return []
   }
 
   nest.hatchIn ??= brood.every + (rng() * 2 - 1) * brood.jitter
   nest.hatchIn -= dt
-  if (nest.hatchIn > 0) return null
+  if (nest.hatchIn > 0) return []
   nest.hatchIn = null
 
-  const child = arrive(brood.type, nest.x, nest.z, player)
-  // Out on the player's side of the nest, swept so a wall stops it.
-  const bearing = Math.atan2(player.z - nest.z, player.x - nest.x) + (rng() - 0.5) * 2
-  const reach = nest.def.radius + child.def.radius + 0.05
-  const out = moveWithCollision(
-    level,
-    nest.x,
-    nest.z,
-    Math.cos(bearing) * reach,
-    Math.sin(bearing) * reach,
-    child.def.radius,
-  )
-  child.x = child.postX = out.x
-  child.z = child.postZ = out.z
-  child.parent = nest
-  return child
+  const facing = Math.atan2(player.z - nest.z, player.x - nest.x)
+  return Array.from({ length: Math.min(brood.count ?? 1, room) }, (_, i) => {
+    const child = arrive(brood.type, nest.x, nest.z, player)
+    // A nest drops them out on the player's side of it; a mother, to either
+    // side of herself. Swept so a wall stops it.
+    const bearing = nest.def.rooted
+      ? facing + (rng() - 0.5) * 2
+      : facing + (i % 2 === 0 ? 1 : -1) * (Math.PI / 2)
+    const reach = nest.def.radius + child.def.radius + 0.05
+    const out = moveWithCollision(
+      level,
+      nest.x,
+      nest.z,
+      Math.cos(bearing) * reach,
+      Math.sin(bearing) * reach,
+      child.def.radius,
+    )
+    child.x = child.postX = out.x
+    child.z = child.postZ = out.z
+    child.parent = nest
+    return child
+  })
 }
 
 function fires(on: Trigger, level: Level, player: Player, keys: ReadonlySet<string>): boolean {

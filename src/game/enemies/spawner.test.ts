@@ -44,7 +44,7 @@ function brood(
   const enemies = [nest]
   const at: number[] = []
   for (let t = STEP; t <= seconds; t += STEP) {
-    const child = hatch(nest, level, enemies, player, rng, STEP)
+    const [child] = hatch(nest, level, enemies, player, rng, STEP)
     if (!child) continue
     enemies.push(child)
     at.push(t)
@@ -77,11 +77,11 @@ describe('a clutch', () => {
 
     children[0].mind.state = 'dead'
     const rng = mulberry32(2)
-    let next: Enemy | null = null
-    for (let t = 0; t < 10 && !next; t += STEP) {
+    let next: Enemy[] = []
+    for (let t = 0; t < 10 && next.length === 0; t += STEP) {
       next = hatch(nest, level, enemies, player, rng, STEP)
     }
-    expect(next?.parent).toBe(nest)
+    expect(next.map((child) => child.parent)).toEqual([nest])
   })
 
   it('hatches Grubs that come for the player and are no part of the tally', () => {

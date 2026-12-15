@@ -208,10 +208,22 @@ export interface EnemyDef {
   /** It has no brain to speak of: it never moves, attacks, calls or is pushed. */
   rooted?: true
   /**
-   * Creatures it keeps producing while the player is in its sight and no more
-   * than `reach` cells of walking away, and at any time once it has been hurt:
-   * one of `type` every `every` seconds give or take `jitter`, never more than
-   * `cap` of its own alive.
+   * Creatures it keeps producing: `count` of `type` (1 if unset) every `every`
+   * seconds give or take `jitter`, never more than `cap` of its own alive.
+   *
+   * A `rooted` nest produces while the player is in its sight and no more than
+   * `reach` cells of walking away, and at any time once it has been hurt. One
+   * that moves lays at its sides, and only while it knows where the player is
+   * and they are within `reach` cells of it in a straight line.
    */
-  brood?: { type: string; every: number; jitter: number; cap: number; reach: number }
+  brood?: {
+    type: string
+    every: number
+    jitter: number
+    cap: number
+    reach: number
+    count?: number
+  }
+  /** On taking this def up it roars, and every creature in its room hunts the player. */
+  roar?: true
 }

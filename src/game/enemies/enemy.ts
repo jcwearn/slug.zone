@@ -32,7 +32,17 @@ import type { EnemyDef } from './types.ts'
 
 /** A new move announcing itself, which the caller turns into a sound. */
 export type Tell =
-  'chitter' | 'squeal' | 'gurgle' | 'slip' | 'hiss' | 'snort' | 'daze' | 'clack' | 'scrape'
+  | 'chitter'
+  | 'squeal'
+  | 'gurgle'
+  | 'slip'
+  | 'hiss'
+  | 'snort'
+  | 'daze'
+  | 'clack'
+  | 'scrape'
+  | 'lay'
+  | 'roar'
 
 /**
  * A live enemy: the pure state machine plus a position in the level.
@@ -128,8 +138,13 @@ export interface Enemy {
 
   /** A Shellback: where to stand to shield a Spitter. */
   escort: Spot | null
-  /** A Brute: its charge has just run into the player. */
+  /** A charge has just run into the player. */
   gored: boolean
+  /** Seconds left of the pose that goes with laying, and with a roar. */
+  layTime: number
+  roarTime: number
+  /** It roars once, on reaching the phase that has it. */
+  roared: boolean
   /** The nest it hatched from, if it did. */
   parent: Enemy | null
   /** Seconds to its next hatching, for a nest; null until it first has cause. */
@@ -140,6 +155,9 @@ export interface Enemy {
 export const SHOVE_SECONDS = 0.15
 /** How long a call is posed. */
 export const CALL_POSE_SECONDS = 0.6
+/** How long laying and a roar are posed. */
+export const LAY_SECONDS = 0.8
+export const ROAR_SECONDS = 1.2
 /** How near its destination counts as there, grid units. */
 const ARRIVED = 0.4
 /** It gives up on a destination after this long without this much headway. */
@@ -201,6 +219,9 @@ export function spawnEnemy(type: string, x: number, z: number): Enemy {
     hopWait: 0,
     escort: null,
     gored: false,
+    layTime: 0,
+    roarTime: 0,
+    roared: false,
     parent: null,
     hatchIn: null,
   }
@@ -239,6 +260,8 @@ export function updateEnemy(
   enemy.age += dt
   enemy.hitAge++
   enemy.callTime = Math.max(0, enemy.callTime - dt)
+  enemy.layTime = Math.max(0, enemy.layTime - dt)
+  enemy.roarTime = Math.max(0, enemy.roarTime - dt)
   enemy.chatterTime = Math.max(0, enemy.chatterTime - dt)
   enemy.chatterWait = Math.max(0, enemy.chatterWait - dt)
   enemy.scrapeTime = Math.max(0, enemy.scrapeTime - dt)
@@ -419,7 +442,7 @@ function endOfCharge(
   playerRadius: number,
   wall: boolean,
 ): void {
-  const habit = enemy.def.habit
+  const habit = activeDef(enemy.mind, enemy.def).habit
   if (habit?.kind !== 'bull') return
   const reach = enemy.def.radius + (playerRadius || PLAYER_RADIUS) + GORE_REACH
   if (Math.hypot(playerX - enemy.x, playerZ - enemy.z) <= reach) {

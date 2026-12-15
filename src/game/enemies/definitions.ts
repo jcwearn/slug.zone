@@ -1,4 +1,17 @@
-import type { EnemyDef } from './types.ts'
+import type { EnemyDef, Habit } from './types.ts'
+
+/** The charge, which the Brute has and the Matriarch takes up with her shell off. */
+const BULL: Habit = {
+  kind: 'bull',
+  from: 3,
+  to: 8,
+  paw: 0.6,
+  speed: 6,
+  length: 8,
+  damage: 22,
+  push: 1.5,
+  daze: 1.5,
+}
 
 /**
  * The bestiary.
@@ -163,17 +176,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     // Slow to walk, fast to lunge. The gap between the two is the tell.
     speed: 1.6,
     turnSpeed: 4.5,
-    habit: {
-      kind: 'bull',
-      from: 3,
-      to: 8,
-      paw: 0.6,
-      speed: 6,
-      length: 8,
-      damage: 22,
-      push: 1.5,
-      daze: 1.5,
-    },
+    habit: BULL,
     radius: 0.44,
     height: 0.75,
     damage: 22,
@@ -259,14 +262,15 @@ export const ENEMIES: Record<string, EnemyDef> = {
    * The Matriarch. The thing the rest of them came out of.
    *
    * Two creatures wearing one body. While the plating holds she will not let
-   * you close: she gives ground to keep you at glob range and the front of her
-   * is nine tenths proof, so the fight is a long one fought at distance with
-   * the Salt Shaker, from behind the pillars, working round to a flank.
+   * you close: she gives ground to keep you at glob range, lays Grubs beside
+   * her, and the front of her is mostly proof, so the fight is a long one fought
+   * at distance, from behind the pillars, working round to a flank.
    *
    * Under two fifths of her health the shell splits, and everything that made
-   * that fight work stops being true. She stops giving ground, stops throwing,
-   * stops flinching, and comes at you at nearly twice the speed with a lunge
-   * that hits harder than anything else in the game. The answer that got you
+   * that fight work stops being true. She roars the nest awake, stops giving
+   * ground, stops throwing, stops laying, stops flinching, and comes at you at
+   * nearly twice the speed, charging from across the room and lunging up close
+   * harder than anything else in the game. The answer that got you
    * there is the wrong answer for what is left, which is the whole point of
    * her -- and the reason it is a phase rather than a second creature is that
    * the health bar you have been chipping at is the timer.
@@ -312,9 +316,13 @@ export const ENEMIES: Record<string, EnemyDef> = {
     charge: null,
     deathBurst: { damage: 55, radius: 4.5 },
     projectile: { speed: 8.5, radius: 0.3 },
+    brood: { type: 'grub', every: 8, jitter: 0, cap: 4, reach: 9, count: 2 },
     enrage: {
       below: 0.4,
       def: {
+        roar: true,
+        brood: undefined,
+        habit: BULL,
         armour: null,
         standoff: 0,
         projectile: null,

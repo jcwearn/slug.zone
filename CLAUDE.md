@@ -82,14 +82,30 @@ Tested two-sided: never engaging and engaging immediately both fail. The
 assertion that matters is on the INTENT rather than on the numbers -- a phase
 that reads differently and behaves the same is decoration.
 
+**The Matriarch's habit is part of her phase.** With her shell off `activeDef`
+hands her the Brute's `bull` habit (`BULL` in `definitions.ts`), so read `habit`
+through it too: `enemy.def.habit` is null for her in both phases. The same def
+drops her `brood` and sets `roar`, which `updateCreatures` answers once: every
+creature in her room, by `roomOf` in `paths.ts`, learns where the player is.
+A room is bounded by doors whether or not they have been opened, or a player who
+walked in would have the roar carry back through the whole level. She does not
+paw until the roar is over, or neither move reads.
+
+**Her brood is a `brood` like a clutch's, laid by the same `hatch`.** A rooted
+nest drops one towards the player; a mother lays `count` at her sides, and only
+while she has contact and the player is within `reach` in a straight line. They
+have a `parent`, so `countsAsKill` leaves them out of the tally.
+
 **The Matriarch can be walked past, and that is allowed.** She guards the middle
 of E1M5's nest rather than plugging the exit, so a player running for the door
 can skip her at the cost of the kill percentage -- which is what Doom does. It
 also means `playthrough.test.ts` cannot tell you she is beatable, because the
 bot does exactly that. The `duel()` fixture in that file is what holds it: an
 empty room, one player circling and shooting, and assertions that she dies, that
-it takes between eight and seventy-five seconds, and that the fight reaches its
-second phase before it ends.
+it takes between eight and seventy-five seconds with E1M5's arsenal, and that the
+fight reaches its second phase before it ends. Her brood joins the duel, which
+is over only when they are dead too. With the Salt Shaker alone it runs a few
+seconds past seventy-five, so the Shaker duel holds only that she can be killed.
 
 **A new enemy type is not a new colour.** Each `def.shape` has its own animal
 in `enemies/bestiary.ts`, grown from three forms in `enemies/anatomy.ts`: a body
@@ -161,7 +177,8 @@ the state machine and passed in.
   it opens: without both, a held trigger keeps it shut and it never bites.
 
 Each move announces itself once through `Enemy.tell`, which `updateCreatures`
-reports and `main.ts` plays from `TELLS` in `audio/sfx.ts`. A blow that throws
+reports (the Matriarch's laying and roar it reports itself) and `main.ts` plays
+from `TELLS` in `audio/sfx.ts`. A blow that throws
 the player goes through `pushPlayer`, so walls still stop them.
 
 **Every shot that lands goes through `hitEnemy`.** It applies the damage, starts
@@ -483,7 +500,7 @@ count it as company. Neither it nor what it hatches counts toward kills, and
 `countsAsKill` is the one place that says so. Ambushers do count, from the
 start of the level.
 
-**Creatures arrive mid-level.** Hatching and ambushes come out of
+**Creatures arrive mid-level.** Hatching, laying and ambushes come out of
 `updateCreatures` as `spawn` events, and the caller has to add the newcomer. An
 ambush skips a vent the player can see within `VENT_SIGHT` cells, and waits while
 all of its vents are seen. A restart removes arrivals and rolls the spots again.
