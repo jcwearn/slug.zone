@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { WEAPON_PALETTE } from '../data/palette.ts'
 import { makeQuantizer, type Quantizer } from './quantize.ts'
 
 /**
@@ -23,6 +24,9 @@ import { makeQuantizer, type Quantizer } from './quantize.ts'
 export const RT_WIDTH = 320
 export const RT_HEIGHT = 200
 
+/** The overlay's layer for what is drawn over the weapon and never snapped. */
+export const UNQUANTISED_LAYER = 1
+
 export class RetroRenderer {
   readonly renderer: THREE.WebGLRenderer
   readonly scene = new THREE.Scene()
@@ -31,6 +35,10 @@ export class RetroRenderer {
   /** The world alone, before the palette pass. */
   private readonly worldTarget: THREE.WebGLRenderTarget
   private readonly quantizer: Quantizer
+  /** The held weapon alone, with alpha, before its own palette pass. */
+  private readonly weaponTarget: THREE.WebGLRenderTarget
+  private readonly weaponQuantizer: Quantizer
+  private readonly depthOnly = new THREE.MeshBasicMaterial({ colorWrite: false })
   private readonly target: THREE.WebGLRenderTarget
   private readonly blitScene = new THREE.Scene()
   private readonly blitCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
@@ -49,6 +57,15 @@ export class RetroRenderer {
       depthBuffer: true,
     })
     this.quantizer = makeQuantizer(this.worldTarget.texture)
+
+    this.weaponTarget = this.worldTarget.clone()
+    // Less dither than the world: it is close to the eye, and the hand's eight
+    // tones turn to noise under more.
+    this.weaponQuantizer = makeQuantizer(this.weaponTarget.texture, {
+      colours: WEAPON_PALETTE,
+      dither: 1 / 16,
+      cutout: true,
+    })
 
     // 8-bit on purpose: the weapon and HUD blend into this one, and their
     // pixels depend on its format.
@@ -85,11 +102,11 @@ export class RetroRenderer {
   /**
    * Render the world, snap it to the palette, then any overlay, then blit.
    *
-   * The overlay (the weapon in your hands) draws into the SAME render target
-   * with the depth buffer cleared first, so it is pixelated identically to the
-   * world but cannot be occluded by it. Rendering it after the blit instead
-   * would leave it at full screen resolution -- a crisp weapon in front of a
-   * 320x200 world, which looks exactly as wrong as it sounds.
+   * The overlay (the weapon in your hands) draws into the SAME render target,
+   * so it is pixelated identically to the world but cannot be occluded by it.
+   * Rendering it after the blit instead would leave it at full screen
+   * resolution -- a crisp weapon in front of a 320x200 world, which looks
+   * exactly as wrong as it sounds.
    */
   render(
     overlay?: { scene: THREE.Scene; camera: THREE.Camera },
@@ -101,12 +118,7 @@ export class RetroRenderer {
     this.renderer.setRenderTarget(this.target)
     this.renderer.render(this.quantizer.scene, this.quantizer.camera)
 
-    if (overlay) {
-      this.renderer.autoClear = false
-      this.renderer.clearDepth()
-      this.renderer.render(overlay.scene, overlay.camera)
-      this.renderer.autoClear = true
-    }
+    if (overlay) this.renderOverlay(overlay.scene, overlay.camera)
 
     // Screen-space layer -- HUD, damage flash -- last and still inside the
     // render target, so it is pixelated with everything else. Its camera is
@@ -123,10 +135,36 @@ export class RetroRenderer {
     this.renderer.render(this.blitScene, this.blitCamera)
   }
 
+  private renderOverlay(scene: THREE.Scene, camera: THREE.Camera) {
+    camera.layers.set(0)
+    this.renderer.setRenderTarget(this.weaponTarget)
+    this.renderer.setClearAlpha(0)
+    this.renderer.render(scene, camera)
+    this.renderer.setClearAlpha(1)
+
+    this.renderer.setRenderTarget(this.target)
+    this.renderer.autoClear = false
+    this.renderer.render(this.weaponQuantizer.scene, this.weaponQuantizer.camera)
+
+    // The weapon's depth again, so that it still hides what is behind it.
+    this.renderer.clearDepth()
+    scene.overrideMaterial = this.depthOnly
+    this.renderer.render(scene, camera)
+    scene.overrideMaterial = null
+
+    camera.layers.set(UNQUANTISED_LAYER)
+    this.renderer.render(scene, camera)
+    camera.layers.set(0)
+    this.renderer.autoClear = true
+  }
+
   dispose() {
     window.removeEventListener('resize', this.resize)
     this.worldTarget.dispose()
     this.quantizer.dispose()
+    this.weaponTarget.dispose()
+    this.weaponQuantizer.dispose()
+    this.depthOnly.dispose()
     this.target.dispose()
     this.renderer.dispose()
   }

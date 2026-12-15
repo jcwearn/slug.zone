@@ -22,9 +22,6 @@ export interface ItemDef {
   /** Shown on the HUD message line when collected. */
   name: string
   effect: ItemEffect
-  color: number
   /** Height as a fraction of the room, matching EnemyDef.height. */
   height: number
-  /** Which shape the renderer builds. */
-  shape: 'cross' | 'shield' | 'box' | 'gun' | 'card'
 }

@@ -2,9 +2,9 @@ import * as THREE from 'three'
 import { PALETTE } from '../data/palette.ts'
 
 /**
- * The palette lock: every world pixel snapped to `PALETTE`, with a 4x4 ordered
- * dither so the ramps still read as gradients. It runs on the world pass only;
- * the weapon, crosshair and status bar are drawn on top afterwards.
+ * The palette lock: pixels snapped to a palette, with a 4x4 ordered dither so
+ * the ramps still read as gradients. The world has one pass and the held weapon
+ * another; the muzzle flash, crosshair and status bar are never snapped.
  */
 
 /** Steps per channel of the lookup cube. */
@@ -62,8 +62,13 @@ export function buildLut(colours: readonly number[] = PALETTE): Uint8Array<Array
   return data
 }
 
-/** Width of the dither, in sRGB units of 0..1. */
-const DITHER = 1 / 9
+export interface QuantizeOptions {
+  colours?: readonly number[]
+  /** Width of the dither, in sRGB units of 0..1. */
+  dither?: number
+  /** Leave what the source never drew, by its alpha, showing through. */
+  cutout?: boolean
+}
 
 export interface Quantizer {
   scene: THREE.Scene
@@ -71,14 +76,27 @@ export interface Quantizer {
   dispose(): void
 }
 
-export function makeQuantizer(source: THREE.Texture): Quantizer {
-  const lut = new THREE.DataTexture(buildLut(), LUT_STEPS * LUT_STEPS, LUT_STEPS, THREE.RGBAFormat)
+export function makeQuantizer(
+  source: THREE.Texture,
+  { colours = PALETTE, dither = 1 / 9, cutout = false }: QuantizeOptions = {},
+): Quantizer {
+  const lut = new THREE.DataTexture(
+    buildLut(colours),
+    LUT_STEPS * LUT_STEPS,
+    LUT_STEPS,
+    THREE.RGBAFormat,
+  )
   lut.magFilter = lut.minFilter = THREE.NearestFilter
   lut.generateMipmaps = false
   lut.needsUpdate = true
 
   const material = new THREE.ShaderMaterial({
-    uniforms: { tWorld: { value: source }, tLut: { value: lut }, strength: { value: DITHER } },
+    uniforms: {
+      tSource: { value: source },
+      tLut: { value: lut },
+      strength: { value: dither },
+      cutout: { value: cutout },
+    },
     depthTest: false,
     depthWrite: false,
     vertexShader: /* glsl */ `
@@ -86,9 +104,10 @@ export function makeQuantizer(source: THREE.Texture): Quantizer {
       void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
     `,
     fragmentShader: /* glsl */ `
-      uniform sampler2D tWorld;
+      uniform sampler2D tSource;
       uniform sampler2D tLut;
       uniform float strength;
+      uniform bool cutout;
       varying vec2 vUv;
       float bayer4(vec2 p) {
         vec2 q = mod(floor(p), 4.0);
@@ -103,7 +122,9 @@ export function makeQuantizer(source: THREE.Texture): Quantizer {
         return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
       }
       void main() {
-        vec3 s = toSRGB(clamp(texture2D(tWorld, vUv).rgb, 0.0, 1.0));
+        vec4 source = texture2D(tSource, vUv);
+        if (cutout && source.a < 0.5) discard;
+        vec3 s = toSRGB(clamp(source.rgb, 0.0, 1.0));
         s = clamp(s + (bayer4(gl_FragCoord.xy) - 0.5) * strength, 0.0, 1.0);
         vec3 i = floor(s * ${LUT_STEPS - 1}.0 + 0.5);
         vec2 at = vec2((i.b * ${LUT_STEPS}.0 + i.r + 0.5) / ${LUT_STEPS * LUT_STEPS}.0, (i.g + 0.5) / ${LUT_STEPS}.0);

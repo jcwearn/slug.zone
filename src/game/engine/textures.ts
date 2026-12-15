@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { mulberry32 } from './math.ts'
-import { RAMPS, type RampName } from '../data/palette.ts'
+import { KEY_COLOURS, RAMPS } from '../data/palette.ts'
 
 /**
  * Procedural textures painted at 64x64.
@@ -22,8 +22,15 @@ import { RAMPS, type RampName } from '../data/palette.ts'
 export const SIZE = 64
 const cache = new Map<string, THREE.Texture>()
 
+/**
+ * What a painter may name. `card` is the three keycard colours, for the cards
+ * themselves and the one true red the palette has.
+ */
+const INKS = { ...RAMPS, card: Object.values(KEY_COLOURS) }
+type Ink = keyof typeof INKS
+
 /** Set one texel to a step on a ramp. Coordinates wrap; the step is clamped. */
-type Put = (x: number, y: number, ramp: RampName, step: number) => void
+type Put = (x: number, y: number, ramp: Ink, step: number) => void
 type Painter = (put: Put) => void
 
 /** Tileable value noise, `cells` lattice points across the texture. */
@@ -57,10 +64,10 @@ const hash = (a: number, b = 0) => {
 }
 
 interface Masonry {
-  face: RampName
-  mortar: RampName
+  face: Ink
+  mortar: Ink
   /** What creeps up from the floor: moss in a cellar, frost in a cold store. */
-  growth: RampName
+  growth: Ink
   growthStep: number
 }
 
@@ -110,9 +117,9 @@ function brickwork({ face, mortar, growth, growthStep }: Masonry): Painter {
 }
 
 interface Plating {
-  plate: RampName
+  plate: Ink
   /** What runs down from the rivets and the top seam. */
-  streak: RampName
+  streak: Ink
   streakStep: number
 }
 
@@ -416,6 +423,177 @@ const secretTell =
 const METAL = plating({ plate: 'steel', streak: 'rust', streakStep: 2 })
 const BRICK = brickwork({ face: 'brick', mortar: 'stone', growth: 'moss', growthStep: 2.6 })
 
+/** Where `KEY_COLOURS` sit on the `card` ink. */
+const RED = 0
+const BLUE = 1
+const YELLOW = 2
+
+/** Every texel from one function of where it is, as the small skins need. */
+const fill =
+  (
+    texel: (x: number, y: number, grain: (x: number, y: number) => number) => [Ink, number],
+  ): Painter =>
+  (put) => {
+    const grain = makeNoise(101, 16)
+    for (let y = 0; y < SIZE; y++) {
+      for (let x = 0; x < SIZE; x++) put(x, y, ...texel(x, y, grain))
+    }
+  }
+
+/** A thick plus, centred, `arm` half-long and `half` half-wide. */
+const inCross = (x: number, y: number, arm: number, half: number) => {
+  const dx = Math.abs(x - 31.5)
+  const dy = Math.abs(y - 31.5)
+  return (dx < half && dy < arm) || (dy < half && dx < arm)
+}
+
+/** Light that runs round a turned or polished surface, as bands across `x`. */
+const gloss = (x: number, width = SIZE) => Math.sin((x / width) * Math.PI * 4 + 0.6)
+
+const SKINS: Record<string, Painter> = {
+  tin: fill((x, y, grain) => {
+    if (inCross(x, y, 20, 7)) return ['card', RED]
+    const rim = y < 5 || y > 58 || x < 3 || x > 60
+    if (rim) return ['steel', 6 + (y % 4 === 0 ? 1 : 0)]
+    return ['salt', 5.4 + (grain(x, y) - 0.5) + gloss(x) * 0.8]
+  }),
+  medcrate: fill((x, y, grain) => {
+    if (inCross(x, y, 17, 6)) return ['card', RED]
+    if (Math.hypot(x - 31.5, y - 31.5) < 23) return ['salt', 6 + (grain(x, y) - 0.5)]
+    const edge = Math.min(x, y, 63 - x, 63 - y)
+    if (edge < 6) return ['slug', edge === 5 ? 1 : 4.6 + (grain(x, y) - 0.5) * 2]
+    return ['rust', y % 13 === 0 ? 1 : 3.6 + (grain(x * 4, y) - 0.5) * 1.6]
+  }),
+  crystal: fill((x, y, grain) => {
+    const facet = hash(Math.floor((x + y) / 14), Math.floor((x - y + 64) / 18))
+    if (facet < 0.18) return ['ice', 6 + facet * 8]
+    return ['salt', 4.6 + facet * 3 + (grain(x * 3, y * 3) - 0.5)]
+  }),
+  plate: fill((x, y, grain) => {
+    let s = 4.4 + (grain(x, y) - 0.5) * 0.8
+    if (x < 9 || y < 9) s = 7
+    if (x > 54 || y > 54) s = 1.5
+    if (Math.hypot(x - 31.5, y - 31.5) < 6) s = 6.5
+    return ['ice', s]
+  }),
+  strap: fill((x, y) => ['salt', 2 + ((x + y) % 16 < 8 ? 1 : 0)]),
+  kraft: fill((x, y, grain) => {
+    const label = y > 20 && y < 46 && x % 32 > 3 && x % 32 < 28
+    if (label) {
+      const print = y > 28 && y < 38 && x % 6 < 4
+      return print ? ['slug', 1] : ['salt', 5.6 + (grain(x, y) - 0.5)]
+    }
+    return ['slug', 4.4 + (grain(x * 4, y) - 0.5) * 1.8 - (y > 56 ? 1.5 : 0)]
+  }),
+  carton: fill((x, y, grain) => {
+    if (y > 26 && y < 46 && x > 8 && x < 55) {
+      const print = y > 31 && y < 41 && x % 8 < 5 && x > 13 && x < 50
+      return print ? ['slug', 2] : ['salt', 6]
+    }
+    const seam = Math.abs(x - 31.5) < 3 || y < 3 || y > 60
+    return ['banana', (seam ? 3 : 4.6) + (grain(x * 2, y * 2) - 0.5) * 1.4]
+  }),
+  canister: fill((x, y) => {
+    const s = gloss(x) * 1.2
+    if (y < 8 || y > 55) return ['steel', 5.5 + s]
+    if (y > 24 && y < 42) return ['salt', 5.8 + s]
+    return ['ice', 4 + s]
+  }),
+  sack: fill((x, y, grain) => {
+    if (x % 32 > 6 && x % 32 < 25 && y > 24 && y < 44) return ['ice', y % 8 < 4 ? 4 : 5]
+    const weave = x % 4 < 2 !== y % 4 < 2 ? 0.7 : 0
+    return ['salt', 3 + weave + (grain(x, y) - 0.5) * 1.6]
+  }),
+  jug: fill((x, y, grain) => {
+    const s = gloss(x) * 1.4 + (grain(x, y) - 0.5) * 0.6
+    if (y > 30 && y < 46 && x % 32 > 8 && x % 32 < 24) return ['salt', 5 + s]
+    return ['ice', 5 + s]
+  }),
+  cap: fill((x) => (x % 8 < 2 ? ['brick', 3] : ['card', RED])),
+  drum: fill((x, y, grain) => {
+    if (y > 16 && y < 46) {
+      return Math.floor((x + y) / 8) % 2 === 0 ? ['card', YELLOW] : ['murk', 1]
+    }
+    const rib = y === 16 || y === 46 || y < 3 || y > 60
+    return ['ice', (rib ? 6 : 3.4) + gloss(x) * 1.2 + (grain(x, y) - 0.5) * 0.6]
+  }),
+  lickblock: fill((x, y, grain) => {
+    const fleck = hash(Math.floor(x / 3), Math.floor(y / 3))
+    if (fleck < 0.12) return ['brick', 6 + fleck * 8]
+    const edge = x < 2 || y < 2 ? 1 : x > 61 || y > 61 ? -1.5 : 0
+    return ['salt', 5 + edge + (grain(x * 2, y * 2) - 0.5) * 1.4]
+  }),
+  rope: fill((x, y) => ['slug', (x + y * 2) % 8 < 4 ? 6 : 3.5]),
+  cardred: keycard(RED),
+  cardblue: keycard(BLUE),
+  cardyellow: keycard(YELLOW),
+  glass: fill((x, y, grain) => {
+    const glint = x % 32 > 4 && x % 32 < 8
+    // Salt fills the lower two thirds; the glass above it shows what is behind.
+    const level = 22 + (grain(x, 0) - 0.5) * 8
+    if (y > level) {
+      const lump = (grain(x * 4, y * 4) - 0.5) * 2.4
+      return ['salt', (glint ? 7 : 4.8) + lump - (y > 58 ? 1.5 : 0)]
+    }
+    return glint ? ['ice', 7] : ['ice', 3.4 + gloss(x, 32) * 0.8 + (y < 4 ? 2 : 0)]
+  }),
+  chrome: fill((x, y, grain) => {
+    const s = gloss(x, 32) * 2.4 + (grain(x, y * 4) - 0.5) * 0.6
+    return ['steel', 4.8 + s + (y % 24 === 0 ? -2 : 0)]
+  }),
+  holes: fill((x, y) =>
+    Math.hypot((x % 16) - 7.5, (y % 16) - 7.5) < 3.5 ? ['grey', 1] : ['steel', 6.2],
+  ),
+  brass: fill((x, y, grain) => {
+    const s = gloss(x, 32) * 1.8 + (grain(x, y) - 0.5) * 0.8
+    const knurl = y % 16 < 3 ? -1.6 : y % 16 < 5 ? 1.2 : 0
+    return ['lamp', 3.4 + s + knurl]
+  }),
+  wood: fill((x, y, grain) => {
+    const ring = Math.sin(x * 0.55 + grain(x, y * 2) * 7) * 0.9
+    return ['rust', 3.4 + ring + gloss(x) * 0.7 - (y % 29 === 0 ? 1.5 : 0)]
+  }),
+  darkwood: fill((x, y, grain) => {
+    const ring = Math.sin(x * 0.55 + grain(x, y * 2) * 7) * 0.8
+    return ['slug', 2.6 + ring + (y % 8 < 2 ? -1.2 : 0)]
+  }),
+  iron: fill((x, y, grain) => {
+    let s = 3.6 + (grain(x * 3, y * 3) - 0.5) * 1.6
+    if (hash(x, y) < 0.04) s -= 2
+    if (x % 32 < 2 || y % 32 < 2) s += 2
+    if ((x % 32) - 6 === 0 && (y % 32) - 6 === 0) s = 7
+    return ['grey', s]
+  }),
+  enamel: fill((x, y, grain) => {
+    const s = gloss(x) * 1.3 + (grain(x, y) - 0.5) * 0.5
+    if (y > 22 && y < 44) return ['salt', 5.4 + s]
+    return ['ice', 4.2 + s]
+  }),
+  cloth: fill((x, y, grain) => {
+    if (y > 48) return ['steel', 6 + (y === 49 ? -2 : 0)]
+    const weave = (x + y) % 4 < 2 ? 0.6 : 0
+    return ['steel', 2.6 + weave + (grain(x, y) - 0.5)]
+  }),
+}
+
+/** A white pass with a band in the card's colour, a photo and lines of print. */
+function keycard(colour: number): Painter {
+  return fill((x, y) => {
+    if (x < 3 || x > 60 || y < 3 || y > 60) return ['card', colour]
+    if (y < 22) {
+      const slot = y > 7 && y < 12 && x > 22 && x < 41
+      return slot ? ['grey', 1] : ['card', colour]
+    }
+    if (y > 28 && y < 46 && x > 8 && x < 27) {
+      const head = Math.hypot(x - 17.5, y - 35) < 4.5 || (y > 39 && Math.abs(x - 17.5) < 7)
+      return head ? ['slug', 3] : ['lamp', 5]
+    }
+    if (x > 32 && x < 56 && y > 30 && y < 44 && y % 6 < 2) return ['grey', 3]
+    if (x > 8 && x < 56 && y > 50 && y < 55) return x % 5 < 3 ? ['grey', 1] : ['salt', 6]
+    return ['salt', 6.4]
+  })
+}
+
 const PAINTERS: Record<string, Painter> = {
   brick: BRICK,
   greybrick: brickwork({ face: 'stone', mortar: 'grey', growth: 'rust', growthStep: 1.6 }),
@@ -432,6 +610,7 @@ const PAINTERS: Record<string, Painter> = {
   door,
   seal,
   crate,
+  ...SKINS,
 }
 
 export const TEXTURE_KEYS: readonly string[] = Object.keys(PAINTERS)
@@ -443,7 +622,7 @@ export const SECRET = 'secret:'
 export function paint(key: string): number[] {
   const texels = new Array<number>(SIZE * SIZE).fill(0)
   const put: Put = (x, y, ramp, step) => {
-    const colours = RAMPS[ramp]
+    const colours = INKS[ramp]
     const at = (((y % SIZE) + SIZE) % SIZE) * SIZE + (((x % SIZE) + SIZE) % SIZE)
     texels[at] = colours[Math.max(0, Math.min(colours.length - 1, Math.round(step)))]
   }
@@ -480,7 +659,42 @@ export function texture(key: string): THREE.Texture {
   return tex
 }
 
+const skinCache = new Map<string, THREE.DataTexture>()
+
+/**
+ * A texture for a model rather than a wall: the same painters, uploaded as
+ * data so that items and weapons can be built without a canvas.
+ */
+export function skinTexture(key: string): THREE.DataTexture {
+  let tex = skinCache.get(key)
+  if (!tex) {
+    tex = dataTexture(paint(key), SIZE)
+    skinCache.set(key, tex)
+  }
+  return tex
+}
+
+/** Square texels, row 0 at the top as painted, ready to map onto a model. */
+export function dataTexture(texels: readonly number[], size: number): THREE.DataTexture {
+  const data = new Uint8Array(size * size * 4)
+  texels.forEach((c, i) => {
+    // Row 0 of a data texture is the bottom of the surface.
+    const at = (size - 1 - Math.floor(i / size)) * size + (i % size)
+    data.set([c >> 16, (c >> 8) & 255, c & 255, 255], at * 4)
+  })
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat)
+  tex.magFilter = THREE.NearestFilter
+  tex.minFilter = THREE.NearestFilter
+  tex.wrapS = THREE.RepeatWrapping
+  tex.wrapT = THREE.RepeatWrapping
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.needsUpdate = true
+  return tex
+}
+
 export function disposeTextures() {
   for (const tex of cache.values()) tex.dispose()
   cache.clear()
+  for (const tex of skinCache.values()) tex.dispose()
+  skinCache.clear()
 }
