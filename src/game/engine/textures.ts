@@ -389,7 +389,7 @@ const SLIP = 3
 const secretTell =
   (base: Painter): Painter =>
   (put) => {
-    const under = new Array<[RampName, number]>(SIZE * SIZE)
+    const under = new Array<[Ink, number]>(SIZE * SIZE)
     base((x, y, ramp, step) => {
       const at = (((y % SIZE) + SIZE) % SIZE) * SIZE + (((x % SIZE) + SIZE) % SIZE)
       // Clamped here, so a step taken from it below starts from what was drawn.

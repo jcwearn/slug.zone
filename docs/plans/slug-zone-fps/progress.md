@@ -53,7 +53,7 @@ Spitters.
 The Matriarch now lays two Grubs every 8 s while she has the player in range, at
 most four of hers alive and none counted as a kill. When her shell splits she
 roars every creature in the nest awake and takes up the Brute's charge.
-1375 tests across 62 test files. The six open PRs on the repo
+1388 tests across 64 test files. The six open PRs on the repo
 are all dependabot
 bumps against the deleted 2019 browserify tree and can be closed unread.
 
