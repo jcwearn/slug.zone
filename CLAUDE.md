@@ -189,6 +189,18 @@ reports (the Matriarch's laying and roar it reports itself) and `main.ts` plays
 from `TELLS` in `audio/sfx.ts`. A blow that throws
 the player goes through `pushPlayer`, so walls still stop them.
 
+**Before it notices anyone a creature has a routine.** `EnemyDef.routine` holds
+each one's numbers and `routineMove` in `habits.ts` walks it, only while the
+creature is idle and not on guard: Grubs graze, Spitters perch and turn,
+Slimebloats drift, Shellbacks and the Matriarch walk to and fro, and the Brute
+sleeps. It draws from its own `mulberry32` stream, seeded by the attempt and the
+post, so it moves none of the shots' or pain's draws. It stops in no doorway, and
+nowhere nearer the way into the level than its post: a creature that wandered
+that way joined the opening fight. Where even that carries one off the spot a
+level put it on for a reason, `holds` on the entity keeps it there, as E1M5's
+antechamber Shellback is kept off the corridor line. A creature spawned without
+a level, or arriving mid-level, has no routine.
+
 **Every shot that lands goes through `hitEnemy`.** It applies the damage, starts
 the white flash and pushes the creature by `WeaponDef.knockback` per point of
 damage, divided by its radius squared; `updateEnemy` plays the push out as a
@@ -346,7 +358,11 @@ or giving up, it sees 1.5 times as wide at full range and reacts in half the
 time, whatever it hears. A hit always counts, from anywhere.
 
 It faces `EntitySpec.angle` at its post, or else the middle of the floor it can
-see nearby (`roomFacing` in `territory.ts`).
+see nearby (`roomFacing` in `territory.ts`), until its routine turns it.
+
+A sleeping Brute (`mind.asleep`) sees only as far as its routine's `within`, and
+a far shot or a call passes it by. Seeing the player close, a shot fired near, a
+hit, a burst beside it or the Matriarch's roar wakes it for good.
 
 `mind.noticed` is the one thing that does not wear off: set the first time a
 creature knows where you are, by sight, a hit or a call, and never cleared.

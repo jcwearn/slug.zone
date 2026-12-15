@@ -19,6 +19,11 @@ const toldShare = (run: Run): number => {
 const count = (run: Run, is: (c: CreatureRecord) => boolean) =>
   run.creatures.filter((c) => !c.rooted && is(c)).length
 
+const movingShare = (run: Run): number => {
+  const seen = count(run, (c) => c.seenBefore)
+  return seen === 0 ? 0 : (100 * count(run, (c) => c.movedBefore)) / seen
+}
+
 interface Measure {
   label: string
   of: (run: Run) => number
@@ -38,6 +43,7 @@ const FEEL: Measure[] = [
   { label: 'longest quiet stretch, s', of: (r) => r.quiet, worst: 'min' },
   { label: 'seen before it noticed you', of: (r) => count(r, (c) => c.seenBefore), worst: 'min' },
   { label: 'of those, seen moving', of: (r) => count(r, (c) => c.movedBefore), worst: 'min' },
+  { label: 'seen moving, % of those seen', of: movingShare, worst: 'min', digits: 0 },
   {
     label: 'arrived unseen from behind',
     of: (r) => count(r, (c) => c.arrivedUnseen),
@@ -124,8 +130,8 @@ function rubric(entry: SuiteEntry, ref: SuiteEntry | undefined): string[] {
       measure('arrived unseen from behind'),
     ),
     answer(
-      'Did any creature do something before noticing? Seen moving:',
-      measure('of those, seen moving'),
+      'Did any creature do something before noticing? Seen moving, % of those seen:',
+      measure('seen moving, % of those seen'),
     ),
     answer('Did the change move Salt Shaker start rates?', saltLine),
   ]

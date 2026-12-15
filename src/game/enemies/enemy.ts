@@ -5,7 +5,7 @@ import {
   pushOutOfDiscs,
   type Disc,
 } from '../engine/collision.ts'
-import { angleDelta } from '../engine/math.ts'
+import { angleDelta, mulberry32 } from '../engine/math.ts'
 import type { Level } from '../world/level.ts'
 import { ENEMIES, NESTS } from './definitions.ts'
 import {
@@ -26,11 +26,22 @@ import {
   type EnemyMind,
   type Perception,
 } from './fsm.ts'
-import { canCharge, habitMove, slowed, type Duck, type Move, type Spot } from './habits.ts'
+import {
+  canCharge,
+  createStroll,
+  habitMove,
+  restRoutine,
+  routineMove,
+  slowed,
+  type Duck,
+  type Move,
+  type Spot,
+  type Stroll,
+} from './habits.ts'
 import type { Cylinder } from './hitscan.ts'
 import { cellOf, headingAway, headingTo, pathsFor, type Heading } from './paths.ts'
 import { areaAt, inArea, roomFacing, type Area } from './territory.ts'
-import type { EnemyDef } from './types.ts'
+import type { EnemyDef, Routine } from './types.ts'
 
 /** A new move announcing itself, which the caller turns into a sound. */
 export type Tell =
@@ -85,6 +96,11 @@ export interface Enemy {
   postZ: number
   /** The ground round its post it keeps to; null for an arrival, which goes anywhere. */
   area: Area
+  /** Where its routine has got to; null for one with none, such as an arrival. */
+  stroll: Stroll | null
+  /** The part of its routine to be seen on this tick, and whether it is walking it. */
+  doing: Routine['kind'] | null
+  strolling: boolean
   /** Where it last saw the player, or where it was told to look. */
   goalX: number
   goalZ: number
@@ -175,14 +191,31 @@ export interface Posting {
   level: Level
   /** The level's own facing for it; without one it faces into its room. */
   angle?: number
+  /** The attempt's seed, which its routine draws from. */
+  seed?: number
+  /** The level keeps it from any routine. */
+  holds?: boolean
 }
 
 export function spawnEnemy(type: string, x: number, z: number, posting?: Posting): Enemy {
   const def = ENEMIES[type] ?? NESTS[type]
   if (!def) throw new Error(`unknown enemy type: ${type}`)
+  const mind = createMind(def)
+  mind.asleep = posting !== undefined && def.routine?.kind === 'sleep'
+  // A stream of its own, so a routine never moves the shots' or the pain's draws.
+  const stroll =
+    posting && def.routine && !posting.holds
+      ? createStroll(
+          mulberry32((posting.seed ?? 0) ^ Math.imul(cellOf(posting.level, x, z) + 1, 0x9e3779b1)),
+          posting.angle,
+        )
+      : null
   return {
     def,
-    mind: createMind(def),
+    mind,
+    stroll,
+    doing: null,
+    strolling: false,
     x,
     z,
     facing: posting ? (posting.angle ?? roomFacing(posting.level, x, z)) : 0,
@@ -376,16 +409,33 @@ export function updateEnemy(
       plain.heading = headingAway(level, enemy.x, enemy.z, playerX, playerZ, enemy.def.radius)
     }
   }
-  const move = habitMove(enemy, level, playerX, playerZ, intent, plain, dt)
+  let move = habitMove(enemy, level, playerX, playerZ, intent, plain, dt)
+  const { state } = enemy.mind
+
+  // Its own business, until something stirs it. One that has been fooled once
+  // stands guard instead.
+  let outlook: number | null = null
+  enemy.doing = null
+  enemy.strolling = false
+  if (state === 'idle' && !enemy.mind.guard) {
+    const routine = routineMove(enemy, level, dt)
+    if (routine) {
+      move = routine
+      outlook = routine.face
+      enemy.doing = routine.doing
+      enemy.strolling = routine.heading !== null
+    }
+  } else if (enemy.stroll) restRoutine(enemy.stroll)
   const heading = move.speed > 0 ? move.heading : null
 
-  const { state } = enemy.mind
   if (state === 'search') {
     if (before !== 'search') enemy.searchFacing = enemy.facing
     const elapsed = SEARCH_SECONDS - enemy.mind.timer
     enemy.facing = enemy.searchFacing + SEARCH_SWEEP * Math.sin(elapsed * SWEEP_RATE)
   } else if ((state === 'paw' || state === 'charge') && enemy.lungeX !== null) {
     enemy.facing = Math.atan2(-enemy.lungeX, -(enemy.lungeZ ?? 0))
+  } else if (outlook !== null) {
+    turnTo(outlook)
   } else if (intent.turn || (heading && state === 'chase')) {
     // At the player while it can see them; otherwise where it is walking, so
     // the sight cone looks down the path rather than through the wall, and one
@@ -397,9 +447,7 @@ export function updateEnemy(
         : heading
           ? Math.atan2(-heading.x, -heading.z)
           : Math.atan2(-(enemy.goalX - enemy.x), -(enemy.goalZ - enemy.z))
-    const delta = angleDelta(enemy.facing, look)
-    const maxTurn = enemy.def.turnSpeed * dt
-    enemy.facing += Math.abs(delta) <= maxTurn ? delta : Math.sign(delta) * maxTurn
+    const delta = turnTo(look)
     if (
       enemy.def.habit?.kind === 'wall' &&
       // Walking its own way it turns at every corner, and tells are heard
@@ -432,6 +480,14 @@ export function updateEnemy(
     }
   } else if (heading) {
     walk(heading, move.speed, move.sway)
+  }
+
+  /** Turn as far toward `look` as a tick allows, and say how far off it was. */
+  function turnTo(look: number): number {
+    const delta = angleDelta(enemy.facing, look)
+    const maxTurn = enemy.def.turnSpeed * dt
+    enemy.facing += Math.abs(delta) <= maxTurn ? delta : Math.sign(delta) * maxTurn
+    return delta
   }
 
   function walk(way: Heading | null, speed: number, sway?: { x: number; z: number }): void {

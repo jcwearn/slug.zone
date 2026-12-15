@@ -348,7 +348,8 @@ function condition(enemy: Enemy): Condition {
     look.glow = 1 - Math.max(0, enemy.mind.timer) / def.habit.paw
   } else {
     // Stretch and squash as it oozes, faster while it is getting somewhere.
-    const moving = state === 'chase' || state === 'investigate' || state === 'return'
+    const moving =
+      enemy.strolling || state === 'chase' || state === 'investigate' || state === 'return'
     const rate = moving ? 7 : 2
     const amount = moving ? 0.12 : 0.045
     const wave = Math.sin(enemy.age * rate)
@@ -392,6 +393,18 @@ export interface PoseChannels {
   lay: number
   /** Up and shaking, -1 to 1: it is roaring the room awake. */
   roar: number
+  /** Head down, 0 to 1: it is feeding. */
+  graze: number
+  /** Stretched up tall, 0 to 1: it is keeping watch from its perch. */
+  perch: number
+  /** Wallowing, -1 to 1: it is drifting. */
+  drift: number
+  /** Rocking side to side, -1 to 1: it is walking its beat. */
+  beat: number
+  /** Swinging its head, -1 to 1: it is pacing. */
+  pace: number
+  /** Sunk flat, 0 to 1 and breathing: it is asleep. */
+  sleep: number
 }
 
 export function poseChannels(enemy: Enemy): PoseChannels {
@@ -413,6 +426,12 @@ export function poseChannels(enemy: Enemy): PoseChannels {
     scrape: enemy.scrapeTime > 0 ? Math.sin(age * 25) : 0,
     lay: Math.sin((Math.PI * enemy.layTime) / LAY_SECONDS),
     roar: enemy.roarTime > 0 ? Math.sin(age * 30) : 0,
+    graze: enemy.doing === 'graze' ? 0.8 + 0.2 * Math.sin(age * 8) : 0,
+    perch: enemy.doing === 'perch' ? 1 : 0,
+    drift: enemy.doing === 'drift' ? Math.sin(age * 1.7) : 0,
+    beat: enemy.doing === 'beat' ? Math.sin(age * 4) : 0,
+    pace: enemy.doing === 'pace' ? Math.sin(age * 2.2) : 0,
+    sleep: enemy.doing === 'sleep' ? 0.85 + 0.15 * Math.sin(age * 1.4) : 0,
   }
 }
 
@@ -490,11 +509,20 @@ function turn(view: EnemyView, enemy: Enemy, pose: PoseChannels): void {
   const { state } = enemy.mind
   if (enemy.shoveTime > 0 || state === 'pain' || state === 'attack') return
   const { tilt, look, rear, paw, charge, daze, tuck, panic, gurgle, chitter, scrape } = pose
-  const { lay, roar } = pose
+  const { lay, roar, graze, perch, drift, beat, pace, sleep } = pose
   const roaring = enemy.roarTime > 0 ? 1 : 0
-  const x = rear * REAR - paw * PAW * (1 + 0.6 * Math.sin(enemy.age * 20)) - charge * PAW * 0.6
-  const y = look * LOOK + daze * 0.4 + panic * 0.3 + chitter * 0.3 + roar * 0.2
-  const z = tilt * TILT + daze * 0.35 + scrape * 0.14 + panic * 0.15
+  const x =
+    rear * REAR -
+    paw * PAW * (1 + 0.6 * Math.sin(enemy.age * 20)) -
+    charge * PAW * 0.6 -
+    graze * PAW +
+    perch * PAW
+  const y = look * LOOK + daze * 0.4 + panic * 0.3 + chitter * 0.3 + roar * 0.2 + pace * 0.3
+  const z =
+    tilt * TILT + daze * 0.35 + scrape * 0.14 + panic * 0.15 + drift * 0.2 + beat * 0.2 + pace * 0.1
+  view.body.scale.y *= 1 + perch * 0.2 - sleep * 0.4 + drift * 0.08
+  view.body.scale.x *= 1 + sleep * 0.15
+  view.body.scale.z *= 1 + sleep * 0.1
   view.body.scale.y *= 1 + rear * 0.25 - charge * 0.2 - tuck * 0.4 + gurgle * 0.12
   view.body.scale.x *= 1 + tuck * 0.1 + gurgle * (0.2 + 0.08 * Math.sin(enemy.age * 16))
   view.body.scale.z *= 1 + charge * 0.3 - tuck * 0.3

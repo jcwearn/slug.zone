@@ -64,7 +64,14 @@ export const AT_POST: Senses = { cone: 0.6, range: 0.7, reaction: 2 }
  */
 export const WATCHING: Senses = { cone: GUARD_CONE, range: AT_POST.range, reaction: 1 }
 
-export function sensesOf(mind: EnemyMind): Senses {
+/** Asleep, it has its cone at the post and its own short range. */
+const asleepSenses = (def: EnemyDef): Senses => ({
+  ...AT_POST,
+  range: def.routine?.kind === 'sleep' ? def.routine.within / def.sightRange : AT_POST.range,
+})
+
+export function sensesOf(mind: EnemyMind, def?: EnemyDef): Senses {
+  if (mind.asleep && def) return asleepSenses(def)
   if (mind.guard) return ON_GUARD
   if (mind.state === 'watch') return WATCHING
   return mind.state === 'idle' || mind.state === 'return' ? AT_POST : ALERT
@@ -86,6 +93,8 @@ export interface EnemyMind {
    * the rest of the level.
    */
   guard: boolean
+  /** Not yet stirred from its sleep: a far shot or a call passes it by. */
+  asleep: boolean
   /**
    * Set the first time it knows where the player is -- by sight, a hit or a
    * call -- and never cleared. The boss theme starts on it and must not drop
@@ -151,6 +160,7 @@ export function createMind(def: EnemyDef): EnemyMind {
     attackCooldown: 0,
     contact: false,
     guard: false,
+    asleep: false,
     noticed: false,
     callCooldown: 0,
     didCall: false,
@@ -201,6 +211,8 @@ export const isUnaware = (mind: EnemyMind) =>
  */
 export function hear(mind: EnemyMind, near: boolean): boolean {
   if (!isUnaware(mind)) return true
+  if (mind.asleep && !near) return false
+  mind.asleep = false
   if (near) mind.state = 'investigate'
   else if (mind.state === 'investigate' || mind.state === 'search') return false
   else {
@@ -212,6 +224,7 @@ export function hear(mind: EnemyMind, near: boolean): boolean {
 
 /** Hit, or woken by a roar or an arrival: hunt, with no reaction beat. */
 export function rouse(mind: EnemyMind): void {
+  mind.asleep = false
   mind.noticed = true
   mind.lost = 0
   if (isUnaware(mind) || mind.state === 'alert') mind.state = 'chase'
@@ -301,6 +314,9 @@ export function damage(mind: EnemyMind, base: EnemyDef, amount: number, rng: () 
     die(mind, def, amount)
     return
   }
+
+  // A burst beside it is a hit too, and nothing else would tell it.
+  if (mind.asleep) rouse(mind)
 
   // A breaking volley staggers without a roll: a heavy blast that only
   // sometimes stops the lunge is not something a player can plan around.
@@ -436,7 +452,7 @@ function act(
   // Noticing takes the sight cone. Keeping track of a player it is already
   // fighting takes only an unbroken line, so circling behind is not vanishing.
   const sees =
-    canSee(def, perception, sensesOf(mind)) &&
+    canSee(def, perception, sensesOf(mind, def)) &&
     (mind.state !== 'search' || perception.angleToPlayer <= SEARCH_CONE)
   const tracks = perception.hasLineOfSight && perception.distance <= def.sightRange
   // A stagger does not make it lose a player it had, or recovering from every
@@ -464,7 +480,8 @@ function act(
   }
 
   if (sees && isUnaware(mind)) {
-    mind.timer = def.reactionTime * sensesOf(mind).reaction
+    mind.timer = def.reactionTime * sensesOf(mind, def).reaction
+    mind.asleep = false
     mind.state = 'alert'
     // Turning while idle would make it track the player before noticing them,
     // which reads as the enemy cheating.

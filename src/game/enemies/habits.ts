@@ -1,14 +1,16 @@
 import { circleFits, hasLineOfSight, moveWithCollision } from '../engine/collision.ts'
 import { angleDelta, clamp } from '../engine/math.ts'
-import { isSolid, type Level } from '../world/level.ts'
+import { cellAt, isSolid, type Level } from '../world/level.ts'
 import type { Enemy } from './enemy.ts'
 import { activeDef, BRINE, isAlive, type Intent } from './fsm.ts'
 import { cellOf, clearWalk, headingAway, headingTo, pathsFor, type Heading } from './paths.ts'
-import type { Habit } from './types.ts'
+import { inArea, roomFacing } from './territory.ts'
+import type { Habit, Routine } from './types.ts'
 
 /**
- * How each creature's habit moves it. The state machine decides what it is
- * doing; this decides where its feet go while it does it.
+ * How each creature's habit moves it, and its routine before it has noticed
+ * anything. The state machine decides what it is doing; this decides where its
+ * feet go while it does it.
  */
 
 type Of<K extends Habit['kind']> = Extract<Habit, { kind: K }>
@@ -509,4 +511,265 @@ function spread(hunters: Enemy[], playerX: number, playerZ: number): void {
     }
     enemy.slot = first + i * gap
   })
+}
+
+/** A graze goes no farther than this from where it stands, cells. */
+const GRAZE_STEP = 2.5
+/** How far off the middle of its cell a graze or a drift may end up. */
+const LOOSE = 0.4
+/** It gives a destination up after this long without getting this much nearer. */
+const BALKED = 1
+const HEADWAY = 0.1
+/** How far a perch counts the floor it can see. */
+const VISTA = 10
+
+/** What a routine remembers between ticks. */
+export interface Stroll {
+  rng: () => number
+  /** The cells it may stop on, found the first time it needs one. */
+  ground: number[] | null
+  goal: Spot | null
+  /** The two ends of a beat. */
+  ends: [Spot, Spot] | null
+  /** Seconds left of a pause, or null before it has had a first one. */
+  wait: number | null
+  /** The nearest it has got to its goal, and how long since it got nearer. */
+  nearest: number
+  balked: number
+  /** The facing its level gave it, which a perch looks out along. */
+  posted: number | null
+  /** Seconds it has spent perched. */
+  perched: number
+}
+
+export interface Stride extends Move {
+  /** Where to turn while standing, or null to keep looking as it was. */
+  face: number | null
+  doing: Routine['kind'] | null
+}
+
+export function createStroll(rng: () => number, angle?: number): Stroll {
+  return {
+    rng,
+    ground: null,
+    goal: null,
+    ends: null,
+    wait: null,
+    nearest: Infinity,
+    balked: 0,
+    posted: angle ?? null,
+    perched: 0,
+  }
+}
+
+/** Something else has its attention: whatever it was walking to is forgotten. */
+export function restRoutine(stroll: Stroll): void {
+  stroll.goal = null
+  stroll.wait = 0
+  stroll.perched = 0
+}
+
+/**
+ * A door, the floor right beside one, or a gap a single cell wide. A creature
+ * may walk through one but does not stop there.
+ */
+export function isDoorway(level: Level, x: number, z: number): boolean {
+  const door = (dx: number, dz: number) => {
+    const cell = cellAt(level, x + dx, z + dz)
+    return Boolean(cell?.door ?? cell?.secretWall)
+  }
+  if (door(0, 0) || NEIGHBOURS.some(([dx, dz]) => door(dx, dz))) return true
+  return (
+    (isSolid(level, x - 1, z) && isSolid(level, x + 1, z)) ||
+    (isSolid(level, x, z - 1) && isSolid(level, x, z + 1))
+  )
+}
+
+/**
+ * Whether a spot is nearer the way into the level than its post is. A creature
+ * that wandered that way would see the player, or be near enough to hear a call,
+ * when the one the level placed would not, and the opening fight would take in
+ * more of them.
+ */
+function nearerWayIn(level: Level, enemy: Enemy, x: number, z: number): boolean {
+  // -1 behind a shut door, where there is no way in to come nearer to.
+  const steps = pathsFor(level).toward(cellOf(level, level.playerStart.x, level.playerStart.z))
+  const there = steps[cellOf(level, x, z)]
+  return there >= 0 && there < steps[cellOf(level, enemy.postX, enemy.postZ)]
+}
+
+/** Every cell within `reach` steps of its post, in its area, that it can stop in. */
+function groundOf(level: Level, enemy: Enemy, reach: number): number[] {
+  const { radius } = enemy.def
+  const start = cellOf(level, enemy.postX, enemy.postZ)
+  const visited = new Set([start])
+  let ring = [start]
+  const found = [start]
+  for (let steps = 1; steps <= reach; steps++) {
+    ring = ring.flatMap((cell) =>
+      NEIGHBOURS.map(([dx, dz]) => cell + dz * level.width + dx).filter((next) => {
+        if (visited.has(next)) return false
+        const at = centre(level, next)
+        if (!circleFits(level, at.x, at.z, radius)) return false
+        visited.add(next)
+        return true
+      }),
+    )
+    found.push(...ring)
+  }
+  return found.filter((cell) => {
+    const at = centre(level, cell)
+    return (
+      !nearerWayIn(level, enemy, at.x, at.z) &&
+      !isDoorway(level, cell % level.width, Math.floor(cell / level.width)) &&
+      circleFits(level, at.x, at.z, radius) &&
+      inArea(level, enemy.area, enemy.postX, enemy.postZ, at.x, at.z)
+    )
+  })
+}
+
+/** The spots it can walk straight to from (x, z), other than the one it is in. */
+function reachable(level: Level, enemy: Enemy, cells: number[], x: number, z: number): Spot[] {
+  const here = cellOf(level, x, z)
+  return cells
+    .filter((cell) => cell !== here)
+    .map((cell) => centre(level, cell))
+    .filter((at) => clearWalk(level, x, z, at.x, at.z, enemy.def.radius))
+}
+
+const pick = <T>(rng: () => number, from: T[]): T | undefined =>
+  from[Math.floor(rng() * from.length)]
+
+/** Those that score within `slack` of the best. */
+function foremost(spots: Spot[], score: (spot: Spot) => number, slack: number): Spot[] {
+  const scored = spots.map((spot) => ({ spot, score: score(spot) }))
+  const top = Math.max(...scored.map((s) => s.score))
+  return scored.filter((s) => s.score >= top - slack).map((s) => s.spot)
+}
+
+/** How much floor can be seen from a spot. */
+function vista(level: Level, from: Spot): number {
+  return level.cells.filter(
+    (cell) =>
+      cell.floor &&
+      Math.hypot(cell.x + 0.5 - from.x, cell.z + 0.5 - from.z) <= VISTA &&
+      hasLineOfSight(level, from.x, from.z, cell.x + 0.5, cell.z + 0.5),
+  ).length
+}
+
+/** Somewhere to walk to next, or null if it has nowhere. */
+function destination(level: Level, enemy: Enemy, stroll: Stroll, routine: Routine): Spot | null {
+  if (routine.kind === 'sleep') return null
+  stroll.ground ??= groundOf(level, enemy, routine.reach)
+  const { rng, ground } = stroll
+  const open = reachable(level, enemy, ground, enemy.x, enemy.z)
+
+  switch (routine.kind) {
+    case 'perch': {
+      const here = cellOf(level, enemy.x, enemy.z)
+      const spots = ground.includes(here) ? [...open, centre(level, here)] : open
+      return (
+        pick(
+          rng,
+          foremost(spots, (at) => vista(level, at), 2),
+        ) ?? null
+      )
+    }
+    case 'beat':
+    case 'pace': {
+      if (!stroll.ends) {
+        const post = { x: enemy.postX, z: enemy.postZ }
+        const from = reachable(level, enemy, ground, post.x, post.z)
+        const far = pick(
+          rng,
+          foremost(from, (at) => Math.hypot(at.x - post.x, at.z - post.z), 0.5),
+        )
+        if (!far) return null
+        stroll.ends = [far, post]
+      } else stroll.ends.reverse()
+      return stroll.ends[0]
+    }
+    default: {
+      const near =
+        routine.kind === 'graze'
+          ? open.filter((at) => Math.hypot(at.x - enemy.x, at.z - enemy.z) <= GRAZE_STEP)
+          : open
+      const cell = pick(rng, near)
+      if (!cell) return null
+      const loose = { x: cell.x + (rng() - 0.5) * LOOSE, z: cell.z + (rng() - 0.5) * LOOSE }
+      return circleFits(level, loose.x, loose.z, enemy.def.radius) ? loose : cell
+    }
+  }
+}
+
+/** This tick of a creature's routine, or null if it has none. */
+export function routineMove(enemy: Enemy, level: Level, dt: number): Stride | null {
+  const { stroll, def } = enemy
+  const { routine } = def
+  if (!stroll || !routine) return null
+  const stand = (face: number | null, doing: Routine['kind'] | null): Stride => ({
+    heading: null,
+    speed: 0,
+    face,
+    doing,
+  })
+  if (routine.kind === 'sleep') return stand(null, enemy.mind.asleep ? 'sleep' : null)
+
+  const walks = routine.kind === 'beat' || routine.kind === 'pace'
+  const toward = (spot: Spot) => Math.atan2(-(spot.x - enemy.x), -(spot.z - enemy.z))
+  const pause = () => {
+    if (routine.kind === 'graze') {
+      const [least, most] = routine.pause
+      return least + stroll.rng() * (most - least)
+    }
+    return walks ? routine.pause : 0
+  }
+  // Grazers start partway through a pause, or a roomful would set off as one.
+  stroll.wait ??= routine.kind === 'graze' ? stroll.rng() * routine.pause[1] : 0
+
+  if (stroll.wait > 0) {
+    stroll.wait -= dt
+    // One on a beat turns for the way back before it sets off.
+    const face = walks && stroll.goal ? toward(stroll.goal) : null
+    return stand(face, routine.kind === 'graze' ? 'graze' : null)
+  }
+
+  if (!stroll.goal) {
+    stroll.goal = destination(level, enemy, stroll, routine)
+    stroll.nearest = Infinity
+    stroll.balked = 0
+    if (!stroll.goal) return stand(null, null)
+  }
+
+  const { goal } = stroll
+  const away = Math.hypot(goal.x - enemy.x, goal.z - enemy.z)
+  if (away < AT) {
+    if (routine.kind === 'perch') {
+      const outlook = stroll.posted ?? roomFacing(level, goal.x, goal.z)
+      stroll.perched += dt
+      return stand(outlook + routine.sweep * Math.sin(stroll.perched * routine.rate), 'perch')
+    }
+    stroll.wait = pause()
+    stroll.goal = walks ? destination(level, enemy, stroll, routine) : null
+    stroll.nearest = Infinity
+    return stand(null, routine.kind === 'graze' ? 'graze' : null)
+  }
+
+  if (away < stroll.nearest - HEADWAY) {
+    stroll.nearest = away
+    stroll.balked = 0
+  } else {
+    stroll.balked += dt
+    // Something is in the way. It tries elsewhere without stopping to pause,
+    // which could leave it standing in a doorway it was passing through.
+    if (stroll.balked > BALKED) stroll.goal = null
+  }
+
+  const heading = headingTo(level, enemy.x, enemy.z, goal.x, goal.z, def.radius)
+  return {
+    heading,
+    speed: def.speed * routine.pace * slowed(enemy),
+    face: heading && Math.atan2(-heading.x, -heading.z),
+    doing: routine.kind === 'graze' || routine.kind === 'perch' ? null : routine.kind,
+  }
 }

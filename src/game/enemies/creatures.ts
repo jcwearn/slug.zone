@@ -210,6 +210,7 @@ function call(level: Level, caller: Enemy, enemies: Enemy[], x: number, z: numbe
   const told: Enemy[] = []
   for (const other of enemies) {
     if (other === caller || !isAlive(other.mind) || other.mind.contact) continue
+    if (other.mind.asleep) continue
     const away = steps[cellOf(level, other.x, other.z)]
     if (away < 0 || away > CALL_RANGE) continue
     if (!hasLineOfSight(level, other.x, other.z, caller.x, caller.z)) continue

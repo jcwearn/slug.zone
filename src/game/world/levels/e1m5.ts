@@ -75,8 +75,9 @@ const level: LevelSource = {
     // line the corridor arrives on, because on that line it is an armoured
     // front in a doorway with a wall on either side -- which is the same
     // mistake E1M3 was built with and the bot spotted there too. Two cells
-    // south of it there is a room to walk around it in.
-    { type: 'shellback', x: 14.5, z: 5.5 },
+    // south of it there is a room to walk around it in. It holds there: a beat
+    // would leave it where the way to the player runs up onto that line.
+    { type: 'shellback', x: 14.5, z: 5.5, holds: true },
     { type: 'grub', x: 11.5, z: 5.5 },
     { type: 'spitter', x: 15.5, z: 1.5 },
     { type: 'pickup', item: 'yellowkey', x: 16.5, z: 3.5 },

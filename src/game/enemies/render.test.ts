@@ -12,6 +12,7 @@ import {
   type Enemy,
 } from './enemy.ts'
 import { damage, douse, step } from './fsm.ts'
+import type { EnemyState } from './types.ts'
 import { ENEMIES, NESTS } from './definitions.ts'
 import { parseLevel } from '../world/level.ts'
 import e1m1 from '../world/levels/e1m1.ts'
@@ -223,7 +224,7 @@ describe.each(Object.keys(ENEMIES))('%s thinking', (id) => {
  * The approved personalities plan: each creature's new move has a pose of its
  * own, so it can be read before it lands.
  */
-const MOVES: [move: string, type: string, make: (enemy: Enemy) => void][] = [
+const MOVES: [move: string, type: string, make: (enemy: Enemy) => void, from?: EnemyState][] = [
   ['a fuse', 'slimebloat', (e) => Object.assign(e.mind, { state: 'attack', timer: 0.2 })],
   ['pawing', 'brute', (e) => (e.mind.state = 'paw')],
   ['charging', 'brute', (e) => (e.mind.state = 'charge')],
@@ -236,16 +237,23 @@ const MOVES: [move: string, type: string, make: (enemy: Enemy) => void][] = [
   ['scraping round', 'shellback', (e) => (e.scrapeTime = 0.3)],
   ['laying', 'matriarch', (e) => (e.layTime = LAY_SECONDS / 2)],
   ['roaring', 'matriarch', (e) => (e.roarTime = 0.5)],
+  // The own-business plan's routines, each against the same creature standing.
+  ['grazing', 'grub', (e) => (e.doing = 'graze'), 'idle'],
+  ['perched', 'spitter', (e) => (e.doing = 'perch'), 'idle'],
+  ['drifting', 'slimebloat', (e) => (e.doing = 'drift'), 'idle'],
+  ['walking its beat', 'shellback', (e) => (e.doing = 'beat'), 'idle'],
+  ['pacing', 'matriarch', (e) => (e.doing = 'pace'), 'idle'],
+  ['asleep', 'brute', (e) => (e.doing = 'sleep'), 'idle'],
 ]
 
 const COVER = { cover: { x: 0, z: 0 }, peek: { x: 0, z: 0 }, time: 0 }
 
-describe.each(MOVES)('%s', (move, type, make) => {
+describe.each(MOVES)('%s', (move, type, make, from = 'chase') => {
   const posed = (change?: (enemy: Enemy) => void) => {
     const enemy = spawnEnemy(type, 3.5, 3.5)
     // A moment at which none of the oscillating poses is crossing zero.
     enemy.age = 0.3
-    enemy.mind.state = 'chase'
+    enemy.mind.state = from
     change?.(enemy)
     const view = buildEnemyView(enemy.def)
     poseEnemy(view, enemy, CELL, ROOM)

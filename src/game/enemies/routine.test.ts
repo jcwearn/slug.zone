@@ -1,0 +1,209 @@
+import { beforeAll, describe, expect, it } from 'vitest'
+import { PLAYER_RADIUS } from '../engine/collision.ts'
+import { mulberry32 } from '../engine/math.ts'
+import { createHealth } from '../player/health.ts'
+import { createSim } from '../sim/world.ts'
+import { WEAPONS } from '../weapons/definitions.ts'
+import { parseLevel, type Level } from '../world/level.ts'
+import { LEVELS } from '../world/levels/index.ts'
+import { updateCreatures } from './creatures.ts'
+import { ENEMIES } from './definitions.ts'
+import { burstChain, hitEnemy, makeNoise, spawnEnemy, type Enemy } from './enemy.ts'
+import { isDoorway } from './habits.ts'
+import { Globs } from './projectiles.ts'
+import { inArea } from './territory.ts'
+
+/**
+ * The own-business plan: what each creature does before it notices anyone, and
+ * the Brute that sleeps through it.
+ */
+
+const STEP = 1 / 60
+
+const room = (grid: string[]) =>
+  parseLevel({
+    ...LEVELS[0],
+    ambushes: [],
+    grid,
+    entities: [{ type: 'player', x: 1.5, z: 1.5 }],
+  })
+
+/** A corridor along row 1, `length` cells of floor. */
+const corridor = (length: number) =>
+  room(['#'.repeat(length + 2), '#' + '.'.repeat(length) + '#', '#'.repeat(length + 2)])
+
+const world = (level: Level, enemies: Enemy[], x: number, z = 1.5) => ({
+  level,
+  enemies,
+  player: { x, z, push: null },
+  playerRadius: PLAYER_RADIUS,
+  health: createHealth(),
+  globs: new Globs(),
+  rng: mulberry32(1),
+})
+
+/** A level's placed creatures, left alone: nobody is anywhere they could see. */
+function undisturbed(source: (typeof LEVELS)[number], seed: number, each: (e: Enemy) => void) {
+  const level = parseLevel(source)
+  const { enemies } = createSim(level, seed)
+  const w = world(level, enemies, -100, -100)
+  for (let i = 0; i < 60 / STEP; i++) {
+    updateCreatures(w, STEP)
+    for (const enemy of w.enemies) if (enemy.def.routine) each(enemy)
+  }
+  return { level, enemies: w.enemies.filter((e) => e.def.routine) }
+}
+
+const SEEDS = [1, 2, 3, 4]
+
+describe.each(LEVELS.map((l) => [l.id, l] as const))('the routines of %s', (_id, source) => {
+  const level = parseLevel(source)
+  const strayed: string[] = []
+  const inDoorways: string[] = []
+  const walkers = new Set<Enemy>()
+  const movers = new Set<Enemy>()
+
+  beforeAll(() => {
+    for (const seed of SEEDS) {
+      const last = new Map<Enemy, { x: number; z: number }>()
+      undisturbed(source, seed, (e) => {
+        const at = `${e.def.id} at ${e.x.toFixed(1)},${e.z.toFixed(1)}, seed ${seed}`
+        if (!inArea(level, e.area, e.postX, e.postZ, e.x, e.z)) strayed.push(at)
+        const before = last.get(e)
+        const standing = before !== undefined && Math.hypot(e.x - before.x, e.z - before.z) < 1e-4
+        const away = Math.hypot(e.x - e.postX, e.z - e.postZ)
+        if (standing && away > 0.5 && isDoorway(level, Math.floor(e.x), Math.floor(e.z))) {
+          inDoorways.push(at)
+        }
+        if (e.def.routine?.kind !== 'sleep') walkers.add(e)
+        if (away > 0.5) movers.add(e)
+        last.set(e, { x: e.x, z: e.z })
+      })
+    }
+  })
+
+  it('keep every creature inside its area for a minute', () => {
+    expect(strayed.slice(0, 3)).toEqual([])
+  })
+
+  it('never leave one standing in a doorway', () => {
+    expect(inDoorways.slice(0, 3)).toEqual([])
+  })
+
+  it('take most of those that are awake off their posts', () => {
+    expect(movers.size).toBeGreaterThan(walkers.size / 2)
+  })
+})
+
+describe('a routine', () => {
+  // Fixed spots, so that only the routine's own draws can differ between seeds.
+  const hall = parseLevel({
+    ...LEVELS[0],
+    ambushes: [],
+    grid: ['############', '#..........#', '#..........#', '#..........#', '############'],
+    entities: [
+      { type: 'player', x: 1.5, z: 1.5 },
+      { type: 'grub', x: 8.5, z: 2.5 },
+      { type: 'grub', x: 9.5, z: 2.5 },
+    ],
+  })
+
+  const walked = (seed: number) => {
+    const { enemies } = createSim(hall, seed)
+    const w = world(hall, enemies, -100, -100)
+    return Array.from({ length: 30 / STEP }, () => {
+      updateCreatures(w, STEP)
+      return w.enemies.map((e) => [e.x, e.z, e.facing])
+    })
+  }
+
+  it('is the same walk on the same seed, and another on another', () => {
+    const first = walked(5)
+    expect(walked(5)).toEqual(first)
+    expect(walked(6)).not.toEqual(first)
+  })
+})
+
+describe('a creature its level holds in place', () => {
+  it('stays at its post for a minute', () => {
+    const held = LEVELS.flatMap((source) =>
+      createSim(parseLevel(source), 1).enemies.map((e) => ({ source, post: [e.x, e.z] })),
+    ).filter(({ source, post: [x, z] }) =>
+      source.entities.some((s) => s.holds && s.x === x && s.z === z),
+    )
+    expect(held.length).toBeGreaterThan(0)
+    for (const { source, post } of held) {
+      const places = new Set<string>()
+      undisturbed(source, 1, (e) => {
+        if (e.postX === post[0] && e.postZ === post[1]) places.add(`${e.x},${e.z}`)
+      })
+      expect([...places]).toEqual([post.join()])
+    }
+  })
+})
+
+describe('a sleeping Brute', () => {
+  const near = ENEMIES.brute.routine as { kind: 'sleep'; within: number }
+  const noise = WEAPONS.saltshaker.noise
+
+  /** Facing east along a corridor, with the player `cells` down it. */
+  function sleeper(cells: number, ...company: Enemy[]) {
+    const level = corridor(30)
+    const brute = spawnEnemy('brute', 2.5, 1.5, { level, angle: -Math.PI / 2 })
+    const w = world(level, [brute, ...company], 2.5 + cells)
+    const run = (seconds: number) => {
+      for (let i = 0; i < seconds / STEP; i++) updateCreatures(w, STEP)
+    }
+    return { level, brute, run }
+  }
+
+  it('sleeps on with the player in plain view beyond arm of it', () => {
+    const { brute, run } = sleeper(near.within + 1.5)
+    run(10)
+    expect(brute.mind.state).toBe('idle')
+    expect(brute.x).toBe(2.5)
+  })
+
+  it('wakes on seeing the player close', () => {
+    const { brute, run } = sleeper(near.within - 1)
+    run(3)
+    expect(brute.mind.state).not.toBe('idle')
+  })
+
+  it('sleeps through a shot from across the level', () => {
+    const { level, brute } = sleeper(noise)
+    makeNoise([brute], level, 2.5 + noise, 1.5, noise)
+    expect(brute.mind.state).toBe('idle')
+  })
+
+  it('wakes on a shot near it, and goes to look', () => {
+    const { level, brute } = sleeper(noise)
+    makeNoise([brute], level, 2.5 + noise / 2, 1.5, noise)
+    expect(brute.mind.state).toBe('investigate')
+  })
+
+  it('wakes on a hit', () => {
+    const { brute } = sleeper(20)
+    hitEnemy(brute, 1, 0, 22.5, 1.5, () => 1)
+    expect(brute.mind.state).toBe('chase')
+  })
+
+  it('wakes when a Slimebloat bursts beside it', () => {
+    const bloat = spawnEnemy('slimebloat', 3.5, 1.5)
+    const { brute } = sleeper(20)
+    hitEnemy(bloat, 1000, 1, 2.5, 1.5, () => 1)
+    burstChain(bloat, [brute], () => 1)
+    expect(brute.mind.state).toBe('chase')
+  })
+
+  it('sleeps through the call of a Grub that has seen the player', () => {
+    const level = corridor(30)
+    // Between the Brute and the player, and looking at the player.
+    const grub = spawnEnemy('grub', 6.5, 1.5, { level, angle: -Math.PI / 2 })
+    grub.braved = true
+    const { brute, run } = sleeper(12, grub)
+    run(3)
+    expect(grub.mind.state).toBe('chase')
+    expect(brute.mind.state).toBe('idle')
+  })
+})

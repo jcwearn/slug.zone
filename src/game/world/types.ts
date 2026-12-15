@@ -44,6 +44,11 @@ export interface EntitySpec {
    * creature without one faces into its room.
    */
   angle?: number
+  /**
+   * A creature that stays where it is put, with no routine, for a spot its walk
+   * would carry it out of.
+   */
+  holds?: boolean
   /** For `type: 'pickup'`. */
   item?: string
   /** A creature's other posts: each attempt picks one of these or (x, z). */
