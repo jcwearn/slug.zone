@@ -20,6 +20,7 @@
 | Gunplay pass                  | Complete    | 2026-12-14 | Weapon feel and jobs, the Sprinkler, the Ice Melter and the Salt Lick                                           |
 | World repaint                 | Complete    | 2026-12-14 | Palette textures, per-level themes, baked lamp light, banded fog, palette pass, props                           |
 | New creatures                 | Complete    | 2026-12-14 | Six slug and snail models, painted skins, attack tells, salt-crusted deaths                                     |
+| Item repaint                  | Complete    | 2026-12-14 | Painted pickups over floor glows, keycards in shafts of light, painted weapons in a bare hand                   |
 | Enemy brain                   | Complete    | 2026-12-14 | Paths, hearing, memory, calls, personalities, and the Matriarch's brood, roar and charge                        |
 | Level objectives              | In Progress | 2026-12-14 | Clutches, ambushes, rolled spots, exit seal; E1M1 rebuilt, E1M2–E1M5 follow                                     |
 | G9. Mobile controls           | Not Started | —          | —                                                                                                               |
@@ -35,7 +36,10 @@ the Sprinkler, the third the Ice Melter and the last the Salt Lick. The art pass
 props nothing collides with. The six creatures are now slugs and snails with a
 body of their own each, in place of stacked spheres and boxes and the googly
 eyes: a leopard slug, a nudibranch, a sea hare, a reared banana slug, a whelk and
-a frilled Matriarch who loses her spined shell when enraged.
+a frilled Matriarch who loses her spined shell when enraged. The items followed:
+every pickup is a painted model of its own over a glow in its kind's colour,
+keycards face you in a shaft of theirs, and the five held weapons are painted and
+held in a bare hand. No person has played them yet.
 Levels then got an objective: salt every egg clutch or the exit stays sealed.
 Creature spots are rolled on each attempt, and taking a card can let creatures
 out behind you. E1M1 is rebuilt around this; no person has played it.
@@ -49,7 +53,7 @@ Spitters.
 The Matriarch now lays two Grubs every 8 s while she has the player in range, at
 most four of hers alive and none counted as a kill. When her shell splits she
 roars every creature in the nest awake and takes up the Brute's charge.
-1333 tests across 62 test files. The six open PRs on the repo
+1388 tests across 64 test files. The six open PRs on the repo
 are all dependabot
 bumps against the deleted 2019 browserify tree and can be closed unread.
 

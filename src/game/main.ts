@@ -1003,7 +1003,8 @@ new Loop({
     // than each bobbing on its own phase.
     itemClock += dt
     for (let i = 0; i < world.pickups.length; i++) {
-      posePickup(world.pickupViews[i], world.pickups[i], world.s, world.level.wallHeight, itemClock)
+      const pickup = world.pickups[i]
+      posePickup(world.pickupViews[i], pickup, world.s, world.level.wallHeight, itemClock, player)
     }
     world.doorViews.sync(world.doors, world.level)
     world.exitViews.update(dt, world.doors)

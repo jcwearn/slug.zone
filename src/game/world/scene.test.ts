@@ -8,8 +8,8 @@ import { LEVELS } from './levels/index.ts'
 /**
  * The scene graph's bookkeeping across a level change.
  *
- * Only `engine/textures.ts` is stubbed, and only because it paints its art on a
- * 2D canvas that does not exist outside a browser. Everything else here is the
+ * Only `texture` in `engine/textures.ts` is stubbed, and only because it paints
+ * on a 2D canvas that does not exist outside a browser. Everything else here is the
  * real thing: real geometry, real doors, real creature bodies. What is being
  * tested is not how any of it looks -- rendering is not tested in this repo --
  * but whether a level that has been unloaded actually left.
@@ -22,7 +22,6 @@ import { LEVELS } from './levels/index.ts'
 vi.mock('../engine/textures.ts', async (original) => ({
   ...(await original<typeof import('../engine/textures.ts')>()),
   texture: () => new THREE.Texture(),
-  disposeTextures: () => {},
 }))
 
 /** The first geometry in a view, as an identity to compare across loads. */

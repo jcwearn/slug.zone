@@ -443,12 +443,19 @@ paints through `put(x, y, ramp, step)`, which can only name a colour in
 `data/palette.ts`. `quantize.ts` then snaps every world pixel to the same 125
 colours through a 32-step cube, so two palette colours in one cube cell would
 collide: each colour claims its own cell, and `quantize.test.ts` fails if a new
-one shares another's. Move the new colour; do not drop the claim.
+one shares another's. Move the new colour; do not drop the claim. Items and
+weapons are skinned by the same painters, uploaded as data (`skinTexture`) so
+their models build in node.
 
-**The palette pass is for the world only.** `renderer.ts` draws the world into a
-half-float target, quantises it into the 8-bit target, then draws the weapon and
-HUD on top. Quantising after them, or making that second target float, changes
-the status bar and face.
+**The world and the held weapon each get a palette pass; nothing else does.**
+`renderer.ts` draws the world into a half-float target and quantises it into the
+8-bit target. It draws the weapon into a second half-float target cleared to
+alpha 0, quantises that on top with `WEAPON_PALETTE` (the world's colours plus
+the hand's `SKIN` ramp), then redraws its depth alone so it can still hide the
+muzzle flash. The flash and crosshair are on `UNQUANTISED_LAYER`, drawn after;
+the crosshair ignores depth, so nothing hides it. The status bar goes on last.
+Quantising after any of these, or making the 8-bit target float, changes the
+status bar and face.
 
 **A level's look is `world/themes.ts`, not its grid.** A level names what a
 surface is (`brick`); the theme names the texture it wears there. Geometry and
@@ -458,8 +465,8 @@ out from the wall it hides in.
 **Lamp light is baked and sampled by world position.** `lightgrid.ts` places the
 lamps and bakes the grid as plain data; `lighting.ts` teaches materials to read
 it through ONE shared set of uniforms, because creature materials are cached
-across levels. A lit mesh gets lamp light only through `lightMaterial`; pickups
-and the exit marker do not use it. An instanced mesh needs `instanceMatrix` in that shader, which no
+across levels. A lit mesh gets lamp light only through `lightMaterial`; the exit
+marker does not use it. An instanced mesh needs `instanceMatrix` in that shader, which no
 test sees: without it every copy reads the light at the map's corner.
 
 **Props are picture only.** `world/decor.ts` is not in the grid, so collision,
@@ -478,6 +485,15 @@ that wall with a tell: a dark seam down each edge, courses out of line and
 scrapes at hand height. It is meant to be found from close up. `world/reveal.ts`
 throws the dust and light when it opens; its light is in the scene from the
 start, because adding one mid-game recompiles every material.
+
+**An item's look is `pickups/models.ts`, keyed by its id.** A new item needs a
+model there; its glow colour follows from its effect (`glowColour`). A weapon
+pickup is the held model from `weapons/models.ts` without the hand.
+
+**The hand is built round a grip.** `GRIPS` in `viewmodel.ts` says where each
+held weapon's grip is and how thick, and `weapons/hand.ts` wraps the hand round
+it. A new weapon needs a grip, a muzzle point clear of its own parts (the flash
+is depth-tested against the weapon), and its place above the status bar.
 
 **Level geometry is data.** Levels are ASCII grids with a legend in
 `world/levels/`. `level.test.ts` asserts every shipped level parses, has a

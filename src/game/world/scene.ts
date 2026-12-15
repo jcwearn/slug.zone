@@ -136,11 +136,11 @@ function clearCreatures(world: World, scene: THREE.Scene): void {
 /**
  * Take a level back out of the scene.
  *
- * Note what is NOT called here: `disposeEnemyMeshes`, `disposePickupMeshes` and
- * `disposeTextures`. Those empty module-level caches SHARED with whatever loads
- * next. They each clear their map as well as disposing, so adding one here
- * would not hand the next level dead geometry -- it would just throw away every
- * body, item and wall texture in the game so they can be rebuilt from scratch,
+ * Note what is NOT called here: `disposeEnemyMeshes` and `disposeTextures`.
+ * Those empty module-level caches SHARED with whatever loads next. They each
+ * clear their map as well as disposing, so adding one here would not hand the
+ * next level dead geometry -- it would just throw away every body and texture
+ * in the game so they can be rebuilt from scratch,
  * during a transition, for nothing. The per-level Groups come out of the scene;
  * the caches they were cut from stay.
  *

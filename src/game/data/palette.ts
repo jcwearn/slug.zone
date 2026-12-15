@@ -57,3 +57,15 @@ export const PALETTE: readonly number[] = [
   ...Object.values(KEY_COLOURS),
   ...Object.values(RAMPS).flat(),
 ]
+
+/**
+ * The held hand's skin, sampled from the healthy frames of public/faces.png so
+ * it matches the portrait under it. Only the weapon's palette pass has these:
+ * the world keeps its own colours.
+ */
+export const SKIN = [
+  0x3a1408, 0x541b10, 0x6f3621, 0x924527, 0xa55c3f, 0xc67757, 0xd8957a, 0xecb8a0,
+] as const
+
+/** What the held weapon may be drawn in. */
+export const WEAPON_PALETTE: readonly number[] = [...PALETTE, ...SKIN]
