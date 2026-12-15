@@ -135,16 +135,15 @@ export const TOOTH_PITCH = 0.075
  * The salt saw, seen from behind as a chainsaw is in the reference pictures: a
  * black, flat-topped arch stands across the near end for both hands, the motor
  * hides low behind it, and a long dark blade on its edge rises from behind the
- * arch's right side with a loop of chrome teeth along both its edges.
+ * arch's right side with a run of chrome teeth pointing out of its right edge.
  *
- * `top` and `bottom` are the two runs of the loop. `Viewmodel` slides them in
- * opposite directions by up to one pitch, so the chain is seen to travel round
- * the bar; the teeth are the same every pitch, so the wrap is invisible.
+ * `chain` is that run. `Viewmodel` slides it by up to one pitch, so the teeth
+ * are seen to travel along the bar; they are the same every pitch, so the wrap
+ * is invisible.
  */
 export function buildSaw(skin: Skin): {
   group: THREE.Group
-  top: THREE.Group
-  bottom: THREE.Group
+  chain: THREE.Group
 } {
   const group = new THREE.Group()
   // The handle and motor are plain black; the shared iron skin is mottled grey.
@@ -169,22 +168,20 @@ export function buildSaw(skin: Skin): {
   add(group, box(0.05, 0.024, 0.006), edge, 0, top + 0.016, 0.192)
 
   // The bar runs away from the eye on its edge, from behind the arch's right
-  // side: a thin dark strip, its chain's teeth spaced so the gaps show.
+  // side: a thin dark strip.
   const bx = 0.15
   add(group, box(0.016, 0.1, 0.42), steel, bx, -0.1, -0.06)
-  add(group, tube(0.05, 0.016, 0.05, 12), steel, bx, -0.1, -0.27).rotation.z = Math.PI / 2
+  add(group, tube(0.05, 0.05, 0.016, 12), steel, bx, -0.1, -0.27).rotation.z = Math.PI / 2
 
-  const runs = [new THREE.Group(), new THREE.Group()]
-  // A three-sided cone standing on the edge is one tooth; both edges carry a run.
-  const tooth = new THREE.ConeGeometry(0.025, 0.05, 3)
-  for (const [i, run] of runs.entries()) {
-    const side = i === 0 ? 1 : -1
-    // Stops at the bar's end: the nose is at z -0.27, the arch's far side at 0.15.
-    for (let n = -1; n < 3; n++) {
-      const t = add(run, tooth, skin('chrome'), bx, -0.1 + side * 0.065, -0.1 - n * TOOTH_PITCH)
-      if (side < 0) t.rotation.x = Math.PI
-    }
-    group.add(run)
+  // One run of three-sided cones turned to point right, along the blade's
+  // right edge, so each shows beside the next instead of hiding it. The run
+  // ends before the rounded nose, at z -0.3.
+  const chain = new THREE.Group()
+  const tooth = new THREE.ConeGeometry(0.025, 0.035, 3)
+  for (let n = 0; n < 6; n++) {
+    const t = add(chain, tooth, skin('chrome'), bx + 0.0255, -0.065, 0.075 - n * TOOTH_PITCH)
+    t.rotation.z = -Math.PI / 2
   }
-  return { group, top: runs[0], bottom: runs[1] }
+  group.add(chain)
+  return { group, chain }
 }

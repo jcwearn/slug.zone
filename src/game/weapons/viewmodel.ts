@@ -40,8 +40,7 @@ export class Viewmodel {
   private readonly melter: THREE.Group
   private readonly lobber: THREE.Group
   private readonly saw: THREE.Group
-  private readonly chainTop: THREE.Group
-  private readonly chainBottom: THREE.Group
+  private readonly chain: THREE.Group
   private chainSpeed = 0
   private chainPhase = 0
   private buzz = 0
@@ -80,8 +79,7 @@ export class Viewmodel {
     this.lobber.visible = false
     const saw = buildSaw(skin)
     this.saw = saw.group
-    this.chainTop = saw.top
-    this.chainBottom = saw.bottom
+    this.chain = saw.chain
     this.saw.visible = false
     // Longer than any gun, so smaller than its model, or the bar fills the view.
     this.saw.scale.setScalar(0.62)
@@ -185,9 +183,7 @@ export class Viewmodel {
       this.chainSpeed = CHAIN_IDLE + (CHAIN_SPEED - CHAIN_IDLE) * revs
     }
     this.chainPhase = (this.chainPhase + this.chainSpeed * dt) % TOOTH_PITCH
-    // The two runs of the loop go opposite ways round the bar.
-    this.chainTop.position.z = this.chainPhase
-    this.chainBottom.position.z = TOOTH_PITCH - this.chainPhase
+    this.chain.position.z = this.chainPhase
 
     this.flashTimer = Math.max(0, this.flashTimer - dt)
     this.flash.visible = this.flashTimer > 0
