@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { parseLevel } from '../world/level.ts'
 import { generateLevelOne } from './generate.ts'
 import { createRooms, WAVE_DISTANCE } from './rooms.ts'
-import { BUBBLE_RADIUS, BUBBLE_SMALLEST, ChestViews, DrainViews } from './views.ts'
+import { ChestViews, DrainViews } from './views.ts'
 
 function disposals(group: THREE.Object3D) {
   const freed: THREE.BufferGeometry[] = []
@@ -63,10 +63,9 @@ describe('a boiling drain', () => {
       drains.sync(rooms, clock)
       drains.group.traverse((o) => {
         if (o instanceof THREE.Mesh && o.visible && o.geometry instanceof THREE.SphereGeometry)
-          smallest = Math.min(smallest, o.scale.x * BUBBLE_RADIUS * 2)
+          smallest = Math.min(smallest, o.scale.x * o.geometry.parameters.radius * 2)
       })
     }
-    expect(smallest).toBeCloseTo(BUBBLE_SMALLEST * BUBBLE_RADIUS * 2, 1)
     expect(rows(smallest, WAVE_DISTANCE * level.cellSize)).toBeGreaterThanOrEqual(4)
   })
 

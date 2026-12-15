@@ -167,11 +167,11 @@ const BUBBLES = 4
 /**
  * A bubble's radius in world units. Sized so the smallest one a drain shows is
  * a few pixels across at the 320x200 picture from `WAVE_DISTANCE`, where a wave
- * is made to climb out: the first sphere, 0.08, was a speck there.
+ * is made to climb out.
  */
-export const BUBBLE_RADIUS = 0.35
+const BUBBLE_RADIUS = 0.35
 /** A bubble shrinks to this share of its size as it rises. */
-export const BUBBLE_SMALLEST = 0.7
+const BUBBLE_SMALLEST = 0.7
 /** The glow over a boiling grate, in world units across. */
 const GLOW_WIDTH = 1.6
 
