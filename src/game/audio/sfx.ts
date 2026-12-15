@@ -543,6 +543,24 @@ export const TELLS: Record<Tell, Voice> = {
   },
   // A Shellback dragging itself round.
   scrape: { wave: 'noise', gain: 0.35, notes: [[0, 0.4, 2400, 1700]] },
+  // The Matriarch laying: two wet drops.
+  lay: {
+    wave: 'sine',
+    gain: 0.3,
+    notes: [
+      [0, 0.12, 420, 90],
+      [0.18, 0.14, 360, 70],
+    ],
+  },
+  // Her shell splitting, as she calls the whole nest.
+  roar: {
+    wave: 'sawtooth',
+    gain: 0.22,
+    notes: [
+      [0, 0.25, 110, 240],
+      [0.2, 0.9, 240, 55],
+    ],
+  },
 }
 
 function voice({ wave, gain: peak, notes }: Voice): void {

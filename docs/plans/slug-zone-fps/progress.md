@@ -20,7 +20,7 @@
 | Gunplay pass                  | Complete    | 2026-12-14 | Weapon feel and jobs, the Sprinkler, the Ice Melter and the Salt Lick                                           |
 | World repaint                 | Complete    | 2026-12-14 | Palette textures, per-level themes, baked lamp light, banded fog, palette pass, props                           |
 | New creatures                 | Complete    | 2026-12-14 | Six slug and snail models, painted skins, attack tells, salt-crusted deaths                                     |
-| Enemy brain                   | In Progress | 2026-12-14 | Paths, hearing, memory, calls and personalities; the Matriarch's brood follows                                  |
+| Enemy brain                   | Complete    | 2026-12-14 | Paths, hearing, memory, calls, personalities, and the Matriarch's brood, roar and charge                        |
 | Level objectives              | In Progress | 2026-12-14 | Clutches, ambushes, rolled spots, exit seal; E1M1 rebuilt, E1M2–E1M5 follow                                     |
 | G9. Mobile controls           | Not Started | —          | —                                                                                                               |
 | G10. Polish                   | Not Started | —          | —                                                                                                               |
@@ -46,7 +46,10 @@ Grubs take separate sides and run when alone, Spitters duck into cover and lead
 a walking target, Slimebloats rush and light a fuse, Brutes charge where there
 is room to step aside, and Shellbacks turn slowly, shut under fire and guard
 Spitters.
-1316 tests across 61 test files. The six open PRs on the repo
+The Matriarch now lays two Grubs every 8 s while she has the player in range, at
+most four of hers alive and none counted as a kill. When her shell splits she
+roars every creature in the nest awake and takes up the Brute's charge.
+1333 tests across 62 test files. The six open PRs on the repo
 are all dependabot
 bumps against the deleted 2019 browserify tree and can be closed unread.
 
@@ -102,6 +105,14 @@ The shared brain makes the fights harder again, by choice: it left creature
 health and damage unchanged, and the bot pays more on most levels. Calls and hearing join
 rooms, so E1M3 gained a second yellow door. No person
 has played this either, and the feel of it is the open question.
+
+Her brood makes her fight longer. In the duels a player using E1M5's arsenal
+takes 64 to 67 seconds from 9 or 12 cells, against 50 to 52 before; with the
+Salt Shaker alone it takes 77 to 79, against 61, which is past the 75 the full
+arsenal keeps to. Started three cells from her, that player now dies in seven of
+eight seeded fights, against one before. Her health is unchanged. Over forty
+seeds the Shaker-only bot now fails E1M5 ten times rather than nine. No person
+has played the fight.
 
 The separate behaviours keep health and damage where they were and ask more of
 the player's aim and footwork. The bot, which does neither, pays less on E1M1,
@@ -163,11 +174,11 @@ PLAY_OUT=/tmp/play.txt npx vitest run src/game/playthrough.test.ts && cat /tmp/p
 | E1M2  | 16.4s | 8/16  | 31     | 15.9s             | 8/16  | 22     |
 | E1M3  | 34.2s | 15/19 | 84     | 35.1s             | 15/19 | 165    |
 | E1M4  | 28.6s | 13/18 | 90     | 27.5s             | 12/18 | 116    |
-| E1M5  | 24.0s | 11/21 | 93     | 28.1s             | 10/21 | 118    |
+| E1M5  | 24.0s | 11/21 | 93     | 29.5s             | 11/21 | 118    |
 
 The table is one seed. A pistol start is judged over eight, and since the shared
 brain it can fail: over forty seeds the Shaker-only bot did not get out of E1M4
-twice and E1M5 9 times, and always got out of the other three, the rebuilt E1M1
+twice and E1M5 10 times, and always got out of the other three, the rebuilt E1M1
 among them. The bot never goes out of its way for health, so a person should do
 better, but that has not been tried.
 
@@ -193,8 +204,9 @@ to compare a level against itself either side of a change. It is not a ranking.
 
 The bot does not fight the Matriarch — she guards the middle of the nest rather
 than the doorway, so it runs past her. `duel()` in the same file is what proves
-she is beatable: an empty room, a player circling with the Salt Shaker, reaching phase two and finishing with little health left. It also fights
-each weapon against each creature; `DUEL_OUT=<file>` dumps the scores.
+she is beatable: an empty room and a circling player, who kills her with the
+Salt Shaker alone and, with E1M5's arsenal, does it in 8 to 75 seconds and
+reaches phase two. It also fights each weapon against each creature; `DUEL_OUT=<file>` dumps the scores.
 
 ### Known gaps, in the order they will bite
 

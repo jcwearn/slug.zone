@@ -5,6 +5,8 @@ import { damagePlayer, type PlayerHealth } from '../player/health.ts'
 import {
   burstChain,
   burstDamage,
+  LAY_SECONDS,
+  ROAR_SECONDS,
   separateEnemies,
   tell,
   TELL_SECONDS,
@@ -14,13 +16,13 @@ import {
 } from './enemy.ts'
 import { activeDef, isAlive, isUnaware, rouse, shrivelled } from './fsm.ts'
 import { findCover, orderGroups } from './habits.ts'
-import { cellOf, pathsFor } from './paths.ts'
+import { cellOf, pathsFor, roomOf } from './paths.ts'
 import type { Globs } from './projectiles.ts'
 import { hatch, releaseAmbushes, type Ambush } from './spawner.ts'
 
 /**
- * One tick of every creature: deaths, thinking and moving, calls, strikes, and
- * the shuffle apart.
+ * One tick of every creature: deaths, thinking and moving, calls and roars,
+ * strikes, the shuffle apart and newcomers.
  *
  * The game, the level bot and the duels all run this, so what is measured is
  * what is played. Sounds and particles are the caller's, from the events.
@@ -110,8 +112,18 @@ export function updateCreatures(world: CreatureWorld, dt: number): CreatureEvent
       call(level, enemy, enemies, player.x, player.z)
     }
 
+    // Read after its own step, so that a shot, a burst or brine can be what
+    // took it into the phase. One that died on the way there never roars.
+    const phase = activeDef(enemy.mind, enemy.def)
+    if (phase.roar && !enemy.roared && isAlive(enemy.mind)) {
+      enemy.roared = true
+      enemy.roarTime = ROAR_SECONDS
+      events.push({ kind: 'tell', tell: 'roar', enemy })
+      roar(level, enemy, enemies, player.x, player.z)
+    }
+
     // A charge lands where it ran into you, not at the end of any wind-up.
-    const habit = enemy.def.habit
+    const habit = phase.habit
     if (enemy.gored && habit?.kind === 'bull') {
       hurt(habit.damage)
       pushPlayer(player, enemy.lungeX! * habit.push, enemy.lungeZ! * habit.push)
@@ -169,8 +181,13 @@ export function updateCreatures(world: CreatureWorld, dt: number): CreatureEvent
 
   const arrivals: Enemy[] = []
   for (const enemy of enemies) {
-    const child = hatch(enemy, level, enemies, player, rng, dt)
-    if (child) arrivals.push(child)
+    const children = hatch(enemy, level, enemies, player, rng, dt)
+    // A nest hatches in silence; a mother is seen and heard laying.
+    if (children.length > 0 && !enemy.def.rooted) {
+      enemy.layTime = LAY_SECONDS
+      events.push({ kind: 'tell', tell: 'lay', enemy })
+    }
+    arrivals.push(...children)
   }
   if (world.ambush) {
     const { list, keys } = world.ambush
@@ -188,9 +205,22 @@ function call(level: Level, caller: Enemy, enemies: Enemy[], x: number, z: numbe
     if (other === caller || !isAlive(other.mind) || other.mind.contact) continue
     const away = steps[cellOf(level, other.x, other.z)]
     if (away < 0 || away > CALL_RANGE) continue
-    tell(other, x, z)
-    rouse(other.mind)
-    // It was told, so it does not also growl as though it had noticed.
-    other.wasUnaware = false
+    summon(other, x, z)
   }
+}
+
+/** A call with no limit but the walls and doors of the room. */
+function roar(level: Level, roarer: Enemy, enemies: Enemy[], x: number, z: number): void {
+  const room = roomOf(level, cellOf(level, roarer.x, roarer.z))
+  for (const other of enemies) {
+    if (other === roarer || !isAlive(other.mind) || other.mind.contact) continue
+    if (room.has(cellOf(level, other.x, other.z))) summon(other, x, z)
+  }
+}
+
+function summon(enemy: Enemy, x: number, z: number): void {
+  tell(enemy, x, z)
+  rouse(enemy.mind)
+  // It was told, so it does not also growl as though it had noticed.
+  enemy.wasUnaware = false
 }

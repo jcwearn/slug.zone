@@ -374,10 +374,12 @@ export function findCover(
   return null
 }
 
-/** Whether a Brute's charge has the range and the player the room to avoid it. */
+/** Whether a charge has the range and the player the room to avoid it. */
 export function canCharge(level: Level, enemy: Enemy, playerX: number, playerZ: number): boolean {
-  const habit = enemy.def.habit
+  const { habit } = activeDef(enemy.mind, enemy.def)
   if (habit?.kind !== 'bull') return false
+  // Pawing over a roar would leave neither move readable.
+  if (enemy.roarTime > 0) return false
   const dx = playerX - enemy.x
   const dz = playerZ - enemy.z
   const distance = Math.hypot(dx, dz)

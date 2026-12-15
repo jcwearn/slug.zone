@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { RAMPS } from '../data/palette.ts'
 import { lightMaterial } from '../world/lighting.ts'
 import { BESTIARY, type Anatomy, type Creature } from './bestiary.ts'
-import { CALL_POSE_SECONDS, HOP_SECONDS, type Enemy } from './enemy.ts'
+import { CALL_POSE_SECONDS, LAY_SECONDS, HOP_SECONDS, type Enemy } from './enemy.ts'
 import { activeDef, isAlive } from './fsm.ts'
 import { createSkinUniforms, skinned, type SkinUniforms } from './skin.ts'
 import { paintShell, paintSkin, type Painted } from './skins.ts'
@@ -388,6 +388,10 @@ export interface PoseChannels {
   chitter: number
   /** Rocking on its shell, -1 to 1: it is dragging itself round. */
   scrape: number
+  /** Pressed down and spread, 0 to 1: it is laying. */
+  lay: number
+  /** Up and shaking, -1 to 1: it is roaring the room awake. */
+  roar: number
 }
 
 export function poseChannels(enemy: Enemy): PoseChannels {
@@ -407,6 +411,8 @@ export function poseChannels(enemy: Enemy): PoseChannels {
     slip: enemy.hop ? Math.sin(Math.PI * (1 - enemy.hop.time / HOP_SECONDS)) : 0,
     chitter: enemy.chatterTime > 0 ? Math.sin(age * 30) : 0,
     scrape: enemy.scrapeTime > 0 ? Math.sin(age * 25) : 0,
+    lay: Math.sin((Math.PI * enemy.layTime) / LAY_SECONDS),
+    roar: enemy.roarTime > 0 ? Math.sin(age * 30) : 0,
   }
 }
 
@@ -484,12 +490,18 @@ function turn(view: EnemyView, enemy: Enemy, pose: PoseChannels): void {
   const { state } = enemy.mind
   if (enemy.shoveTime > 0 || state === 'pain' || state === 'attack') return
   const { tilt, look, rear, paw, charge, daze, tuck, panic, gurgle, chitter, scrape } = pose
+  const { lay, roar } = pose
+  const roaring = enemy.roarTime > 0 ? 1 : 0
   const x = rear * REAR - paw * PAW * (1 + 0.6 * Math.sin(enemy.age * 20)) - charge * PAW * 0.6
-  const y = look * LOOK + daze * 0.4 + panic * 0.3 + chitter * 0.3
+  const y = look * LOOK + daze * 0.4 + panic * 0.3 + chitter * 0.3 + roar * 0.2
   const z = tilt * TILT + daze * 0.35 + scrape * 0.14 + panic * 0.15
   view.body.scale.y *= 1 + rear * 0.25 - charge * 0.2 - tuck * 0.4 + gurgle * 0.12
   view.body.scale.x *= 1 + tuck * 0.1 + gurgle * (0.2 + 0.08 * Math.sin(enemy.age * 16))
   view.body.scale.z *= 1 + charge * 0.3 - tuck * 0.3
+  // A roar stretches up without leaning back, which from the player's eye would
+  // show her underside and hide her face.
+  view.body.scale.y *= 1 + roaring * 0.25 - lay * 0.3
+  view.body.scale.x *= 1 + lay * 0.3
   if (x === 0 && y === 0 && z === 0) return
   view.body.rotation.set(x, y, z)
   // Every model stands with its foot at 0. Rolling or rearing swings one edge

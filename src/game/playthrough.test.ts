@@ -780,10 +780,12 @@ function duel(
 
     // The tick damages the player itself, so its share is measured around it.
     const before = health.hp + health.armour
-    updateCreatures(
+    const events = updateCreatures(
       { level: arena, enemies: foes, player, playerRadius: PLAYER_RADIUS, health, globs, rng },
       STEP,
     )
+    // A brood joins the fight, which is not over until it is dead too.
+    for (const event of events) if (event.kind === 'spawn') foes.push(event.enemy)
     damageTaken += before - (health.hp + health.armour)
     for (const outcome of globs.step(
       arena,
@@ -811,6 +813,8 @@ function duel(
     survived: !health.dead,
     sawSecondPhase,
     damageTaken,
+    /** Creatures that joined the fight after it began. */
+    arrived: foes.length - count,
   }
 }
 
@@ -921,6 +925,19 @@ describe('the Ice Melter against what it is for', () => {
 
 describe('the Matriarch', () => {
   const fight = duel('saltshaker', 'matriarch', 9)
+  // The approved brood plan times her fight with the arsenal E1M5 offers, a
+  // block from far off and the Grinder up close. Her brood is part of it.
+  const armed = duel('saltshaker', 'matriarch', 9, {
+    carried: Object.keys(WEAPONS),
+    pick: (arsenal, distance) =>
+      distance > LICK_NEAREST &&
+      distance <= WEAPONS.saltlick.range &&
+      hasAmmoFor(arsenal, WEAPONS.saltlick)
+        ? 'saltlick'
+        : distance <= GRINDER_REACH && hasAmmoFor(arsenal, WEAPONS.grinder)
+          ? 'grinder'
+          : 'saltshaker',
+  })
 
   it('can be killed by a player who circles and shoots', () => {
     expect(fight.killed, `still standing after ${fight.seconds.toFixed(0)}s`).toBe(true)
@@ -929,8 +946,11 @@ describe('the Matriarch', () => {
   it('is a fight rather than an afternoon', () => {
     // Long enough to be an event, short enough to stay one. A boss that takes
     // three minutes of holding the trigger is a health bar, not an encounter.
-    expect(fight.seconds).toBeGreaterThan(8)
-    expect(fight.seconds).toBeLessThan(75)
+    expect(armed.killed).toBe(true)
+    expect(armed.sawSecondPhase).toBe(true)
+    expect(armed.arrived, 'her brood never joined the fight').toBeGreaterThan(0)
+    expect(armed.seconds).toBeGreaterThan(8)
+    expect(armed.seconds).toBeLessThan(75)
   })
 
   it('reaches its second phase before it dies', () => {
@@ -974,10 +994,15 @@ describe('the Salt Lick against the Matriarch', () => {
     return total / SEEDS
   }
 
-  it.each([3, 6, 12])('is the best opening from %i cells', (start) => {
-    const lick = cost('saltlick', start)
+  // Fought while the file loads: her brood makes these duels too long to fit a
+  // single test's time limit on a busy machine.
+  const openings = [3, 6, 12].map(
+    (start) => [start, new Map(carried.map((w) => [w, cost(w, start)]))] as const,
+  )
+
+  it.each(openings)('is the best opening from %i cells', (_start, costs) => {
     for (const rival of carried.filter((w) => w !== 'saltlick')) {
-      expect(lick, rival).toBeLessThan(cost(rival, start))
+      expect(costs.get('saltlick'), rival).toBeLessThan(costs.get(rival)!)
     }
   })
 

@@ -43,6 +43,24 @@ const IN_LANE = 0.05
 export const cellOf = (level: Level, x: number, z: number) =>
   Math.floor(z) * level.width + Math.floor(x)
 
+/**
+ * The cells of the room `from` is in: everything open that can be walked to
+ * without passing a door, whether it has been opened or not.
+ */
+export function roomOf(level: Level, from: number): Set<number> {
+  const room = new Set([from])
+  for (const index of room) {
+    const x = index % level.width
+    const z = Math.floor(index / level.width)
+    for (const [dx, dz] of NEIGHBOURS) {
+      const next = (z + dz) * level.width + x + dx
+      if (isSolid(level, x + dx, z + dz) || level.cells[next].door) continue
+      room.add(next)
+    }
+  }
+  return room
+}
+
 export interface Paths {
   /** Steps to `cell` from everywhere, -1 where there is no way. */
   toward(cell: number): Int32Array

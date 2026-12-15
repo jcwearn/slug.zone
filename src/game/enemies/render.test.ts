@@ -4,6 +4,7 @@ import { buildEnemyView, poseEnemy, type EnemyView } from './render.ts'
 import type { SkinUniforms } from './skin.ts'
 import {
   CALL_POSE_SECONDS,
+  LAY_SECONDS,
   HOP_SECONDS,
   hitEnemy,
   spawnEnemy,
@@ -233,6 +234,8 @@ const MOVES: [move: string, type: string, make: (enemy: Enemy) => void][] = [
   ['gurgling in cover', 'spitter', (e) => (e.duck = { ...COVER, phase: 'wait' })],
   ['sidestepping', 'spitter', (e) => (e.hop = { x: 1, z: 0, time: HOP_SECONDS / 2 })],
   ['scraping round', 'shellback', (e) => (e.scrapeTime = 0.3)],
+  ['laying', 'matriarch', (e) => (e.layTime = LAY_SECONDS / 2)],
+  ['roaring', 'matriarch', (e) => (e.roarTime = 0.5)],
 ]
 
 const COVER = { cover: { x: 0, z: 0 }, peek: { x: 0, z: 0 }, time: 0 }
@@ -262,6 +265,23 @@ describe.each(MOVES)('%s', (move, type, make) => {
     if (move === 'a fuse') expect(moving.size.x).toBeGreaterThan(resting.size.x * 1.3)
     if (move === 'sidestepping') expect(moving.box.min.y).toBeGreaterThan(0.5)
     else expect(moving.box.min.y).toBeCloseTo(0, 2)
+  })
+})
+
+// The approved brood plan: with her shell off she charges as the Brute does, and
+// the pawing has to read on her as it does on it.
+describe('the Matriarch pawing', () => {
+  it('lights up as the charge nears, once her shell is off', () => {
+    const enemy = spawnEnemy('matriarch', 3.5, 3.5)
+    enemy.mind.hp = 1
+    const view = buildEnemyView(enemy.def)
+    const glow = (timer: number) => {
+      Object.assign(enemy.mind, { state: 'paw', timer })
+      poseEnemy(view, enemy, CELL, ROOM)
+      return handedToShader(skinMeshes(view)[0]).skinGlow.value
+    }
+    const early = glow(0.5)
+    expect(glow(0.1)).toBeGreaterThan(early + 0.5)
   })
 })
 
