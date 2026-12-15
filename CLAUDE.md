@@ -215,7 +215,7 @@ droplet on a Shellback's front does count towards shutting it.
 **The Salt Saw cuts rather than fires, and is in every new arsenal.** `WeaponDef.melee`
 (`reach`, `arc`, `sweep`, `through`) is what marks a weapon that does, and
 `weapons/melee.ts` is its one implementation: the game, the bot and the duels all
-call `cut`, which lands each bite through `hitEnemy`. It reaches `reach` cells
+call `cut`, which lands each bite through `hitEnemy`. A melee weapon has no number key: F (`toggleMelee`) switches to it and back to `Arsenal.lastGun`, `BY_SLOT` leaves it out, the wheel cycles guns only, and its `slot` says only where the status bar draws it, as an F. It reaches `reach` cells
 past a creature's EDGE, not its middle, within `arc` of the aim, and takes only
 the nearest unless `sweep`. `through` skips plating, open or shut, which is why a
 bite neither counts towards shutting a Shellback nor is turned away by it --

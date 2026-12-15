@@ -262,4 +262,12 @@ export const WEAPONS: Record<string, WeaponDef> = {
   },
 }
 
-export const BY_SLOT = new Map<number, string>(Object.values(WEAPONS).map((w) => [w.slot, w.id]))
+/**
+ * The digit keys. A melee weapon is left out: it is reached with the melee key,
+ * so its `slot` only says where the status bar draws it.
+ */
+export const BY_SLOT = new Map<number, string>(
+  Object.values(WEAPONS)
+    .filter((w) => !w.melee)
+    .map((w) => [w.slot, w.id]),
+)

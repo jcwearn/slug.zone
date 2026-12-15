@@ -12,7 +12,17 @@
  */
 
 export type Action =
-  'forward' | 'back' | 'left' | 'right' | 'use' | 'fire' | 'run' | 'mute' | 'louder' | 'quieter'
+  | 'forward'
+  | 'back'
+  | 'left'
+  | 'right'
+  | 'use'
+  | 'fire'
+  | 'run'
+  | 'melee'
+  | 'mute'
+  | 'louder'
+  | 'quieter'
 
 /**
  * The part of `Input` the player controller actually reads.
@@ -37,6 +47,7 @@ const BINDINGS: Record<string, Action> = {
   KeyD: 'right',
   KeyE: 'use',
   Space: 'use',
+  KeyF: 'melee',
   KeyM: 'mute',
   BracketRight: 'louder',
   BracketLeft: 'quieter',
@@ -62,6 +73,8 @@ export class Input {
   private wheelDelta = 0
   /** Set on the press edge of the use key, cleared when consumed. */
   private usePressed = false
+  /** Same, for the melee key. */
+  private meleePressed = false
   /** Same, for the music toggle. */
   private mutePressed = false
   /** Net volume notches since the last consume. */
@@ -136,6 +149,13 @@ export class Input {
     return out
   }
 
+  /** True once per physical press of the melee key. */
+  consumeMelee(): boolean {
+    const out = this.meleePressed
+    this.meleePressed = false
+    return out
+  }
+
   /** True once per physical press of the music key. */
   consumeMute(): boolean {
     const out = this.mutePressed
@@ -183,6 +203,7 @@ export class Input {
     else if (action === 'quieter') this.volumeDelta--
     else if (!this.held.has(action)) {
       if (action === 'use') this.usePressed = true
+      if (action === 'melee') this.meleePressed = true
       if (action === 'mute') this.mutePressed = true
     }
     this.held.add(action)
@@ -203,6 +224,7 @@ export class Input {
     this.slotQueue.length = 0
     this.wheelDelta = 0
     this.usePressed = false
+    this.meleePressed = false
     this.mutePressed = false
     this.volumeDelta = 0
   }
@@ -239,6 +261,7 @@ export class Input {
     if (!nowEngaged) {
       this.held.clear()
       this.usePressed = false
+      this.meleePressed = false
       this.mutePressed = false
       this.volumeDelta = 0
     }

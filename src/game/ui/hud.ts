@@ -253,7 +253,8 @@ export class Hud {
       const box = { x: left + (slot - 1) * SLOT_PITCH, y: WELL_Y + 3, w: SLOT_WIDTH, h: 11 }
       if (slot === held) fill(ctx, box, LIT)
       const colour = slot === held ? css(RAMPS.murk[1]) : owned.has(slot) ? LIT : css(RAMPS.murk[6])
-      drawText(ctx, `${slot}`, box.x + 2, box.y + 2, colour)
+      const melee = Object.values(WEAPONS).some((w) => w.slot === slot && w.melee)
+      drawText(ctx, melee ? 'F' : `${slot}`, box.x + 2, box.y + 2, colour)
     }
 
     // Clutches still to salt, on a level that has them.

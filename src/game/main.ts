@@ -60,6 +60,7 @@ import {
   fire,
   hasAmmoFor,
   selectSlot,
+  toggleMelee,
   tickArsenal,
 } from './weapons/arsenal.ts'
 import type { WeaponDef } from './weapons/types.ts'
@@ -930,6 +931,7 @@ new Loop({
     tickDoors(world.doors, world.level, dt)
 
     for (const slot of input.consumeSlots()) selectSlot(arsenal, slot)
+    if (input.consumeMelee()) toggleMelee(arsenal)
     const wheel = input.consumeWheel()
     if (wheel !== 0) cycleWeapon(arsenal, wheel > 0 ? 1 : -1)
 

@@ -112,7 +112,8 @@ kills it quicker than the Ice Melter. **Only E1M4 places the weapon**, so a play
 who dies on E1M5 restarts without it and the two blocks there go unused. No
 person has played it.
 
-The Salt Saw is in slot 6 and in every new arsenal: it needs no ammo. Hold fire
+The Salt Saw is in every new arsenal and has no number key: F switches to it and back
+to the gun in hand, and the wheel only cycles guns. It needs no ammo. Hold fire
 and after a quarter second it bites one creature every tenth of a second for 7,
 up to a cell past the creature's edge, straight through a Shellback's shell open
 or shut but not the Matriarch's. It is drawn as a chainsaw seen from behind with a

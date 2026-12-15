@@ -14,6 +14,7 @@ import {
   spreadNow,
   takeUp,
   tickArsenal,
+  toggleMelee,
   type Arsenal,
 } from './arsenal.ts'
 import { WEAPONS } from './definitions.ts'
@@ -173,24 +174,65 @@ describe('weapon switching', () => {
     expect(selectSlot(arsenal, 9)).toBe(false)
   })
 
-  it('cycles through owned weapons and wraps', () => {
-    expect(cycleWeapon(arsenal, 1)).toBe(true)
-    advance(arsenal, LOWER_TIME + WEAPONS.grinder.raiseTime + STEP)
-    expect(arsenal.current).toBe('grinder')
-
-    expect(cycleWeapon(arsenal, 1)).toBe(true)
-    advance(arsenal, LOWER_TIME + WEAPONS.saltsaw.raiseTime + STEP)
-    expect(arsenal.current).toBe('saltsaw')
-
-    expect(cycleWeapon(arsenal, 1)).toBe(true)
-    advance(arsenal, LOWER_TIME + WEAPONS.saltshaker.raiseTime + STEP)
-    expect(arsenal.current).toBe('saltshaker')
+  it('cycles through owned guns and wraps, never landing on the saw', () => {
+    giveWeapon(arsenal, 'grinder')
+    giveWeapon(arsenal, 'sprinkler')
+    const seen: string[] = []
+    for (let i = 0; i < 4; i++) {
+      expect(cycleWeapon(arsenal, 1)).toBe(true)
+      advance(arsenal, LOWER_TIME + 1)
+      seen.push(arsenal.current)
+    }
+    expect(seen).toEqual(['grinder', 'sprinkler', 'saltshaker', 'grinder'])
   })
 
-  it('does not cycle with only one weapon', () => {
+  it('does not cycle with only one gun, though the saw is owned', () => {
     const lone = createArsenal()
-    lone.owned.delete('saltsaw')
+    expect(lone.owned.has('saltsaw')).toBe(true)
     expect(cycleWeapon(lone, 1)).toBe(false)
+  })
+
+  // The captain: switch back and forth between guns and melee weapons with F,
+  // instead of giving the saw a number slot.
+  it('has no number key for the saw', () => {
+    expect(selectSlot(arsenal, WEAPONS.saltsaw.slot)).toBe(false)
+    expect(arsenal.pending).toBeNull()
+  })
+
+  it('switches to the saw and back to the gun that was in hand', () => {
+    giveWeapon(arsenal, 'grinder')
+    selectSlot(arsenal, 2)
+    advance(arsenal, LOWER_TIME + 1)
+    expect(arsenal.current).toBe('grinder')
+
+    expect(toggleMelee(arsenal)).toBe(true)
+    advance(arsenal, LOWER_TIME + 1)
+    expect(arsenal.current).toBe('saltsaw')
+
+    expect(toggleMelee(arsenal)).toBe(true)
+    advance(arsenal, LOWER_TIME + 1)
+    expect(arsenal.current).toBe('grinder')
+  })
+
+  it('moves the wheel on from the gun the saw replaced', () => {
+    giveWeapon(arsenal, 'grinder')
+    toggleMelee(arsenal)
+    advance(arsenal, LOWER_TIME + 1)
+    expect(cycleWeapon(arsenal, 1)).toBe(true)
+    advance(arsenal, LOWER_TIME + 1)
+    expect(arsenal.current).toBe('grinder')
+  })
+
+  it('refuses a second press while the first is still switching', () => {
+    expect(toggleMelee(arsenal)).toBe(true)
+    expect(toggleMelee(arsenal)).toBe(false)
+    advance(arsenal, LOWER_TIME + 1)
+    expect(arsenal.current).toBe('saltsaw')
+  })
+
+  it('does nothing when no melee weapon is owned', () => {
+    arsenal.owned.delete('saltsaw')
+    expect(toggleMelee(arsenal)).toBe(false)
   })
 })
 
