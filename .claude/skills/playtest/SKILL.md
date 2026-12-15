@@ -25,6 +25,11 @@ Run it again on a narrower `--level` or `--player` while tuning.
 | `explore` | walks what it has not seen, fights what it sees | how a first visit unfolds      |
 | `hold`    | stands at the spawn and shoots what it sees     | what comes to the player       |
 | `still`   | stands at the spawn and does nothing            | who sets off without provoking |
+
+Level one is generated: its spawn is an empty, cleared room, so `hold` and `still`
+there meet nothing. Add `--doorway` (on `playtest` and `playtest:live`) to start them
+in the first fight's doorway instead.
+
 | `script`  | follows `--script steps.json`                   | one situation, on purpose      |
 
 A script is a JSON list, one verb a step:
@@ -59,7 +64,7 @@ before they noticed anything.
 ## 3. Run the live check
 
 ```sh
-npm run playtest:live -- --level e1m1 --player hold --seconds 12
+npm run playtest:live -- --level e1m1 --player hold --doorway --seconds 12
 ```
 
 It drives the real game in headless Chrome on the GPU and writes `play.webm`,

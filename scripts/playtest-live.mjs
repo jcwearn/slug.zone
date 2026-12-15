@@ -17,6 +17,7 @@ const HELP = `npm run playtest:live -- [options]
   --seed <n>           where creatures stand (default 7)
   --player <name>      still, hold or script (default hold)
   --script <file>      the same JSON steps the headless script player takes
+  --doorway            on a generated floor, first walk to the first fight's doorway and face in
   --seconds <n>        how long to watch (default 12)
   --every <n>          seconds between frames (default 2)
   --out <dir>          where to write; must be outside the repo
@@ -31,6 +32,7 @@ const { values, positionals } = parseArgs({
     seed: { type: 'string', default: '7' },
     player: { type: 'string', default: 'hold' },
     script: { type: 'string' },
+    doorway: { type: 'boolean' },
     seconds: { type: 'string', default: '12' },
     every: { type: 'string', default: '2' },
     out: { type: 'string' },
@@ -105,6 +107,22 @@ const source = levelFor(createRun(1, Number(values.seed)), levelAt)
 const level = parseLevel(source)
 const eye = worldSpace(level).eyeY(EYE_HEIGHT)
 const steps = script === undefined ? [] : parseScript(script)
+if (values.doorway) {
+  // The start room is cleared and empty, so a player who stays in it never meets a fight.
+  const plan = level.plan
+  if (!plan) throw new Error(`${values.level} is hand-built: it has no doorway to start from`)
+  const spec = plan.doors.find(
+    (d) =>
+      (d.a === plan.start || d.b === plan.start) &&
+      plan.rooms[d.a === plan.start ? d.b : d.a].onPath,
+  )
+  const beyond = plan.rooms[spec.a === plan.start ? spec.b : spec.a]
+  const middle = beyond.cells[Math.floor(beyond.cells.length / 2)]
+  steps.unshift(
+    { walk: [spec.x + 0.5, spec.z + 0.5] },
+    { face: [(middle % level.width) + 0.5, Math.floor(middle / level.width) + 0.5] },
+  )
+}
 
 const server = await createServer({
   configFile: join(ROOT, 'vite.config.ts'),

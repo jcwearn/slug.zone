@@ -510,7 +510,12 @@ function act(
 
     case 'watch':
       mind.timer -= dt
-      if (mind.timer <= 0) mind.state = 'return'
+      if (mind.timer <= 0) {
+        if (mind.penned) {
+          mind.state = 'search'
+          mind.timer = SEARCH_SECONDS
+        } else mind.state = 'return'
+      }
       return WATCH
 
     case 'search':
@@ -526,6 +531,11 @@ function act(
       return HOLD
 
     case 'return':
+      if (mind.penned) {
+        mind.state = 'search'
+        mind.timer = SEARCH_SECONDS
+        return HOLD
+      }
       if (perception.arrived) {
         mind.state = 'idle'
         return HOLD

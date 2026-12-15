@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { reachableFromStart, unreachableWalkableCells, parseLevel } from '../world/level.ts'
-import { generateLevelOne, MAX_SIDE, WAVE_FROM } from './generate.ts'
-import type { RoomPlan } from '../world/types.ts'
+import { generateLevelOne, WAVE_FROM } from './generate.ts'
+import type { FloorPlan, RoomPlan } from '../world/types.ts'
 
 /**
  * The generated level one, over a thousand seeds: the "done when" of the
@@ -10,9 +10,27 @@ import type { RoomPlan } from '../world/types.ts'
  * on a floor the generator thought was fine.
  */
 
+/** The most cells either way the automap draws at its 2 pixel floor; see CLAUDE.md. */
+const AUTOMAP_SIDE = 33
 const SEEDS = Array.from({ length: 1000 }, (_, i) => i + 1)
 const floors = SEEDS.map((seed) => ({ seed, ...generateLevelOne(seed) }))
 const sideRooms = (rooms: RoomPlan[]) => rooms.filter((r) => r.role === 'fight' && !r.onPath)
+
+/** Whether taking this room off the floor leaves the exit out of reach of the start, by the doors. */
+function cutsTheWay(plan: FloorPlan, room: number): boolean {
+  const seen = new Set([plan.start])
+  const queue = [plan.start]
+  while (queue.length) {
+    const at = queue.shift()!
+    for (const door of plan.doors) {
+      const next = door.a === at ? door.b : door.b === at ? door.a : -1
+      if (next < 0 || next === room || seen.has(next)) continue
+      seen.add(next)
+      queue.push(next)
+    }
+  }
+  return !seen.has(plan.exit)
+}
 
 describe('the generated level one', () => {
   it('can be finished from the start on every seed', () => {
@@ -36,7 +54,7 @@ describe('the generated level one', () => {
   it('fits the automap', () => {
     for (const { seed, source } of floors) {
       const level = parseLevel(source)
-      expect(Math.max(level.width, level.height), `seed ${seed}`).toBeLessThanOrEqual(MAX_SIDE)
+      expect(Math.max(level.width, level.height), `seed ${seed}`).toBeLessThanOrEqual(AUTOMAP_SIDE)
     }
   })
 
@@ -64,13 +82,22 @@ describe('the generated level one', () => {
     for (const { seed, plan } of floors) {
       const start = plan.rooms[plan.start]
       expect(start.first, `seed ${seed}`).toEqual([])
-      const weaponWays = plan.rooms.filter((r) => r.onPath && r.reward === 'weapon')
+      const weaponWays = plan.rooms.filter((r) => r.reward === 'weapon' && cutsTheWay(plan, r.id))
       expect(weaponWays.length, `seed ${seed} weapon chest on the way`).toBeGreaterThan(0)
       const clutchRooms = plan.rooms.filter((r) => r.first.some((c) => c.type === 'clutch'))
       expect(clutchRooms.length, `seed ${seed}`).toBe(1)
-      expect(clutchRooms[0].onPath, `seed ${seed}`).toBe(true)
+      expect(cutsTheWay(plan, clutchRooms[0].id), `seed ${seed} clutch on the way`).toBe(true)
       expect(clutchRooms[0].role, `seed ${seed}`).toBe('fight')
     }
+  })
+
+  it('holds a second wave back in rooms on the way, not only in the side rooms', () => {
+    // Budget 5 scaled by 0.8 leaves a single room on the way four creatures and a
+    // round of luck; a budget scaled twice never reached five at all.
+    const withWave = floors.filter(({ plan }) =>
+      plan.rooms.some((r) => r.onPath && r.role === 'fight' && r.second.length > 0),
+    )
+    expect(withWave.length).toBeGreaterThan(floors.length * 0.08)
   })
 
   it('sends the farthest side room and the last room to the perk', () => {

@@ -4,14 +4,22 @@ import { ENEMIES, NESTS } from '../enemies/definitions.ts'
 import { ITEMS } from '../pickups/definitions.ts'
 import { isSolid, parseLevel, type Level } from './level.ts'
 import e1m1 from './levels/e1m1.ts'
+import { generateLevelOne } from '../rooms/generate.ts'
 import { cellIndex, deadEnds, fastestFinish, SHOT_REACH, stepsFrom, walkable } from './routes.ts'
 import type { EntitySpec, LevelSource, Spot } from './types.ts'
 
 /**
  * The measures behind the level rules, each shown to catch the fault it is
- * there for, on the hand-built first level kept as a fixture. Level one in play
- * is generated now; `rooms/generate.test.ts` holds its rules over a thousand
- * seeds.
+ * there for, on the hand-built first level kept as a fixture.
+ *
+ * Level one in play is generated, and only the rule about where creatures may
+ * stand carries over to it (the last test here, over generated floors). The
+ * rest measure a level that is walked through freely: a generated floor is
+ * rooms that lock, its dead ends are side rooms that pay a chest, and its
+ * creatures fight together by room, so over a hundred seeds the dead-end
+ * measure flags 93 floors, the floor-passed measure falls to 24% and the company
+ * measure flags 9. `rooms/generate.test.ts`
+ * holds what a floor must be.
  */
 
 /** Cells of walking within which a place counts as passed. */
@@ -251,4 +259,13 @@ describe('the level rules', () => {
     const second = { type: 'shellback', x: 22.5, z: 15.5, or: [{ x: 22.5, z: 12.5 }] }
     expect(badSpots({ ...level, entities: [second] })).toEqual(['shellback@22.5,12.5'])
   })
+})
+
+describe('the level rules on generated floors', () => {
+  it('stand nothing in a wall, and nothing armoured or charging in a doorway', () => {
+    for (let seed = 1; seed <= 60; seed++) {
+      const level = parseLevel(generateLevelOne(seed).source)
+      expect(badSpots(level), `seed ${seed}`).toEqual([])
+    }
+  }, 30_000)
 })

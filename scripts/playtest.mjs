@@ -109,15 +109,21 @@ async function runOnRef(ref) {
     for (const file of HARNESS_NEEDS) {
       if (!existsSync(join(root, file))) cpSync(join(ROOT, file), join(root, file))
     }
-    // The harness imports the rooms, which a ref from before them lacks.
-    cpSync(join(ROOT, 'src/game/rooms'), join(root, 'src/game/rooms'), {
-      recursive: true,
-      filter: (path) => !path.endsWith('.test.ts'),
-    })
+    // The harness imports the rooms and the episode, which a ref from before generated rooms
+    // lacks. A ref that has its own keeps them: copying this tree's would play this tree's
+    // generator for both sides of the comparison.
+    const rooms = existsSync(join(root, 'src/game/rooms'))
+    if (!rooms) {
+      cpSync(join(ROOT, 'src/game/rooms'), join(root, 'src/game/rooms'), {
+        recursive: true,
+        filter: (path) => !path.endsWith('.test.ts'),
+      })
+      cpSync(join(ROOT, 'src/game/world/episode.ts'), join(root, 'src/game/world/episode.ts'))
+    }
     symlinkSync(join(ROOT, 'node_modules'), join(root, 'node_modules'), 'dir')
     const { runSuite } = await load(root, 'src/game/sim/suite.ts')
-    // The ref plays its own level one: the hand-built one, which a floor would hide.
-    return { name: `${ref} (${sha.slice(0, 9)})`, suite: runSuite({ ...options, floors: false }) }
+    // A ref from before the rooms plays its own level one, the hand-built one, which a floor would hide.
+    return { name: `${ref} (${sha.slice(0, 9)})`, suite: runSuite({ ...options, floors: rooms }) }
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

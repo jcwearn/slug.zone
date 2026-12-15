@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { createRooms, type Rooms } from '../rooms/rooms.ts'
 import { postingOf } from '../rooms/posting.ts'
-import { ChestViews, PlateViews } from '../rooms/views.ts'
+import { ChestViews, DrainViews, PlateViews } from '../rooms/views.ts'
 import { spawnEnemy, type Enemy } from '../enemies/enemy.ts'
 import { createAmbushes, type Ambush } from '../enemies/spawner.ts'
 import { buildEnemyView, disposeEnemyView, type EnemyView } from '../enemies/render.ts'
@@ -57,6 +57,7 @@ export interface World {
   /** The rooms of a generated floor, or null on a hand-built level. */
   rooms: Rooms | null
   chestViews: ChestViews
+  drainViews: DrainViews
   plateViews: PlateViews | null
   pickups: Pickup[]
   /** Parallel to `pickups` by index, built here so the two cannot drift. */
@@ -92,6 +93,8 @@ export function loadWorld(level: Level, scene: THREE.Scene, seed: number): World
   const rooms = createRooms(level)
   const chestViews = new ChestViews(level)
   scene.add(chestViews.group)
+  const drainViews = new DrainViews(level)
+  scene.add(drainViews.group)
   const plateViews = rooms ? new PlateViews(rooms, doors) : null
   if (plateViews) scene.add(plateViews.group)
 
@@ -114,6 +117,7 @@ export function loadWorld(level: Level, scene: THREE.Scene, seed: number): World
     exitViews,
     rooms,
     chestViews,
+    drainViews,
     plateViews,
     pickups,
     pickupViews,
@@ -192,6 +196,8 @@ export function unloadWorld(world: World, scene: THREE.Scene): void {
 
   scene.remove(world.chestViews.group)
   world.chestViews.dispose()
+  scene.remove(world.drainViews.group)
+  world.drainViews.dispose()
   if (world.plateViews) {
     scene.remove(world.plateViews.group)
     world.plateViews.dispose()

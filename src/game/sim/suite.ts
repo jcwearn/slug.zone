@@ -1,6 +1,7 @@
 import type { LevelSource } from '../world/types.ts'
 import { LEVELS } from '../world/levels/index.ts'
-import { generateLevelOne } from '../rooms/generate.ts'
+import { createRun } from '../run.ts'
+import { levelFor as playedLevel } from '../world/episode.ts'
 import { parseScript, PLAYERS, type PlayerName } from './players.ts'
 import { runLevel, type Run } from './run.ts'
 
@@ -57,7 +58,7 @@ export function runSuite(options: SuiteOptions): SuiteEntry[] {
   const floors = options.floors ?? true
   /** The level one seed plays: level one is a floor of its own for each seed. */
   const levelFor = (source: LevelSource, seed: number): LevelSource =>
-    floors && source.id === 'e1m1' ? generateLevelOne(seed).source : source
+    floors && source.id === 'e1m1' ? playedLevel(createRun(1, seed), 0) : source
 
   return sources.flatMap((source) =>
     players.map((player) => ({

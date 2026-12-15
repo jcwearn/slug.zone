@@ -28,9 +28,20 @@ import { textureFor } from './themes.ts'
  */
 const CLEARANCE = 0.06
 
+/** Bars across a gateway, and how wide each is as a fraction of a cell. */
+const BARS = 7
+const BAR_WIDTH = 0.07
+const IRON = 0x4a4f57
+
 export class DoorViews {
   readonly group = new THREE.Group()
   private readonly meshes: THREE.Mesh[] = []
+  /** The iron bars of a room's gate, for the doors of a generated floor; null on the rest. */
+  private readonly bars: (THREE.Group | null)[] = []
+  /** The bars are up from the moment the gate drops until it has finished rising. */
+  private readonly barred: boolean[] = []
+  private iron: THREE.Material | null = null
+  private readonly barGeometry: THREE.BufferGeometry[] = []
   private readonly geometry: THREE.BoxGeometry
   private readonly materials = new Map<string, THREE.Material>()
 
@@ -45,7 +56,37 @@ export class DoorViews {
       mesh.position.set((door.x + 0.5) * s, level.wallHeight / 2, (door.z + 0.5) * s)
       this.group.add(mesh)
       this.meshes.push(mesh)
+      this.barred.push(false)
+      this.bars.push(level.plan ? this.gateFor(door, level) : null)
     }
+  }
+
+  /** A gateway of iron bars standing where the leaf does, hidden until a gate drops. */
+  private gateFor(door: Door, level: Level): THREE.Group {
+    const s = level.cellSize
+    const h = level.wallHeight
+    const iron = (this.iron ??= new THREE.MeshLambertMaterial({ color: IRON }))
+    const bar = new THREE.BoxGeometry(BAR_WIDTH * s, h, BAR_WIDTH * s)
+    const rail = new THREE.BoxGeometry(s, 0.14, 0.12 * s)
+    this.barGeometry.push(bar, rail)
+    const g = new THREE.Group()
+    for (let i = 0; i < BARS; i++) {
+      const b = new THREE.Mesh(bar, iron)
+      b.position.set(((i + 0.5) / BARS - 0.5) * s, 0, 0)
+      g.add(b)
+    }
+    for (const y of [-0.3, 0.3]) {
+      const r = new THREE.Mesh(rail, iron)
+      r.position.y = y * h
+      g.add(r)
+    }
+    // A door in a wall that runs along z is crossed along x, so the bars turn to span z.
+    const floor = (x: number, z: number) => level.cells[z * level.width + x]?.floor === true
+    g.rotation.y = floor(door.x, door.z - 1) || floor(door.x, door.z + 1) ? 0 : Math.PI / 2
+    g.position.set((door.x + 0.5) * s, h / 2, (door.z + 0.5) * s)
+    g.visible = false
+    this.group.add(g)
+    return g
   }
 
   private materialFor(door: Door, levelId: string): THREE.Material {
@@ -78,12 +119,23 @@ export class DoorViews {
   sync(doors: Door[], level: Level): void {
     const h = level.wallHeight
     for (let i = 0; i < doors.length; i++) {
-      this.meshes[i].position.y = h / 2 + doors[i].openness * (h + CLEARANCE)
+      const door = doors[i]
+      const lift = door.openness * (h + CLEARANCE)
+      this.meshes[i].position.y = h / 2 + lift
+      const bars = this.bars[i]
+      if (!bars) continue
+      // A gate keeps its bars while it rises, and the leaf comes back once they are gone.
+      this.barred[i] = door.gate || (this.barred[i] && door.phase === 'opening')
+      bars.visible = this.barred[i]
+      this.meshes[i].visible = !this.barred[i]
+      bars.position.y = h / 2 + lift
     }
   }
 
   dispose(): void {
     this.geometry.dispose()
+    for (const g of this.barGeometry) g.dispose()
+    this.iron?.dispose()
     for (const material of this.materials.values()) material.dispose()
     this.materials.clear()
   }

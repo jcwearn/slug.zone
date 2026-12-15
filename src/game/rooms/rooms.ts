@@ -143,15 +143,37 @@ export function occupants(rooms: Rooms, enemies: readonly Enemy[], room: number)
 export const exitCleared = (rooms: Rooms): boolean =>
   rooms.state[rooms.level.plan!.exit] === 'cleared'
 
-/** Creatures alive in every room of the level not yet cleared, and any still to come. */
-export function creaturesLeft(rooms: Rooms, enemies: readonly Enemy[]): number {
-  const plan = rooms.level.plan!
-  const alive = enemies.filter((e) => isAlive(e.mind)).length
-  const coming = plan.rooms.reduce(
-    (n, room) => (rooms.released[room.id] ? n : n + room.second.length),
-    0,
+/** The rooms locked in the same fight as `room`, itself included; none if it is not locked. */
+export function fightRooms(rooms: Rooms, room: number): number[] {
+  const g = rooms.group[room]
+  if (g < 0 || rooms.state[room] !== 'locked') return []
+  return rooms.level.plan!.rooms.map((r) => r.id).filter((r) => rooms.group[r] === g)
+}
+
+/** Creatures alive in any of these rooms, each counted once. */
+function livingIn(rooms: Rooms, enemies: readonly Enemy[], list: number[]): Enemy[] {
+  return enemies.filter(
+    (e) => isAlive(e.mind) && roomsAt(rooms, e.x, e.z).some((r) => list.includes(r)),
   )
-  return alive + coming
+}
+
+/**
+ * Creatures left in the fight the player is locked in, its second wave
+ * included. Null outside a fight, where there is nothing to count.
+ */
+export function creaturesLeft(rooms: Rooms, enemies: readonly Enemy[]): number | null {
+  const list = rooms.here >= 0 ? fightRooms(rooms, rooms.here) : []
+  if (list.length === 0) return null
+  const spec = rooms.level.plan!.rooms
+  const coming = list.reduce((n, r) => (rooms.released[r] ? n : n + spec[r].second.length), 0)
+  return livingIn(rooms, enemies, list).length + coming
+}
+
+/** Where the player is, for a creature that is to come for them at once. */
+export function hunt(enemy: Enemy, x: number, z: number): void {
+  if (enemy.def.rooted) return
+  tell(enemy, x, z)
+  rouse(enemy.mind)
 }
 
 function clearOfDoorways(rooms: Rooms, room: number, player: { x: number; z: number }): boolean {
@@ -180,7 +202,7 @@ export function bodyInDoorway(
   )
 }
 
-function lock(rooms: Rooms, list: number[], events: RoomEvent[]): void {
+function lock(rooms: Rooms, ctx: RoomsContext, list: number[], events: RoomEvent[]): void {
   // One fight: whatever group any of them was already in comes in too.
   const join = new Set(list)
   for (const [i, g] of rooms.group.entries()) {
@@ -194,6 +216,8 @@ function lock(rooms: Rooms, list: number[], events: RoomEvent[]): void {
     if (was !== 'locked') {
       rooms.since[room] = 0
       events.push({ kind: 'lock', room })
+      // The gate's clang ends whatever they were doing: routines, sleep, a walk home.
+      for (const e of occupants(rooms, ctx.enemies, room)) hunt(e, ctx.player.x, ctx.player.z)
     }
   }
 }
@@ -214,10 +238,12 @@ export function shotFired(rooms: Rooms, ctx: RoomsContext): RoomEvent[] {
   if (rooms.state[a] === 'cleared' && rooms.state[b] === 'cleared') return events
   for (const room of [a, b]) {
     if (rooms.state[room] !== 'waiting') continue
-    // It comes out: its creatures hunt past their own walls, as the fight does.
-    for (const e of occupants(rooms, ctx.enemies, room)) e.area = null
+    // The lock below wakes and sends them all, however far off and whatever they were doing.
+    for (const e of occupants(rooms, ctx.enemies, room)) {
+      e.area = null
+    }
   }
-  lock(rooms, [a, b], events)
+  lock(rooms, ctx, [a, b], events)
   return events
 }
 
@@ -342,12 +368,13 @@ export function tickRooms(rooms: Rooms, ctx: RoomsContext, dt: number): RoomEven
 
   const here = rooms.here
   if (here >= 0 && rooms.state[here] === 'waiting' && clearOfDoorways(rooms, here, player)) {
-    lock(rooms, [here], events)
+    lock(rooms, ctx, [here], events)
   }
 
   for (const room of plan.rooms) {
     if (rooms.state[room.id] !== 'locked') continue
-    const inside = occupants(rooms, enemies, room.id)
+    // A fight over two rooms is one fight: who is left is who is left in both.
+    const inside = livingIn(rooms, enemies, fightRooms(rooms, room.id))
     rooms.since[room.id] += dt
 
     if (!rooms.released[room.id] && rooms.due[room.id] < 0 && inside.length <= 1) {
@@ -362,8 +389,7 @@ export function tickRooms(rooms: Rooms, ctx: RoomsContext, dt: number): RoomEven
         room.second.forEach((type, k) => {
           const at = rooms.bubbling[room.id][k]
           const enemy = spawnEnemy(type, at.x + 0.5, at.z + 0.5)
-          tell(enemy, player.x, player.z)
-          rouse(enemy.mind)
+          hunt(enemy, player.x, player.z)
           events.push({ kind: 'spawn', room: room.id, enemy })
         })
         rooms.bubbling[room.id] = []
@@ -377,7 +403,7 @@ export function tickRooms(rooms: Rooms, ctx: RoomsContext, dt: number): RoomEven
       rooms.group[here] === rooms.group[room.id]
     ) {
       rooms.toldAt[room.id] = rooms.clock
-      for (const e of inside) if (!e.def.rooted && !e.mind.contact) tell(e, player.x, player.z)
+      for (const e of inside) if (!e.mind.contact) hunt(e, player.x, player.z)
     }
   }
 

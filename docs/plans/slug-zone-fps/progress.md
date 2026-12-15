@@ -22,7 +22,7 @@
 | New creatures                 | Complete    | 2026-12-14 | Six slug and snail models, painted skins, attack tells, salt-crusted deaths                                     |
 | Item repaint                  | Complete    | 2026-12-14 | Painted pickups over floor glows, keycards in shafts of light, painted weapons in a bare hand                   |
 | Enemy brain                   | Complete    | 2026-12-14 | Paths, hearing, memory, calls, personalities, and the Matriarch's brood, roar and charge                        |
-| Level objectives              | In Progress | 2026-12-14 | Clutches, ambushes, rolled spots, exit seal; E1M1 rebuilt, E1M2–E1M5 follow                                     |
+| Level objectives              | In Progress | 2026-12-14 | Clutches, ambushes, rolled spots, exit seal; level one is now generated rooms, E1M2–E1M5 hand-built             |
 | G9. Mobile controls           | Not Started | —          | —                                                                                                               |
 | G10. Polish                   | Not Started | —          | —                                                                                                               |
 | Final. DNS cutover            | Not Started | —          | Blocked on the friend who controls DNS                                                                          |

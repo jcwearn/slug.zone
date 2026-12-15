@@ -138,6 +138,7 @@ export class ChestViews {
     const closed = this.shut.get(room)
     if (!closed) return
     this.group.remove(closed)
+    free(closed)
     this.shut.delete(room)
     const lid = strongbox(true)
     lid.position.copy(closed.position)
@@ -146,16 +147,90 @@ export class ChestViews {
   }
 
   dispose(): void {
-    for (const group of [...this.shut.values(), ...this.opened.values()]) {
-      group.traverse((o) => {
-        if (o instanceof THREE.Mesh) o.geometry.dispose()
-      })
-    }
+    for (const group of [...this.shut.values(), ...this.opened.values()]) free(group)
   }
 }
 
-/** The text a plate shows for a chest. */
-export const plateText = (reward: Reward): string => NAMES[reward]
+/** Free what a strongbox owns: its geometry, and any material that is not one of the shared skins. */
+function free(group: THREE.Object3D): void {
+  const shared = new Set<THREE.Material>(materials.values())
+  group.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return
+    o.geometry.dispose()
+    if (!shared.has(o.material)) (o.material as THREE.Material).dispose()
+  })
+}
+
+/** Seconds a bubble takes to rise and burst. */
+const BUBBLE_RISE = 0.6
+const BUBBLES = 4
+
+/**
+ * A dark grate on the floor at every cell a second wave can climb out of. While
+ * a wave is due the grates it will use boil with rising bubbles, which is the
+ * warning the player gets before anything arrives.
+ */
+export class DrainViews {
+  readonly group = new THREE.Group()
+  private readonly drains: { room: number; x: number; z: number; bubbles: THREE.Mesh[] }[] = []
+  private readonly geometry = {
+    grate: new THREE.CircleGeometry(0.42, 14),
+    bubble: new THREE.SphereGeometry(0.08, 6, 5),
+  }
+  private readonly material = {
+    grate: new THREE.MeshBasicMaterial({ color: 0x15171b }),
+    bubble: new THREE.MeshBasicMaterial({ color: 0x7fd8a0, fog: false }),
+  }
+
+  constructor(level: Level) {
+    const s = level.cellSize
+    for (const room of level.plan?.rooms ?? []) {
+      for (const at of room.drains) {
+        const grate = new THREE.Mesh(this.geometry.grate, this.material.grate)
+        grate.rotation.x = -Math.PI / 2
+        grate.position.set((at.x + 0.5) * s, 0.02, (at.z + 0.5) * s)
+        this.group.add(grate)
+        const bubbles = Array.from({ length: BUBBLES }, () => {
+          const bubble = new THREE.Mesh(this.geometry.bubble, this.material.bubble)
+          bubble.visible = false
+          this.group.add(bubble)
+          return bubble
+        })
+        this.drains.push({ room: room.id, x: (at.x + 0.5) * s, z: (at.z + 0.5) * s, bubbles })
+      }
+    }
+  }
+
+  /** Boil the grates a wave is about to use; `clock` is the rooms' own seconds. */
+  sync(rooms: Rooms, clock: number): void {
+    for (const d of this.drains) {
+      const boiling =
+        rooms.due[d.room] >= 0 &&
+        rooms.bubbling[d.room].some(
+          (b) =>
+            (b.x + 0.5) * rooms.level.cellSize === d.x &&
+            (b.z + 0.5) * rooms.level.cellSize === d.z,
+        )
+      d.bubbles.forEach((bubble, k) => {
+        bubble.visible = boiling
+        if (!boiling) return
+        const phase = (clock / BUBBLE_RISE + k / BUBBLES) % 1
+        const angle = k * 2.4
+        bubble.position.set(
+          d.x + Math.cos(angle) * 0.22 * (1 - phase),
+          0.06 + phase * 0.9,
+          d.z + Math.sin(angle) * 0.22 * (1 - phase),
+        )
+        bubble.scale.setScalar(1 - phase * 0.5)
+      })
+    }
+  }
+
+  dispose(): void {
+    for (const g of Object.values(this.geometry)) g.dispose()
+    for (const m of Object.values(this.material)) m.dispose()
+  }
+}
 
 /** A plate's width, as a fraction of a cell. */
 const PLATE_WIDTH = 0.5

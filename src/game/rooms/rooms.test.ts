@@ -5,7 +5,7 @@ import { createArsenal } from '../weapons/arsenal.ts'
 import { tickDoors, type Door } from '../world/doors.ts'
 import { parseLevel } from '../world/level.ts'
 import type { RoomPlan } from '../world/types.ts'
-import { createSim, roomsContext, type SimWorld } from '../sim/world.ts'
+import { advance, createSim, roomsContext, type SimWorld } from '../sim/world.ts'
 import { generateLevelOne } from './generate.ts'
 import {
   BUBBLE_SECONDS,
@@ -161,7 +161,23 @@ describe('a gate never shuts on a body', () => {
     expect(doors[0].openness).toBe(mid)
   })
 
-  it('lifts its gates when the player retreats to a room that is cleared', () => {
+  it('lifts its gates when the player is back in a room that is cleared, the fight still on', () => {
+    const world = floor(7)
+    const room = firstFight(world)
+    const doors = doorsOf(world, room)
+    openAll(doors)
+    standIn(world, room)
+    tick(world, 3)
+    expect(doors.every((d) => d.gate)).toBe(true)
+
+    const start = world.level.plan!.rooms.find((r) => r.role === 'start')!
+    standIn(world, start)
+    tick(world, 3)
+    expect(world.rooms!.state[room.id]).toBe('locked')
+    expect(doors.every((d) => !d.gate && d.phase === 'open')).toBe(true)
+  })
+
+  it('lifts its gates when the room is cleared', () => {
     const world = floor(7)
     const room = firstFight(world)
     const doors = doorsOf(world, room)
@@ -303,6 +319,142 @@ describe('the second wave', () => {
     empty(world, room.id)
     tick(world, BUBBLE_SECONDS / 2)
     expect(world.rooms!.state[room.id], 'cleared while the drains bubbled').toBe('locked')
+  })
+})
+
+/** The first generated floor with a room on the way that starts with three or more creatures that move. */
+function crowdFloor(): { world: SimWorld; room: RoomPlan } {
+  for (let seed = 1; seed < 200; seed++) {
+    const world = floor(seed)
+    const room = world.level.plan!.rooms.find(
+      (r) =>
+        r.role === 'fight' && r.onPath && r.first.filter((c) => c.type !== 'clutch').length >= 3,
+    )
+    if (room) return { world, room }
+  }
+  throw new Error('no generated floor has a crowded room on the way')
+}
+
+const none: ReadonlySet<never> = new Set()
+
+const hunting = (e: { mind: { state: string } }) => e.mind.state === 'chase'
+
+/** Put every creature of a room somewhere it would ignore the player. */
+function dozing(world: SimWorld, room: number): void {
+  const states = ['idle', 'search', 'return', 'watch'] as const
+  occupants(world.rooms!, world.enemies, room).forEach((e, i) => {
+    e.mind.state = states[i % states.length]
+    e.mind.asleep = i % 2 === 0
+    e.mind.contact = false
+  })
+}
+
+describe('what a lock, a shot and the told rule do to the creatures', () => {
+  it('sets every creature of a room hunting when its gates drop, whatever it was doing', () => {
+    const { world, room } = crowdFloor()
+    openAll(doorsOf(world, room))
+    dozing(world, room.id)
+    standIn(world, room)
+    tick(world, DT * 2)
+    const inside = occupants(world.rooms!, world.enemies, room.id).filter((e) => !e.def.rooted)
+    expect(inside.length).toBeGreaterThan(1)
+    for (const e of inside) {
+      expect(hunting(e), `${e.def.id} in ${e.mind.state}`).toBe(true)
+      expect(e.goalX).toBeCloseTo(world.player.x, 5)
+    }
+  })
+
+  it('does not send a creature of a locked room home', () => {
+    const { world, room } = crowdFloor()
+    openAll(doorsOf(world, room))
+    standIn(world, room)
+    tick(world, DT * 2)
+    const e = occupants(world.rooms!, world.enemies, room.id).find((c) => !c.def.rooted)!
+    e.mind.state = 'return'
+    for (let t = 0; t < 600; t++) {
+      advance(world, none)
+      expect(e.mind.state, 'went home inside a locked room').not.toBe('return')
+    }
+  })
+
+  it('brings the whole room out for a shot from the doorway, however far and asleep', () => {
+    const { world, room } = crowdFloor()
+    const spec = world.level.plan!.doors[room.doors[0]]
+    const door = world.doors.find((d) => d.x === spec.x && d.z === spec.z)!
+    openAll([door])
+    dozing(world, room.id)
+    world.player.x = spec.x + 0.5
+    world.player.z = spec.z + 0.5
+    shotFired(world.rooms!, roomsContext(world))
+    const inside = occupants(world.rooms!, world.enemies, room.id).filter((e) => !e.def.rooted)
+    expect(inside.length).toBeGreaterThan(1)
+    for (const e of inside) expect(hunting(e), `${e.def.id} in ${e.mind.state}`).toBe(true)
+  })
+
+  it('tells the last two where the player is, so none is left to hunt for', () => {
+    const { world, room } = crowdFloor()
+    openAll(doorsOf(world, room))
+    standIn(world, room)
+    tick(world, DT * 2)
+    const live = occupants(world.rooms!, world.enemies, room.id).filter((e) => !e.def.rooted)
+    for (const e of live.slice(2)) e.mind.state = 'dead'
+    const last = live.slice(0, 2)
+    for (const e of last) {
+      e.mind.state = 'search'
+      e.mind.asleep = true
+      e.mind.contact = false
+    }
+    for (let t = 0; t < 7 * 60; t++) advance(world, none)
+    for (const e of last) expect(hunting(e), `${e.def.id} in ${e.mind.state}`).toBe(true)
+  })
+})
+
+describe('a fight across two rooms', () => {
+  it('starts the second wave only when one creature is left in both rooms together', () => {
+    const { world, room } = waveFloor()
+    const index = room.doors[0]
+    const spec = world.level.plan!.doors[index]
+    const other = world.level.plan!.rooms[spec.a === room.id ? spec.b : spec.a]
+    const door = world.doors.find((d) => d.x === spec.x && d.z === spec.z)!
+    openAll([door])
+    world.player.x = spec.x + 0.5
+    world.player.z = spec.z + 0.5
+    shotFired(world.rooms!, roomsContext(world))
+    standIn(world, room)
+    tick(world, DT * 2)
+
+    const mine = occupants(world.rooms!, world.enemies, room.id)
+    const at = middleOf(world, other)
+    for (const e of mine.slice(1)) {
+      e.x = at.x
+      e.z = at.z
+    }
+    const quiet = tick(world, 1)
+    expect(occupants(world.rooms!, world.enemies, room.id).length).toBe(1)
+    expect(
+      quiet.filter((e) => e.kind === 'bubble'),
+      'a wave started with the first still alive next door',
+    ).toEqual([])
+
+    for (const e of mine.slice(1)) e.mind.state = 'dead'
+    for (const e of occupants(world.rooms!, world.enemies, other.id)) e.mind.state = 'dead'
+    const lit = tick(world, 1)
+    expect(lit.filter((e) => e.kind === 'bubble').length).toBeGreaterThan(0)
+  })
+})
+
+describe('the count under the arms', () => {
+  it('shows nothing outside a fight and what is left, wave included, inside one', () => {
+    const { world, room } = waveFloor()
+    const start = world.level.plan!.rooms.find((r) => r.role === 'start')!
+    standIn(world, start)
+    tick(world, DT * 2)
+    expect(creaturesLeft(world.rooms!, world.enemies)).toBeNull()
+
+    openAll(doorsOf(world, room))
+    standIn(world, room)
+    tick(world, DT * 2)
+    expect(creaturesLeft(world.rooms!, world.enemies)).toBe(room.first.length + room.second.length)
   })
 })
 

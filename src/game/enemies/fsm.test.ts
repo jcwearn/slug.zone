@@ -697,4 +697,15 @@ describe('a creature penned in a locked room', () => {
     expect(m.state).toBe('search')
     expect(m.guard).toBe(false)
   })
+
+  it('searches instead of walking home from a watch or a return', () => {
+    for (const state of ['watch', 'return'] as const) {
+      const m = createMind(grub)
+      m.state = state
+      m.timer = 0.1
+      m.penned = true
+      advance(m, blind, 1)
+      expect(m.state, `from ${state}`).toBe('search')
+    }
+  })
 })

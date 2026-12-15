@@ -153,17 +153,20 @@ export function runLevel(source: LevelSource, options: RunOptions): Run {
   const floor: FloorRecord | null = world.rooms
     ? { rooms: world.rooms.state.length, cleared: 0, waves: 0, chestsOpened: 0, lockedSeconds: 0 }
     : null
+  // A wave is one room's second wave, however many drains it used or creatures it sent.
+  const waved = new Set<number>()
   const end = play(world, tester, seconds, () => {
     telemetry.sample()
     if (!floor || !world.rooms) return
     for (const event of world.roomEvents) {
       if (event.kind === 'chest') floor.chestsOpened++
-      if (event.kind === 'bubble') floor.waves++
+      if (event.kind === 'bubble') waved.add(event.room)
     }
     if (world.rooms.here >= 0 && world.rooms.state[world.rooms.here] === 'locked') {
       floor.lockedSeconds += 1 / 60
     }
   })
+  if (floor) floor.waves = waved.size
   if (floor && world.rooms) floor.cleared = world.rooms.state.filter((r) => r === 'cleared').length
   const { sample: _, ...record } = telemetry
   return {

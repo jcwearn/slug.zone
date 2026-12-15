@@ -7,9 +7,9 @@
  * own brick, `%` the level's second wall (vats, pipes, pillars). The generator
  * mirrors a piece at random, so a drawing never has a handed side.
  *
- * Every piece keeps floor along at least one full edge, because that is where
- * the generator cuts its doors, and `pieces.test.ts` holds that each drawing is
- * the right size and one connected piece of floor.
+ * `pieces.test.ts` holds that each drawing is the right size, one connected
+ * piece of floor, and has some floor on every edge for the generator to cut a
+ * door into.
  */
 
 export interface Piece {

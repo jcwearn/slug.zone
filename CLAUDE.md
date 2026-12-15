@@ -403,7 +403,7 @@ spotting you -- once, and again only after losing you, three seconds apart at
 least -- and the call gives your position to those within six cells of walking
 **that can see the caller**, who take their reaction beat before coming. Closed
 doors stop both, so **an undivided space is still one encounter**: E1M3's
-bulkhead and E1M1's wing doors exist to split fights, and removing either joins
+bulkhead and the hand-built E1M1's wing doors exist to split fights, and removing either joins
 them.
 
 **A placed creature keeps to an area round its post**: `EnemyDef.area` path
@@ -447,8 +447,8 @@ one -- were each fought alone.
 
 **Chargers need a room, not a corridor.** The Brute's lunge travels a fixed
 line, so it is dodged by stepping sideways; putting one in a one-cell channel
-designs the dodge out of it. E1M1's one Brute is in the north wing's east
-room.
+designs the dodge out of it. The hand-built E1M1's one Brute is in the north
+wing's east room.
 
 **Levels are a registry, and the world is rebuilt per level.**
 `world/levels/index.ts` holds the episode in order and position in that array
@@ -639,12 +639,22 @@ newcomers and the chest's picture are the caller's. A room is `waiting`,
   `Door.raise` are written only through `dropGate`/`liftGate` in `doors.ts`; the
   seal door is not a gate and unseals only once the exit room is cleared.
 - A room of five or more holds back its second wave. It starts when one creature
-  is left, bubbles for `BUBBLE_SECONDS`, and climbs out at least `WAVE_DISTANCE`
-  from the player or at the farthest drain. The room is not clear until it has
-  come and been killed.
+  is left in the whole fight (both rooms of a shot-in fight count together,
+  `fightRooms`), bubbles for `BUBBLE_SECONDS` while its grates boil
+  (`DrainViews`), and climbs out at least `WAVE_DISTANCE` from the player or at
+  the farthest drain. The room is not clear until it has come and been killed.
+  With two or fewer left for `TOLD_AFTER` seconds the rest are told where the
+  player is and set hunting (`hunt`: `tell` plus `rouse`; `tell` alone moves a
+  goal an idle, asleep or searching creature ignores).
+- The gates dropping, or a shot from a doorway, sets every creature of the
+  room hunting at once, whatever it was doing: the plan's "the gate's clang ends
+  them". The bar's count is the creatures left in that fight and its wave, and
+  nothing outside one. A dropped gate is drawn as iron bars (`DoorViews`).
 - `EnemyMind.penned` is set each tick on a creature standing in a locked room: a
   search that comes to nothing begins again, and a chase never gives up, because
   nowhere in a locked room is home.
+- The clutch and the weapon chest are drawn only from rooms the exit cannot be
+  reached without (`must`), because the spare link can make the rest optional.
 - A clutch hatches only for a player in its own room (`hatchesHere`, passed to
   `updateCreatures` as `hatching`).
 - `payout` never gives ammo the player cannot carry: it falls through to the next
@@ -699,7 +709,7 @@ A change to creatures, levels or weapons is played before and after, with the
 
 ```sh
 npm run playtest -- --level all --player bot,hold,still,explore --against main
-npm run playtest:live -- --level e1m1 --player hold
+npm run playtest:live -- --level e1m1 --player hold --doorway
 ```
 
 Open two replays, run the live check, and put a playtest report in the pull

@@ -252,7 +252,7 @@ function runSummary() {
 }
 
 /**
- * The count under the arms: creatures left on a generated floor, clutches
+ * The count under the arms: creatures left in the fight on a generated floor, clutches
  * still to salt on a hand-built level that has them, or nothing.
  */
 function clutchCount(): number | null {
@@ -1213,6 +1213,7 @@ new Loop({
     }
     world.doorViews.sync(world.doors, world.level)
     world.plateViews?.sync(world.doors, world.level)
+    if (world.rooms) world.drainViews.sync(world.rooms, world.rooms.clock)
     world.exitViews.update(dt, world.doors)
 
     // After the doors, so a door opened this frame charts what it opened onto

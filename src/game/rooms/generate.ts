@@ -1,6 +1,5 @@
 import { hasLineOfSight } from '../engine/collision.ts'
 import { mulberry32 } from '../engine/math.ts'
-import { ENEMIES } from '../enemies/definitions.ts'
 import {
   isSolid,
   parseLevel,
@@ -61,8 +60,9 @@ const CAP: Record<string, number> = {
 export const WAVE_FROM = 5
 /** The share of those that come first, the rest being the second wave. */
 const FIRST_SHARE = 0.6
-/** Budget per level one room, before the double and side room extras. */
-const BUDGET = 4
+/** Budget per level one room, before the double and side room extras; scaled by `SCALE`. */
+const BUDGET = 5
+const SCALE = 0.8
 const KINDS: Record<string, number> = { grub: 6, spitter: 3, slimebloat: 2, brute: 0.6 }
 /** Rooms on the way from the start to the exit, counting the exit, not the start. */
 const PATH = 3
@@ -97,13 +97,34 @@ interface Bare {
   role: RoomPlan['role']
   hops: number
   onPath: boolean
+  /** The way out cannot be reached without passing through it. */
+  must: boolean
 }
 
 export interface Floor {
   source: LevelSource
   plan: FloorPlan
-  /** Draws it took to get a layout that passed. */
-  tries: number
+}
+
+/** Whether `to` can be reached from `from` over the links with room `without` taken away. */
+function reaches(
+  links: { a: number; b: number }[],
+  from: number,
+  to: number,
+  without: number,
+): boolean {
+  const seen = new Set([from])
+  const queue = [from]
+  while (queue.length) {
+    const i = queue.shift()!
+    for (const l of links) {
+      const j = l.a === i ? l.b : l.b === i ? l.a : -1
+      if (j < 0 || j === without || seen.has(j)) continue
+      seen.add(j)
+      queue.push(j)
+    }
+  }
+  return seen.has(to)
 }
 
 const toward = (fromX: number, fromZ: number, toX: number, toZ: number) =>
@@ -160,6 +181,7 @@ function layout(rng: () => number) {
       role: 'fight',
       hops: 0,
       onPath: false,
+      must: false,
     })
     area += w * h
   }
@@ -182,7 +204,7 @@ function stock(
     return true
   }
   const nestRoom = pick(
-    rooms.filter((q) => q.role === 'fight' && q.onPath),
+    rooms.filter((q) => q.role === 'fight' && q.must),
     rng,
   )
   const out = new Map<
@@ -192,7 +214,8 @@ function stock(
   for (const room of rooms) {
     if (room.role === 'start') continue
     let budget = Math.round(
-      (BUDGET * 0.8 + (room.w * room.h > 1 ? 2 : 0) + (room.onPath ? 0 : 1)) * (0.85 + rng() * 0.3),
+      (BUDGET * SCALE + (room.w * room.h > 1 ? 2 : 0) + (room.onPath ? 0 : 1)) *
+        (0.85 + rng() * 0.3),
     )
     const list: string[] = []
     if (room === nestRoom) {
@@ -443,6 +466,12 @@ function draw(rng: () => number): { source: LevelSource; plan: FloorPlan } {
   })
   rooms[start].role = 'start'
   rooms[exit].role = 'exit'
+  // A second way round (the spare link) makes the rooms of the first way optional, and the
+  // clutch and the weapon chest must be somewhere the player cannot miss.
+  rooms.forEach((q, i) => {
+    q.must = i !== start && i !== exit && !reaches(links, start, exit, i)
+  })
+  if (!rooms.some((q) => q.must && q.role === 'fight')) throw new Reject('no room the way needs')
   const side = rooms.filter((q) => !q.onPath)
   if (side.length < 2) throw new Reject('no side rooms')
 
@@ -531,7 +560,7 @@ function draw(rng: () => number): { source: LevelSource; plan: FloorPlan } {
   const ways = shuffle(
     fights.filter((q) => q.onPath && q.role === 'fight'),
     rng,
-  )
+  ).sort((a, b) => Number(b.must) - Number(a.must))
   const reward = new Map<Bare, Reward>()
   const perk = new Set<Bare>([sides[0], rooms[exit]])
   reward.set(sides[0], 'weapon')
@@ -635,18 +664,15 @@ export function faults(source: LevelSource): string[] {
   return out
 }
 
-/** The creature types a plan may place, for the tests that hold every one is real. */
-export const PLACED = Object.keys(COST).filter((k) => k in ENEMIES || k === 'clutch')
-
 const TRIES = 5000
 
 /** Level one for a run's seed. The same seed gives the same floor. */
 export function generateLevelOne(seed: number): Floor {
   const rng = mulberry32((Math.imul(seed >>> 0, 7919) + 17) >>> 0)
-  for (let tries = 1; tries <= TRIES; tries++) {
+  for (let attempt = 0; attempt < TRIES; attempt++) {
     try {
       const floor = draw(rng)
-      if (faults(floor.source).length === 0) return { ...floor, tries }
+      if (faults(floor.source).length === 0) return floor
     } catch (error) {
       if (!(error instanceof Reject)) throw error
     }
