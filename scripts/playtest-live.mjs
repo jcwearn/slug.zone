@@ -168,9 +168,9 @@ async function look(from, to) {
   }, to.yaw)
 }
 
-async function click() {
+async function click(held = 60) {
   await page.mouse.down()
-  await page.waitForTimeout(60)
+  await page.waitForTimeout(held)
   await page.mouse.up()
 }
 
@@ -220,10 +220,12 @@ async function drive() {
         pitch: Math.atan2(middle - eye, Math.max(flat, 1e-6)),
       }
     }
+    // The saw bites only once its chain is up to speed, so a tap does nothing.
+    const held = now.weapon === 'saltsaw' ? 400 : 60
     const shootNearest = async () => {
       if (!nearest) return
       await look(player, at3(nearest))
-      await click()
+      await click(held)
     }
 
     if (values.player === 'hold') await shootNearest()
@@ -279,10 +281,10 @@ async function drive() {
         if (elapsed() - since >= step.wait) next()
       } else if ('fire' in step) {
         if (step.at === 'nearest') await shootNearest()
-        else await click()
+        else await click(held)
         if (elapsed() - since >= step.fire) next()
       } else if ('weapon' in step) {
-        const slots = ['saltshaker', 'grinder', 'sprinkler', 'icemelter', 'saltlick']
+        const slots = ['saltshaker', 'grinder', 'sprinkler', 'icemelter', 'saltlick', 'saltsaw']
         await page.keyboard.press(`Digit${slots.indexOf(step.weapon) + 1}`)
         next()
       } else {

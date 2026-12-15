@@ -80,14 +80,19 @@ export class Viewmodel {
     this.saw = saw.group
     this.chain = saw.chain
     this.saw.visible = false
+    // Longer than any gun, so smaller than its model, or the bar fills the view.
+    this.saw.scale.setScalar(0.85)
     const weapons = [this.shaker, this.grinder, this.sprinkler, this.melter, this.lobber, this.saw]
     // How far each is tipped, and lifted where its grip would sit under the bar
     // or its head would show edge-on.
     const tilts = [-0.35, -0.35, 0.55, 0.3, 0.12, 0.12]
     const lifts = [0, 0, -0.02, -0.012, 0.05, 0.05]
+    // Swung in towards the middle, so the saw's bar is seen along its side.
+    const yaws = [0, 0, 0, 0, 0, 0.45]
     const ids = ['saltshaker', 'grinder', 'sprinkler', 'icemelter', 'saltlick', 'saltsaw']
     weapons.forEach((weapon, i) => {
       weapon.rotation.x = tilts[i]
+      weapon.rotation.y = yaws[i]
       weapon.position.y = lifts[i]
       weapon.add(buildHand(GRIPS[ids[i]], skin))
     })
