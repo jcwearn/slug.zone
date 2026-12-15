@@ -148,7 +148,11 @@ export function buildSaw(skin: Skin): {
 } {
   const group = new THREE.Group()
   // The handle and motor are plain black; the shared iron skin is mottled grey.
+  // The blade is steel grey, darker than the chrome teeth, so it still shows
+  // against a dark corridor.
   const black = new THREE.MeshLambertMaterial({ color: 0x0a0a0c })
+  const edge = new THREE.MeshLambertMaterial({ color: 0x3a3e44 })
+  const steel = new THREE.MeshLambertMaterial({ color: 0x6a7078 })
   // Motor, low behind the arch so an opening shows under its top bar.
   add(group, box(0.1, 0.05, 0.1), black, 0.04, -0.3, 0.06)
 
@@ -160,19 +164,22 @@ export function buildSaw(skin: Skin): {
     add(group, new THREE.SphereGeometry(0.024, 10, 8), black, side * half, top, 0.17)
   }
   add(group, box(2 * half, 0.03, 0.04), black, 0, top + 0.016, 0.17)
+  // The photos show a thin grey top edge and a small plate in the bar's middle.
+  add(group, box(2 * half, 0.006, 0.01), edge, 0, top + 0.034, 0.186)
+  add(group, box(0.05, 0.024, 0.006), edge, 0, top + 0.016, 0.192)
 
   // The bar runs away from the eye on its edge, from behind the arch's right
   // side: a thin dark strip, its chain's teeth spaced so the gaps show.
   const bx = 0.15
-  add(group, box(0.016, 0.1, 0.42), black, bx, -0.1, -0.06)
-  add(group, tube(0.05, 0.016, 0.05, 12), black, bx, -0.1, -0.27).rotation.x = Math.PI / 2
+  add(group, box(0.016, 0.1, 0.42), steel, bx, -0.1, -0.06)
+  add(group, tube(0.05, 0.016, 0.05, 12), steel, bx, -0.1, -0.27).rotation.x = Math.PI / 2
 
   const runs = [new THREE.Group(), new THREE.Group()]
   // A three-sided cone standing on the edge is one tooth; both edges carry a run.
   const tooth = new THREE.ConeGeometry(0.025, 0.05, 3)
   for (const [i, run] of runs.entries()) {
     const side = i === 0 ? 1 : -1
-    // Stops at the bar's end, 0.27 behind the arch's far side.
+    // Stops at the bar's end: the nose is at z -0.27, the arch's far side at 0.15.
     for (let n = -1; n < 3; n++) {
       const t = add(run, tooth, skin('chrome'), bx, -0.1 + side * 0.065, -0.1 - n * TOOTH_PITCH)
       if (side < 0) t.rotation.x = Math.PI
