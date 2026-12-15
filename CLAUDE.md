@@ -253,6 +253,27 @@ refusing to shoot, turning the most dangerous thing in the room into a free
 kill. Armour is likewise applied at the shot rather than in `damage`, because
 it is the only rule that depends on where the shot came from.
 
+**Every hit that costs the player health goes through one path in main.ts.**
+`showHit` plays the sound and calls `strike` (`player/blow.ts`), which starts
+the red fade, the 0.5 s hurt portrait and the view kick together; `hitPlayer`
+is `damagePlayer` followed by it, for what lands in main.ts (globs, your own
+Salt Lick blast), and the creature update's `hurt` events go straight to
+`showHit` because `updateCreatures` has already taken the health. A new kind of
+damage calls one of those two, and carries WHERE it came from: a creature's
+position, a glob's line (`vx`, `vz` on its `hit` outcome) or the blast's landing
+point. Calling `damagePlayer` and playing a grunt yourself is how an attack ends
+up heard and never seen, which is the bug this was built to end.
+
+The fade (`ui/faint.ts`, drawn in `engine/quantize.ts`'s palette pass so the
+world and the held hand lose colour and the crosshair, map, plates and bar never
+do) keeps its WORLD bearing and is laid against where the player faces each
+frame in `RetroRenderer.setHurt`: ahead is the top, behind the bottom.
+`shutAt` is the same drawing in TypeScript for the tests, so a change to one is
+a change to the other. `HIT_STRENGTH` is the one strength number. The kick
+(`hitKick` in `weapons/feel.ts`) is picture only, never moves the aim and is off
+under `prefers-reduced-motion`, where the fade stays. Death, restart, the tally
+and a new level all `clearHurt` and reset the feel.
+
 **Every shot fired goes through `makeNoise`**, hit or miss, and a dry trigger
 does not. A new weapon needs a `noise`, and a new creature type needs a call in
 `CALLS` in `audio/sfx.ts`. A new move needs its sound in `TELLS` there.
