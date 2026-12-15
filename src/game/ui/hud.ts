@@ -53,9 +53,9 @@ export const ICON_X = 3
 export const FIGURE_RIGHT = 3
 const FIGURE_Y = WELL_Y + 8
 
-export const SLOT_WIDTH = 10
-export const SLOT_PITCH = 11
-export const SLOTS = 5
+export const SLOT_WIDTH = 8
+export const SLOT_PITCH = 9
+export const SLOTS = 6
 export const CLUTCH_GAP = 3
 const CLUTCH_Y = WELL_Y + 17
 
@@ -248,7 +248,7 @@ export class Hud {
       const box = { x: left + (slot - 1) * SLOT_PITCH, y: WELL_Y + 3, w: SLOT_WIDTH, h: 11 }
       if (slot === held) fill(ctx, box, LIT)
       const colour = slot === held ? css(RAMPS.murk[1]) : owned.has(slot) ? LIT : css(RAMPS.murk[6])
-      drawText(ctx, `${slot}`, box.x + 3, box.y + 2, colour)
+      drawText(ctx, `${slot}`, box.x + 2, box.y + 2, colour)
     }
 
     // Clutches still to salt, on a level that has them.

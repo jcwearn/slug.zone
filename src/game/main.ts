@@ -45,6 +45,7 @@ import { isAlive, shrivelled } from './enemies/fsm.ts'
 import { nearestHit, verticalAutoAim, type HitCandidate } from './enemies/hitscan.ts'
 import { Droplets } from './weapons/droplets.ts'
 import { landBlocks } from './weapons/blast.ts'
+import { cut } from './weapons/melee.ts'
 import { BlockRenderer } from './weapons/blockrender.ts'
 import { WEAPONS } from './weapons/definitions.ts'
 import { DropletRenderer } from './weapons/dropletrender.ts'
@@ -88,6 +89,7 @@ import {
   playDeath,
   playHurt,
   playSaltBlast,
+  setSawMotor,
   playSplat,
   playSpit,
   playSwitch,
@@ -609,6 +611,49 @@ function spray(weapon: WeaponDef, angles: number[]): void {
   }
 }
 
+/** Seconds the saw's motor stays under load after its last bite lands. */
+const LOAD_HOLD = 0.15
+let sawLoad = 0
+
+/** One bite of a cutting weapon: chips off what it touches, and the sound of it giving. */
+function bite(weapon: WeaponDef): void {
+  const cuts = cut(
+    weapon,
+    world.level,
+    player,
+    world.live.map((l) => l.enemy),
+    rng,
+  )
+  if (cuts.length > 0) sawLoad = LOAD_HOLD
+  for (const { enemy, killed, turned } of cuts) {
+    const away = Math.hypot(player.x - enemy.x, player.z - enemy.z) || 1
+    // Chips, not the white flash: see `WeaponDef.flash`.
+    tracers.emitImpact(
+      enemy.x * world.s,
+      world.space.eyeY(enemy.def.height * 0.5),
+      enemy.z * world.s,
+      (player.x - enemy.x) / away,
+      (player.z - enemy.z) / away,
+      rng,
+      weapon.grain,
+      turned ? 3 : 6,
+    )
+    if (killed) {
+      if (enemy.mind.gibbed) playGib()
+      else playSquelch(rng())
+    } else if (turned) playRicochet()
+  }
+}
+
+/** Idle, rev and load for the saw's motor, from what the trigger and the creatures are doing. */
+function runMotor(dt: number): void {
+  const up = arsenal.current === 'saltsaw' && arsenal.phase !== 'lowering'
+  sawLoad = Math.max(0, sawLoad - dt)
+  if (!up) return setSawMotor(null)
+  const revs = Math.min(1, arsenal.spin / WEAPONS.saltsaw.spinUp)
+  setSawMotor({ revs, load: sawLoad > 0 ? 1 : 0 })
+}
+
 /** Throw a salt block. It does its damage where it comes down. */
 function lob(weapon: WeaponDef): void {
   const shooter = {
@@ -724,10 +769,12 @@ new Loop({
     const gate = health.dead ? 'death' : won ? 'win' : input.isEngaged ? null : 'title'
     screen.showGate(gate, dt, gate === 'death' || gate === 'win' ? runSummary() : null)
     viewmodel.showInPlay(gate === null && !tally)
-    if (!input.isEngaged) return
+    if (!input.isEngaged) return setSawMotor(null)
 
     // One tick behind whatever changed it, so no other path has to remember to.
     cueMusic()
+
+    if (health.dead || tally) setSawMotor(null)
 
     if (health.dead) {
       session.phase = 'dead'
@@ -887,7 +934,8 @@ new Loop({
           player.z,
           result.def!.noise,
         )
-        if (result.def!.lob) lob(result.def!)
+        if (result.def!.melee) bite(result.def!)
+        else if (result.def!.lob) lob(result.def!)
         else if (result.def!.droplet) spray(result.def!, result.angles!)
         else resolveVolley(result.def!, result.angles!)
         viewmodel.onFire(result.def!)
@@ -897,7 +945,8 @@ new Loop({
         else if (result.def!.id === 'sprinkler') playSprinklerTick(rng())
         else if (result.def!.id === 'icemelter') playBrineSpray(rng())
         else if (result.def!.id === 'saltlick') playLob()
-        else playSaltBlast(rng())
+        // The saw's sound is its motor, which `runMotor` holds.
+        else if (!result.def!.melee) playSaltBlast(rng())
         // Semi-automatic: drop the held flag so the shot needs a fresh click.
         if (!result.def!.automatic) input.releaseFire()
       } else if (result.reason === 'no-ammo') {
@@ -905,6 +954,8 @@ new Loop({
         input.releaseFire()
       }
     }
+
+    runMotor(dt)
 
     // Before the creature pass, like the shots above, so that a droplet's
     // kill is still marked when its death is read.

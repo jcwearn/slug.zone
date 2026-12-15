@@ -8,7 +8,17 @@ import { targetable, type Enemy } from '../enemies/enemy.ts'
 import { isAlive } from '../enemies/fsm.ts'
 import { cellOf, roomOf } from '../enemies/paths.ts'
 import { route } from './route.ts'
-import { facing, openAhead, shoot, STEP, type SimWorld, type Tick } from './world.ts'
+import { gapTo } from '../weapons/melee.ts'
+import {
+  closeIn,
+  facing,
+  openAhead,
+  shoot,
+  SPIN_LEAD,
+  STEP,
+  type SimWorld,
+  type Tick,
+} from './world.ts'
 
 /**
  * The stand-ins for a person at the keyboard. None of them draws at random:
@@ -39,6 +49,8 @@ const NEST_REACH = 5
 /** What the bot reaches for the Ice Melter against, and from how near. */
 const BRINE_FOR = new Set(['slimebloat', 'shellback'])
 const MELTER_REACH = 5.5
+/** The bot walks up to a Shellback inside this many cells to cut it, edge to edge. */
+const SAW_APPROACH = 4
 /** Past this far a creature in the open is left alone, cells. */
 const ENGAGE_RANGE = 12
 /** Ticks between plans. */
@@ -67,7 +79,7 @@ function aimAt(world: SimWorld, target: Enemy): number {
  * Face the nearest creature in sight and fire at it. Perfect aim, which is why
  * the damage a player here takes is a floor on what a level costs.
  */
-function engage(world: SimWorld): Enemy | undefined {
+function engage(world: SimWorld, held?: Set<Action>): Enemy | undefined {
   const seen = inSight(world)
   const threat = seen[0]
   if (!threat) return undefined
@@ -90,25 +102,45 @@ function engage(world: SimWorld): Enemy | undefined {
     (group || threat.def.id === 'matriarch') &&
     distance > LICK_NEAREST &&
     distance <= WEAPONS.saltlick.range
+  // The saw goes through a shell, open or shut, so it is what a player who can
+  // walk up to a Shellback reaches for. A player held where it stands only cuts
+  // what comes to it.
+  const sawable =
+    arsenal.owned.has('saltsaw') &&
+    threat.def.id === 'shellback' &&
+    gapTo(world.player, threat) <= (held ? SAW_APPROACH : SPIN_LEAD)
   selectWeapon(
     arsenal,
     blow && loaded('saltlick')
       ? 'saltlick'
       : swarm && loaded('sprinkler')
         ? 'sprinkler'
-        : soak && loaded('icemelter')
-          ? 'icemelter'
-          : close && loaded('grinder')
-            ? 'grinder'
-            : 'saltshaker',
+        : sawable
+          ? 'saltsaw'
+          : soak && loaded('icemelter')
+            ? 'icemelter'
+            : close && loaded('grinder')
+              ? 'grinder'
+              : 'saltshaker',
   )
   // A player does not spray at something past where the brine lands, nor lob a
   // block at their own feet.
   const weapon = WEAPONS[arsenal.current]
   const reaches = !weapon.droplet || distance <= weapon.range
   const safe = !weapon.lob || distance > LICK_NEAREST
-  if (reaches && safe) shoot(world, { autoAim: true, behind: threat })
+  // A cutter shoots only once close, but starts the chain a step early.
+  const cutting = weapon.melee ? closeIn(world, threat, held).cutting : true
+  if (reaches && safe && cutting) shoot(world, { autoAim: true, behind: threat })
   return threat
+}
+
+/**
+ * Whether a cutter has its hands on a creature, and so is walking at it rather
+ * than along its path: a switch to the saw counts from the moment it begins.
+ */
+function walkingAt(world: SimWorld, threat: Enemy | undefined): boolean {
+  const { arsenal } = world
+  return Boolean(threat) && WEAPONS[arsenal.pending ?? arsenal.current].melee !== null
 }
 
 /**
@@ -242,8 +274,8 @@ function bot(): Tester {
       }
       replan--
       walk.unstick(world, held)
-      const threat = engage(world)
-      walk.steer(world, held, Boolean(threat))
+      const threat = engage(world, held)
+      if (!walkingAt(world, threat)) walk.steer(world, held, Boolean(threat))
       openAhead(world)
       return held
     },
@@ -322,8 +354,8 @@ function explore(): Tester {
       }
       replan--
       walk.unstick(world, held)
-      const threat = engage(world)
-      walk.steer(world, held, Boolean(threat))
+      const threat = engage(world, held)
+      if (!walkingAt(world, threat)) walk.steer(world, held, Boolean(threat))
       openAhead(world)
       return held
     },
@@ -422,8 +454,8 @@ function script(steps: ScriptStep[]): Tester {
         }
         if (spent > STEP_LIMIT) return fail('did not get there')
         walk.unstick(world, held)
-        const threat = step.fight ? engage(world) : undefined
-        walk.steer(world, held, Boolean(threat))
+        const threat = step.fight ? engage(world, held) : undefined
+        if (!walkingAt(world, threat)) walk.steer(world, held, Boolean(threat))
         openAhead(world)
       } else if ('face' in step) {
         player.yaw = facing(player.x, player.z, step.face[0], step.face[1])
@@ -437,7 +469,13 @@ function script(steps: ScriptStep[]): Tester {
       } else if ('fire' in step) {
         const target = step.at === 'nearest' ? inSight(world)[0] : undefined
         if (target) aimAt(world, target)
-        if (step.at !== 'nearest' || target) shoot(world, { autoAim: true })
+        // A cutter walks up to what it was told to fire at, and holds the
+        // trigger only once the chain can reach it.
+        const closed =
+          target && WEAPONS[arsenal.current].melee ? closeIn(world, target, held) : null
+        if (step.at !== 'nearest' || (target && closed?.cutting !== false)) {
+          shoot(world, { autoAim: true })
+        }
         if (spent >= step.fire) next()
       } else if ('weapon' in step) {
         const weapon = WEAPONS[step.weapon]

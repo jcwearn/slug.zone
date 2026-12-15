@@ -34,9 +34,11 @@ beforeEach(() => {
 })
 
 describe('starting state', () => {
-  it('starts with the salt shaker and nothing else', () => {
+  // The approved roguelike plan: the salt saw is carried from the start of
+  // every run, beside the Salt Shaker, which is what the player holds.
+  it('starts holding the salt shaker, with the salt saw beside it', () => {
     expect(arsenal.current).toBe('saltshaker')
-    expect([...arsenal.owned]).toEqual(['saltshaker'])
+    expect([...arsenal.owned]).toEqual(['saltshaker', 'saltsaw'])
   })
 
   it('can always fire the salt shaker, because it takes no ammo', () => {
@@ -177,12 +179,18 @@ describe('weapon switching', () => {
     expect(arsenal.current).toBe('grinder')
 
     expect(cycleWeapon(arsenal, 1)).toBe(true)
+    advance(arsenal, LOWER_TIME + WEAPONS.saltsaw.raiseTime + STEP)
+    expect(arsenal.current).toBe('saltsaw')
+
+    expect(cycleWeapon(arsenal, 1)).toBe(true)
     advance(arsenal, LOWER_TIME + WEAPONS.saltshaker.raiseTime + STEP)
     expect(arsenal.current).toBe('saltshaker')
   })
 
   it('does not cycle with only one weapon', () => {
-    expect(cycleWeapon(createArsenal(), 1)).toBe(false)
+    const lone = createArsenal()
+    lone.owned.delete('saltsaw')
+    expect(cycleWeapon(lone, 1)).toBe(false)
   })
 })
 

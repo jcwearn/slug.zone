@@ -39,7 +39,8 @@ export const LOWER_TIME = 0.14
 
 export function createArsenal(): Arsenal {
   return {
-    owned: new Set(['saltshaker']),
+    // The saw needs no ammo, so it is carried from the first tick of every run.
+    owned: new Set(['saltshaker', 'saltsaw']),
     ammo: { fine: 0, coarse: 0, brine: 0, licks: 0 },
     ammoMax: { fine: 200, coarse: 60, brine: 300, licks: 3 },
     current: 'saltshaker',

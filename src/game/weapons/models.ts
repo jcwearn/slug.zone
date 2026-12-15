@@ -127,3 +127,50 @@ export function buildLobber(skin: Skin): { group: THREE.Group; block: THREE.Mesh
   add(group, box(0.008, 0.024, 0.008), skin('brass'), 0, -0.064, 0.014)
   return { group, block }
 }
+
+/** Distance between one tooth and the next along the bar. */
+export const TOOTH_PITCH = 0.026
+
+/**
+ * The salt saw: a chainsaw on a pistol grip, its bar tipped with a chain of
+ * rock-salt teeth and a glass shaker standing on the motor to feed it.
+ *
+ * `chain` is the group of teeth, which `Viewmodel` slides along the bar by up
+ * to one pitch so the chain is seen to run; the teeth are the same every
+ * pitch, so the wrap is invisible.
+ */
+export function buildSaw(skin: Skin): { group: THREE.Group; chain: THREE.Group } {
+  const group = new THREE.Group()
+  add(group, box(0.085, 0.07, 0.17), skin('enamel'), 0, 0, 0.03)
+  // The shaker, upright on the motor with its perforated lid up.
+  add(group, tube(0.036, 0.04, 0.1), skin('glass'), 0, 0.085, 0.045)
+  add(group, tube(0.038, 0.038, 0.014), skin('chrome'), 0, 0.14, 0.045)
+  add(
+    group,
+    tube(0.026, 0.038, 0.02),
+    [skin('chrome'), skin('holes'), skin('chrome')],
+    0,
+    0.157,
+    0.045,
+  )
+
+  // The bar points away from the eye, as the Ice Melter's wand does.
+  add(group, box(0.014, 0.05, 0.27), skin('chrome'), 0, 0.005, -0.19)
+  add(group, tube(0.026, 0.026, 0.016, 10), skin('iron'), 0, 0.005, -0.325).rotation.x = Math.PI / 2
+
+  const chain = new THREE.Group()
+  const tooth = box(0.03, 0.012, 0.016)
+  for (let i = -1; i < 10; i++) {
+    for (const edge of [-1, 1]) {
+      add(chain, tooth, skin('lickblock'), 0, 0.005 + edge * 0.03, -0.07 - i * TOOTH_PITCH)
+    }
+  }
+  group.add(chain)
+
+  add(group, box(0.042, 0.13, 0.05), skin('darkwood'), 0, -0.1, 0.07).rotation.x = -0.28
+  add(group, box(0.012, 0.008, 0.05), skin('iron'), 0, -0.07, 0.02)
+  add(group, box(0.012, 0.04, 0.008), skin('iron'), 0, -0.05, -0.005)
+  // A front hand guard, which is what a chainsaw has that no gun does.
+  add(group, box(0.1, 0.012, 0.012), skin('iron'), 0, 0.045, -0.05)
+  return { group, chain }
+}

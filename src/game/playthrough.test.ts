@@ -14,7 +14,7 @@ import { burstChain, burstDamage, spawnEnemy, targetable, type Enemy } from './e
 import { activeDef } from './enemies/fsm.ts'
 import { createTester, GRINDER_REACH, LICK_NEAREST } from './sim/players.ts'
 import { arm, play as playOut, TIME_LIMIT } from './sim/run.ts'
-import { advance, buildSim, createSim, facing, shoot } from './sim/world.ts'
+import { advance, buildSim, closeIn, createSim, facing, shoot } from './sim/world.ts'
 
 /**
  * Play each level to the exit, headlessly, through the real systems.
@@ -172,12 +172,14 @@ function duel(
     )
     held.clear()
     held.add(Math.floor(world.t / 3) % 2 === 0 ? 'left' : 'right')
-    if (distanceTo(nearest) > start) held.add('forward')
-
     selectWeapon(arsenal, pick(arsenal, distanceTo(nearest)))
     const def = WEAPONS[arsenal.current]
+    // A cutter walks up to its target and holds the trigger once the chain can
+    // reach; everything else walks back in if pushed past where it started.
+    const cutting = def.melee ? closeIn(world, nearest, held).cutting : null
+    if (!def.melee && distanceTo(nearest) > start) held.add('forward')
     // A player does not spray at something past where the brine lands.
-    if (!def.droplet || distanceTo(nearest) <= def.range) {
+    if (cutting ?? (!def.droplet || distanceTo(nearest) <= def.range)) {
       shoot(world, { autoAim: false, behind: behind ? nearest : undefined })
     }
     // A brood joins the fight, which is not over until it is dead too.
@@ -296,7 +298,10 @@ describe('the Ice Melter against what it is for', () => {
     // From past the brine's reach the melter waits for the Shellback to walk
     // in, and a salt block that catches its flank on the way gets there first.
     const outranged = start > WEAPONS.icemelter.range
-    for (const rival of rivals.filter((w) => !(outranged && w === 'saltlick'))) {
+    // The salt saw is left out, as the approved roguelike plan says: it cuts
+    // through a shell, open or shut, and kills a Shellback in about a third of
+    // the time, so the melter is compared with the other guns only.
+    for (const rival of rivals.filter((w) => w !== 'saltsaw' && !(outranged && w === 'saltlick'))) {
       expect(melter, rival).toBeLessThan(score(rival, 'shellback', start))
     }
   })

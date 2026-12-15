@@ -641,12 +641,16 @@ export function hitEnemy(
   fromX: number,
   fromZ: number,
   rng: () => number,
+  how: { through?: boolean; flash?: boolean } = {},
 ): void {
   if (!isAlive(enemy.mind)) return
-  const plated = onPlating(enemy, fromX, fromZ)
+  // A cut that `through` plating is not on it: it neither counts towards
+  // shutting a shell nor is turned away by one.
+  const plated = !how.through && onPlating(enemy, fromX, fromZ)
   damage(enemy.mind, enemy.def, amount, rng)
-  // A shot that a shut shell turned away shows nothing.
-  if (amount > 0) enemy.hitAge = 0
+  // A shot that a shut shell turned away shows nothing, and a saw throws chips
+  // instead: ten flashes a second would hold the creature solid white.
+  if (amount > 0 && how.flash !== false) enemy.hitAge = 0
   if (plated) strikePlating(enemy)
   if (enemy.def.habit?.kind === 'sniper') enemy.flinched = { x: fromX, z: fromZ }
   // Being hit says where it was fired from.

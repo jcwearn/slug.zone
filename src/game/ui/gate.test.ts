@@ -43,6 +43,7 @@ describe('the title and death screens', () => {
       '3 SPRINKLER',
       '4 ICE MELTER',
       '5 SALT LICK',
+      '6 SALT SAW',
       'WHEEL SWAP',
       'M MUSIC',
       '[ ] VOLUME',

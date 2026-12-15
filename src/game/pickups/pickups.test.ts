@@ -83,6 +83,18 @@ describe('collect', () => {
     expect(into.arsenal.ammo.coarse).toBe(8)
   })
 
+  // The approved roguelike plan: the saw needs no ammo, so lifting one is
+  // worth a weapon and nothing else, and a second is refused.
+  it('gives the salt saw without any rounds, and refuses a second', () => {
+    const into = target()
+    into.arsenal.owned.delete('saltsaw')
+    const before = { ...into.arsenal.ammo }
+    expect(collect(ITEMS.saltsaw, into)).toEqual({ taken: true, message: 'GOT THE SALT SAW' })
+    expect(into.arsenal.owned.has('saltsaw')).toBe(true)
+    expect(into.arsenal.ammo).toEqual(before)
+    expect(collect(ITEMS.saltsaw, into).taken).toBe(false)
+  })
+
   it('takes a duplicate weapon for its ammo alone', () => {
     const into = target()
     collect(ITEMS.grinder, into)

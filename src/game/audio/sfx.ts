@@ -955,3 +955,55 @@ export function playBoom(variation = 0): void {
   thump.start(now)
   thump.stop(now + 0.57)
 }
+
+/** The saw's motor, one voice that lives for as long as the saw is up. */
+let motor: {
+  osc: OscillatorNode
+  rasp: OscillatorNode
+  gain: GainNode
+  tone: BiquadFilterNode
+} | null = null
+
+/**
+ * Run the saw's motor. `revs` is 0 at idle and 1 with the chain at full speed;
+ * `load` is 1 while it is biting a creature and drops the pitch, which is what
+ * says the cut is landing. `null` puts it away.
+ *
+ * A held note rather than a sound per bite: ten a second would stack ten
+ * motors. Parameters glide with a time constant so the pitch swoops rather
+ * than steps, and the voice stays up at silence rather than being stopped and
+ * rebuilt each time the saw is put away.
+ */
+export function setSawMotor(state: { revs: number; load: number } | null): void {
+  const a = audio()
+  if (!a) return
+  const { ac, out, now } = a
+  if (!motor) {
+    if (!state) return
+    const osc = ac.createOscillator()
+    osc.type = 'sawtooth'
+    // A second, sharper voice a fifth up, which is the chain rather than the motor.
+    const rasp = ac.createOscillator()
+    rasp.type = 'square'
+    const tone = ac.createBiquadFilter()
+    tone.type = 'lowpass'
+    const gain = ac.createGain()
+    gain.gain.value = 0
+    osc.connect(tone)
+    rasp.connect(tone)
+    tone.connect(gain).connect(out)
+    osc.start()
+    rasp.start()
+    motor = { osc, rasp, gain, tone }
+  }
+  const { osc, rasp, gain, tone } = motor
+  if (!state) {
+    gain.gain.setTargetAtTime(0, now, 0.04)
+    return
+  }
+  const pitch = (55 + state.revs * 55) * (1 - state.load * 0.3)
+  osc.frequency.setTargetAtTime(pitch, now, 0.05)
+  rasp.frequency.setTargetAtTime(pitch * 1.5, now, 0.05)
+  tone.frequency.setTargetAtTime(500 + state.revs * 700 - state.load * 250, now, 0.05)
+  gain.gain.setTargetAtTime(0.1 + state.revs * 0.1 + state.load * 0.05, now, 0.05)
+}

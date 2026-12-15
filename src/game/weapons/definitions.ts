@@ -45,6 +45,7 @@ export const WEAPONS: Record<string, WeaponDef> = {
     droplet: null,
     noise: 10,
     lob: null,
+    melee: null,
   },
 
   grinder: {
@@ -84,6 +85,7 @@ export const WEAPONS: Record<string, WeaponDef> = {
     droplet: null,
     noise: 14,
     lob: null,
+    melee: null,
   },
 
   sprinkler: {
@@ -127,6 +129,7 @@ export const WEAPONS: Record<string, WeaponDef> = {
     // Ten a second is heard past one Shaker shot, short of the Grinder.
     noise: 12,
     lob: null,
+    melee: null,
   },
 
   icemelter: {
@@ -168,6 +171,7 @@ export const WEAPONS: Record<string, WeaponDef> = {
     // A hiss, heard about as far as the spray reaches.
     noise: 6,
     lob: null,
+    melee: null,
   },
 
   saltlick: {
@@ -209,6 +213,52 @@ export const WEAPONS: Record<string, WeaponDef> = {
     lob: { speed: 32, gravity: 4, radius: 2.5 },
     // The boom, heard farther than the Grinder.
     noise: 16,
+    melee: null,
+  },
+
+  saltsaw: {
+    id: 'saltsaw',
+    name: 'Salt Saw',
+    slot: 6,
+    // Cuts with the teeth and a shaker on the motor; nothing to run out of,
+    // so it cannot be starved of the one thing it is for.
+    ammo: null,
+    ammoPerShot: 0,
+    // Six ticks: seven damage a bite, seventy a second to one creature.
+    cooldown: 0.1,
+    // The chain has to come up to speed before it bites.
+    spinUp: 0.25,
+    bloom: null,
+    pellets: 1,
+    spread: 0,
+    damage: 7,
+    // The reach, which `melee` is what reads. Kept equal so range means
+    // something on every weapon.
+    range: 1,
+    falloff: 1,
+    automatic: true,
+    raiseTime: 0.35,
+    recoil: { kick: 0.3, recover: 14, climb: 0 },
+    shake: { pixels: 1, seconds: 0.08 },
+    // No flash: the bite throws chips off the creature, and ten flashes a
+    // second would hold it solid white.
+    flash: { size: 0, colour: 0xfff4c0 },
+    grain: {
+      size: 0.035,
+      count: 5,
+      travel: 0.1,
+      scatter: 0.2,
+      colour: 0xfdfbf0,
+      gravity: 12,
+      spill: 0,
+    },
+    knockback: 0,
+    crank: false,
+    droplet: null,
+    lob: null,
+    // As loud as the Grinder.
+    noise: 14,
+    melee: { reach: 1, arc: 0.5, sweep: false, through: true },
   },
 }
 

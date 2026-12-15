@@ -11,8 +11,10 @@ import {
   buildGrinder,
   buildLobber,
   buildMelter,
+  buildSaw,
   buildShaker,
   buildSprinkler,
+  TOOTH_PITCH,
   type Skin,
 } from './models.ts'
 
@@ -37,6 +39,10 @@ export class Viewmodel {
   private readonly head: THREE.Group
   private readonly melter: THREE.Group
   private readonly lobber: THREE.Group
+  private readonly saw: THREE.Group
+  private readonly chain: THREE.Group
+  private chainSpeed = 0
+  private chainPhase = 0
   /** The block sitting in the lobber's cradle, gone while it reloads. */
   private readonly loaded: THREE.Mesh
   private headSpeed = 0
@@ -70,12 +76,16 @@ export class Viewmodel {
     this.lobber = lobber.group
     this.loaded = lobber.block
     this.lobber.visible = false
-    const weapons = [this.shaker, this.grinder, this.sprinkler, this.melter, this.lobber]
+    const saw = buildSaw(skin)
+    this.saw = saw.group
+    this.chain = saw.chain
+    this.saw.visible = false
+    const weapons = [this.shaker, this.grinder, this.sprinkler, this.melter, this.lobber, this.saw]
     // How far each is tipped, and lifted where its grip would sit under the bar
     // or its head would show edge-on.
-    const tilts = [-0.35, -0.35, 0.55, 0.3, 0.12]
-    const lifts = [0, 0, -0.02, -0.012, 0.05]
-    const ids = ['saltshaker', 'grinder', 'sprinkler', 'icemelter', 'saltlick']
+    const tilts = [-0.35, -0.35, 0.55, 0.3, 0.12, 0.12]
+    const lifts = [0, 0, -0.02, -0.012, 0.05, 0.05]
+    const ids = ['saltshaker', 'grinder', 'sprinkler', 'icemelter', 'saltlick', 'saltsaw']
     weapons.forEach((weapon, i) => {
       weapon.rotation.x = tilts[i]
       weapon.position.y = lifts[i]
@@ -124,7 +134,8 @@ export class Viewmodel {
   }
 
   onFire(def: WeaponDef): void {
-    this.flashTimer = FLASH_TIME
+    // A weapon with no flash throws something else off instead.
+    this.flashTimer = def.flash.size > 0 ? FLASH_TIME : 0
     this.kick = def.recoil.kick
     this.recover = def.recoil.recover
     ;(this.flash.material as THREE.MeshBasicMaterial).color.setHex(def.flash.colour)
@@ -136,6 +147,7 @@ export class Viewmodel {
     this.sprinkler.visible = arsenal.current === 'sprinkler'
     this.melter.visible = arsenal.current === 'icemelter'
     this.lobber.visible = arsenal.current === 'saltlick'
+    this.saw.visible = arsenal.current === 'saltsaw'
     // Back in the cradle halfway through the cooldown, if there is one left.
     this.loaded.visible = arsenal.ammo.licks > 0 && arsenal.cooldown < WEAPONS.saltlick.cooldown / 2
 
@@ -147,6 +159,14 @@ export class Viewmodel {
       this.headSpeed *= Math.exp(-HEAD_DRAG * dt)
     }
     this.head.rotation.y += this.headSpeed * dt
+
+    // The chain idles at a crawl, comes up with the trigger and coasts down.
+    if (arsenal.current === 'saltsaw') {
+      const revs = arsenal.spin > 0 ? Math.min(1, arsenal.spin / WEAPONS.saltsaw.spinUp) : 0
+      this.chainSpeed = CHAIN_IDLE + (CHAIN_SPEED - CHAIN_IDLE) * revs
+    }
+    this.chainPhase = (this.chainPhase + this.chainSpeed * dt) % TOOTH_PITCH
+    this.chain.position.z = this.chainPhase
 
     this.flashTimer = Math.max(0, this.flashTimer - dt)
     this.flash.visible = this.flashTimer > 0
@@ -223,6 +243,9 @@ const GRINDER_MUZZLE = new THREE.Vector3(0, 0.16, 0)
 const SPRINKLER_MUZZLE = new THREE.Vector3(0, 0.12, -0.03)
 const MELTER_MUZZLE = new THREE.Vector3(0, 0.122, -0.18)
 const LOBBER_MUZZLE = new THREE.Vector3(0, 0.1, -0.08)
+/** How fast the saw's chain runs along its bar, model units a second. */
+const CHAIN_IDLE = 0.04
+const CHAIN_SPEED = 0.9
 /** Radians a second at full spin, short of a turn per frame so it reads as turning. */
 const HEAD_SPEED = 17
 /** How fast the head loses that once the trigger is let go, per second. */
@@ -247,4 +270,5 @@ export const GRIPS: Record<string, Grip> = {
   sprinkler: { x: 0, y: -0.06, z: 0, radius: 0.022 },
   icemelter: { x: 0, y: -0.07, z: 0.01, radius: 0.062 },
   saltlick: { x: 0, y: -0.12, z: 0.062, radius: 0.028 },
+  saltsaw: { x: 0, y: -0.115, z: 0.07, radius: 0.028 },
 }
