@@ -177,14 +177,14 @@ export function drawReplay(level: Level, run: Run): string {
         ]
       : []),
     ...numbers(run.creatures),
-    ...run.rooms.map((room) =>
-      label(
-        room.x * CELL + 2,
-        room.z * CELL + HEADER + 11,
-        INK.faint,
-        room.name.replace('room ', 'R'),
-      ),
-    ),
+    ...run.rooms.map((room) => {
+      // Stepped up off the start dot, which sits in its room's first cell.
+      const start = run.trail[0]
+      const under =
+        start && Math.floor(start[0]) === room.x && Math.floor(start[1]) === room.z ? CELL / 2 : 0
+      const y = room.z * CELL + HEADER + 11 - under
+      return label(room.x * CELL + 2, y, INK.faint, room.name.replace('room ', 'R'))
+    }),
     ...roster(run.creatures, map + 10),
     '</svg>',
     '',
