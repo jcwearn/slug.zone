@@ -5,7 +5,7 @@ import { buildDoors } from './doors.ts'
 import { buildLevelBuffers } from './geometry.ts'
 import { parseLevel } from './level.ts'
 import { LEVELS } from './levels/index.ts'
-import { TEXTURE_KEYS } from '../engine/textures.ts'
+import { SECRET, TEXTURE_KEYS } from '../engine/textures.ts'
 
 // Named after the key asked for, which is all these tests read; the real one
 // needs a 2D canvas.
@@ -52,7 +52,9 @@ describe('level themes', () => {
         >
         // Against what the geometry drew, so a panel that skipped its level's
         // theme matches no wall around it.
-        expect([...buildLevelBuffers(level).keys()], level.id).toContain(mesh.material.map?.name)
+        const leaf = mesh.material.map?.name ?? ''
+        expect(leaf.startsWith(SECRET), level.id).toBe(true)
+        expect([...buildLevelBuffers(level).keys()], level.id).toContain(leaf.slice(SECRET.length))
       })
     }
     expect(secrets).toBeGreaterThan(0)

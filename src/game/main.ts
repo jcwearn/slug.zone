@@ -16,9 +16,10 @@ import { ScreenLayer, type Notice } from './ui/screen.ts'
 import type { Expression } from './ui/face.ts'
 import { collect, pickupsTouching, resetPickups } from './pickups/pickups.ts'
 import { posePickup } from './pickups/render.ts'
-import { LIME } from './data/palette.ts'
+import { LIME, RAMPS } from './data/palette.ts'
 import { resetDoors, tickDoors, tryOpen, unseal, useHint, useTarget } from './world/doors.ts'
 import { resetExplored, revealFrom } from './world/explored.ts'
+import { Reveal } from './world/reveal.ts'
 import { atExit, createSession, finishLevel, tickRun } from './session.ts'
 import { createTally, pressTally, snapTally, stepTally, type Tally } from './ui/tally.ts'
 import { browserStorage, loadRecords, recordTime, saveRecords } from './save/scores.ts'
@@ -111,6 +112,7 @@ if (!canvas) throw new Error('#viewport canvas missing')
 const LIME_TEXT = `#${LIME.toString(16).padStart(6, '0')}`
 /** A refusal reads in the same red the status bar warns in. */
 const LOCKED_TEXT = '#c8341a'
+const GOLD_TEXT = `#${RAMPS.lamp[5].toString(16).padStart(6, '0')}`
 
 const view = new RetroRenderer(canvas)
 const overlay = document.querySelector<HTMLElement>('#gate')
@@ -120,6 +122,9 @@ const lantern = lightWorld(view.scene)
 
 const tracers = new Tracers()
 view.scene.add(tracers.mesh)
+
+const reveal = new Reveal()
+view.scene.add(reveal.light)
 
 const droplets = new Droplets()
 const dropletRenderer = new DropletRenderer(droplets.items.length)
@@ -311,6 +316,7 @@ function beginLevel(): void {
   droplets.clear()
   blocks.clear()
   blockRenderer.clear()
+  reveal.clear()
   calmMusic()
   notice = { text: '', colour: '' }
   noticeTimer = 0
@@ -820,8 +826,9 @@ new Loop({
         playDoor()
         if (result.door?.secret) {
           session.secrets++
-          say('A SECRET IS REVEALED', LIME_TEXT)
+          say(`SECRET FOUND ${session.secrets} OF ${session.secretsTotal}`, GOLD_TEXT)
           playSecret()
+          reveal.burst(world.level, result.door, player, tracers, rng)
         }
       } else if (result.outcome === 'sealed') {
         // No notice: the line under the crosshair is already saying why.
@@ -999,7 +1006,7 @@ new Loop({
       posePickup(world.pickupViews[i], world.pickups[i], world.s, world.level.wallHeight, itemClock)
     }
     world.doorViews.sync(world.doors, world.level)
-    world.exitViews.update(dt)
+    world.exitViews.update(dt, world.doors)
 
     // After the doors, so a door opened this frame charts what it opened onto
     // rather than waiting for the player to take another step.
@@ -1023,6 +1030,7 @@ new Loop({
     viewmodel.update(arsenal, dt, player.bobPhase, moving)
     tickFeel(feel, dt)
     tracers.update(dt)
+    reveal.update(dt)
     globRenderer.sync(globs, world.s)
     dropletRenderer.sync(droplets)
     blockRenderer.update(blocks, dt)

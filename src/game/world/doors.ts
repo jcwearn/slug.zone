@@ -69,8 +69,8 @@ export function buildDoors(level: Level): Door[] {
         openness: 0,
       })
     } else if (cell.secretWall) {
-      // The secret keeps the texture of the wall it is hiding among. That is
-      // the entire disguise -- a secret you can see is not one.
+      // The secret keeps the texture of the wall it is hiding among: the leaf
+      // is painted from it, with only a faint tell added.
       doors.push({
         x: cell.x,
         z: cell.z,

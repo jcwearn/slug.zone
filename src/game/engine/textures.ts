@@ -371,6 +371,48 @@ const crate: Painter = (put) => {
   }
 }
 
+/** Texture rows a secret leaf's courses sit below the wall's beside it. */
+const SLIP = 3
+
+/**
+ * A secret leaf: the wall it hides among, given away only up close by a dark
+ * seam down each edge, courses out of line with the wall beside them, and
+ * scrapes where hands have pushed at it.
+ */
+const secretTell =
+  (base: Painter): Painter =>
+  (put) => {
+    const under = new Array<[RampName, number]>(SIZE * SIZE)
+    base((x, y, ramp, step) => {
+      const at = (((y % SIZE) + SIZE) % SIZE) * SIZE + (((x % SIZE) + SIZE) % SIZE)
+      // Clamped here, so a step taken from it below starts from what was drawn.
+      under[at] = [ramp, Math.max(0, Math.min(7, Math.round(step)))]
+    })
+    const slipped = (x: number, y: number) => under[Math.max(0, y - SLIP) * SIZE + x]
+    const shade = (x: number, y: number, by: number) => {
+      const [ramp, step] = slipped(x, y)
+      put(x, y, ramp, step + by)
+    }
+
+    for (let y = 0; y < SIZE; y++) {
+      for (let x = 1; x < SIZE - 1; x++) shade(x, y, 0)
+      put(0, y, 'murk', 0)
+      put(SIZE - 1, y, 'murk', 0)
+      shade(1, y, -1)
+      shade(SIZE - 2, y, -1)
+    }
+    // Rows 36 to 46 are between knee and shoulder on a wall four units high.
+    for (let i = 0; i < 16; i++) {
+      const x = 16 + Math.floor(hash(i, 101) * 30)
+      const y = 36 + Math.floor(hash(i, 102) * 8)
+      const length = 2 + Math.floor(hash(i, 103) * 3)
+      for (let t = 0; t < length; t++) {
+        shade(x + t, y + (t >> 1), 1)
+        shade(x + t, y + (t >> 1) + 1, -1)
+      }
+    }
+  }
+
 const METAL = plating({ plate: 'steel', streak: 'rust', streakStep: 2 })
 const BRICK = brickwork({ face: 'brick', mortar: 'stone', growth: 'moss', growthStep: 2.6 })
 
@@ -394,6 +436,9 @@ const PAINTERS: Record<string, Painter> = {
 
 export const TEXTURE_KEYS: readonly string[] = Object.keys(PAINTERS)
 
+/** Ahead of a wall's key, asks for that wall as a secret's leaf. */
+export const SECRET = 'secret:'
+
 /** The texels of one texture as 0xRRGGBB, row by row. An unknown key is concrete. */
 export function paint(key: string): number[] {
   const texels = new Array<number>(SIZE * SIZE).fill(0)
@@ -402,7 +447,9 @@ export function paint(key: string): number[] {
     const at = (((y % SIZE) + SIZE) % SIZE) * SIZE + (((x % SIZE) + SIZE) % SIZE)
     texels[at] = colours[Math.max(0, Math.min(colours.length - 1, Math.round(step)))]
   }
-  ;(PAINTERS[key] ?? concrete)(put)
+  const secret = key.startsWith(SECRET)
+  const painter = PAINTERS[secret ? key.slice(SECRET.length) : key] ?? concrete
+  ;(secret ? secretTell(painter) : painter)(put)
   return texels
 }
 

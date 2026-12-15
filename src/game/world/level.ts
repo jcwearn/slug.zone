@@ -291,13 +291,11 @@ function keyColourOf(item: string | undefined): string | null {
 }
 
 /**
- * Exit cells with no solid neighbour to mount a marker on.
+ * Exit cells with no solid neighbour to mount a sign on.
  *
- * The way out is signed by lit panels on the walls around it. An exit standing
- * in open floor has no walls, so it shows nothing and the level ends when
- * somebody wanders across the right square -- which is the state the marker
- * was added to fix, and is a level-authoring mistake rather than a rendering
- * one, which is why it is caught here.
+ * The way out is signed on a wall beside it. An exit standing in open floor has
+ * nowhere to hang one, which is a level-authoring mistake rather than a
+ * rendering one, so it is caught here.
  */
 export function unmarkableExits(level: Level): Cell[] {
   return level.cells

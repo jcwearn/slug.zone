@@ -466,6 +466,19 @@ test sees: without it every copy reads the light at the map's corner.
 line of sight and the bot never hear of it. A crate stays small enough to sit
 where a body stopped by two walls barely reaches.
 
+**The way out is drawn from the grid.** `world/exitview.ts` puts a drain, its
+glow, a light and an EXIT sign on every exit cell, with the sign on the static
+wall facing the way in, so a level says nothing about it. The sign is red while a
+seal door is shut. On E1M1 the seal stands right against the exit cell, so its
+red sign is never seen. Everything there is unlit and unfogged, to read from the
+dark end of a corridor.
+
+**A secret leaf has its own texture.** `secret:` ahead of a wall's key paints
+that wall with a tell: a dark seam down each edge, courses out of line and
+scrapes at hand height. It is meant to be found from close up. `world/reveal.ts`
+throws the dust and light when it opens; its light is in the scene from the
+start, because adding one mid-game recompiles every material.
+
 **Level geometry is data.** Levels are ASCII grids with a legend in
 `world/levels/`. `level.test.ts` asserts every shipped level parses, has a
 reachable exit, strands no walkable cells, and embeds no entity in a wall. Those
