@@ -45,7 +45,8 @@ import { isAlive, shrivelled } from './enemies/fsm.ts'
 import { nearestHit, verticalAutoAim, type HitCandidate } from './enemies/hitscan.ts'
 import { Droplets } from './weapons/droplets.ts'
 import { landBlocks } from './weapons/blast.ts'
-import { cut, cutHeight, goreCount } from './weapons/melee.ts'
+import { cut, goreCount } from './weapons/melee.ts'
+import { cutPoint } from './weapons/gore.ts'
 import { BlockRenderer } from './weapons/blockrender.ts'
 import { WEAPONS } from './weapons/definitions.ts'
 import { DropletRenderer } from './weapons/dropletrender.ts'
@@ -627,17 +628,18 @@ function bite(weapon: WeaponDef): void {
   if (cuts.length > 0) sawLoad = LOAD_HOLD
   for (const { enemy, killed, turned } of cuts) {
     const away = Math.hypot(player.x - enemy.x, player.z - enemy.z) || 1
-    // From the body's near edge at eye height, as a bullet's chips start at the
-    // edge: from its middle they die inside it, and below the eye they are
-    // behind the status bar up close.
     const nx = (player.x - enemy.x) / away
     const nz = (player.z - enemy.z) / away
-    const edgeX = (enemy.x + nx * enemy.def.radius) * world.s
-    const edgeZ = (enemy.z + nz * enemy.def.radius) * world.s
-    const midY = cutHeight(world.space.eyeY(EYE_HEIGHT + player.eyeOffset))
+    const at = cutPoint(
+      player,
+      enemy,
+      world.s,
+      world.space.eyeY(EYE_HEIGHT + player.eyeOffset),
+      world.space.eyeY(enemy.def.height),
+    )
     // Chips, not the white flash: the saw's `flash` is size 0.
-    tracers.emitImpact(edgeX, midY, edgeZ, nx, nz, rng, weapon.grain, turned ? 3 : 6)
-    tracers.emitGore(edgeX, midY, edgeZ, nx, nz, rng, goreCount(killed, turned))
+    tracers.emitImpact(at.x, at.y, at.z, nx, nz, rng, weapon.grain, turned ? 3 : 6)
+    tracers.emitGore(at.x, at.y, at.z, nx, nz, rng, goreCount(killed, turned), at.gap)
     if (killed) {
       if (enemy.mind.gibbed) playGib()
       else playSquelch(rng())

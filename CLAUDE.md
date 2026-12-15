@@ -231,7 +231,7 @@ on E1M3, so it stands still and saws one that has come within `SPIN_LEAD` of its
 edge (`walkingAt` stops it steering along its path meanwhile). The Ice Melter's Shellback test leaves the saw out
 of its rivals, as the plan said: it kills a Shellback in about a third of the
 time. Its motor is one held voice, `setSawMotor` in `audio/sfx.ts`. Each bite also
-throws red gore (`Tracers.emitGore`, from `cutHeight`, just below the eye, since a creature's middle is under the status bar up close; how many from `goreCount` in `melee.ts`),
+throws red gore (`Tracers.emitGore`, from `cutPoint` in `weapons/gore.ts`: the top of the body, moved back over it until it shows above the status bar, and thrown up and sideways so no piece reaches the camera; how many from `goreCount` in `melee.ts`),
 picture only, beside the salt chips.
 
 **The Ice Melter is the one gun that is not hitscan.** `weapons/droplets.ts`

@@ -129,12 +129,13 @@ export function buildLobber(skin: Skin): { group: THREE.Group; block: THREE.Mesh
 }
 
 /** Distance between one tooth and the next along the bar. */
-export const TOOTH_PITCH = 0.05
+export const TOOTH_PITCH = 0.075
 
 /**
- * The salt saw: a chainsaw seen from behind. A ring handle across the near end
- * takes both hands, a motor sits ahead of it, and a flat guide bar runs away
- * with a loop of chrome teeth round its edge.
+ * The salt saw, seen from behind as a chainsaw is in the reference pictures: a
+ * black, flat-topped arch stands across the near end for both hands, the motor
+ * hides low behind it, and a long dark blade on its edge rises from behind the
+ * arch's right side with a loop of chrome teeth along its top.
  *
  * `top` and `bottom` are the two runs of the loop. `Viewmodel` slides them in
  * opposite directions by up to one pitch, so the chain is seen to travel round
@@ -146,33 +147,32 @@ export function buildSaw(skin: Skin): {
   bottom: THREE.Group
 } {
   const group = new THREE.Group()
-  // Motor housing, black, with a small plate on the top.
-  add(group, box(0.14, 0.06, 0.17), skin('iron'), 0, -0.02, 0.02)
-  add(group, box(0.05, 0.006, 0.035), skin('brass'), 0, 0.012, 0.03)
-  add(group, tube(0.02, 0.02, 0.05, 10), skin('chrome'), 0.08, -0.01, 0.0).rotation.z = Math.PI / 2
+  // Motor, low behind the arch.
+  add(group, box(0.1, 0.05, 0.1), skin('iron'), 0.04, -0.18, 0.06)
+  add(group, box(0.05, 0.006, 0.035), skin('brass'), 0.04, -0.153, 0.06)
 
-  // Handle: a black arch standing upright across the near end, facing the eye,
-  // its sides gripped by the two hands and its lower half behind the status bar.
-  const ring = new THREE.TorusGeometry(0.13, 0.022, 8, 28)
-  const loop = add(group, ring, skin('iron'), 0, -0.2, 0.17)
-  loop.scale.set(1.15, 1, 1)
-  add(group, box(0.16, 0.025, 0.04), skin('iron'), 0, -0.03, 0.08)
+  // Handle: sides gripped by the hands, a flat top, round corners.
+  const half = 0.17
+  const top = -0.1
+  for (const side of [-1, 1]) {
+    add(group, tube(0.024, 0.024, 0.3, 10), skin('iron'), side * half, top - 0.15, 0.17)
+    add(group, new THREE.SphereGeometry(0.024, 10, 8), skin('iron'), side * half, top, 0.17)
+  }
+  add(group, box(2 * half, 0.048, 0.048), skin('iron'), 0, top + 0.012, 0.17)
 
-  // The bar points away from the eye, on its edge: a thin dark strip seen from
-  // behind, with the chain's teeth along its top edge.
-  add(group, box(0.016, 0.1, 0.8), skin('iron'), 0, 0.005, -0.46)
-  add(group, tube(0.05, 0.016, 0.05, 12), skin('iron'), 0, 0.005, -0.86).rotation.x = Math.PI / 2
-  add(group, box(0.03, 0.15, 0.02), skin('iron'), 0, 0.0, -0.075)
+  // The bar runs away from the eye on its edge, from behind the arch's right
+  // side: a thin dark strip, its chain's teeth spaced so the gaps show.
+  const bx = 0.1
+  add(group, box(0.016, 0.1, 0.42), skin('iron'), bx, -0.1, -0.06)
+  add(group, tube(0.05, 0.016, 0.05, 12), skin('iron'), bx, -0.1, -0.27).rotation.x = Math.PI / 2
 
   const runs = [new THREE.Group(), new THREE.Group()]
-  // A three-sided cone lying on its side points a tooth out from the edge, and
-  // a row of them is the serration the eye reads as a saw.
-  const tooth = new THREE.ConeGeometry(0.03, 0.05, 3)
+  // A three-sided cone standing on the edge is one tooth; both edges carry a run.
+  const tooth = new THREE.ConeGeometry(0.025, 0.05, 3)
   for (const [i, run] of runs.entries()) {
     const side = i === 0 ? 1 : -1
-    for (let n = -1; n < 16; n++) {
-      // The cone points up from the top edge, or down from the bottom one.
-      const t = add(run, tooth, skin('chrome'), 0, 0.005 + side * 0.065, -0.1 - n * TOOTH_PITCH)
+    for (let n = -1; n < 5; n++) {
+      const t = add(run, tooth, skin('chrome'), bx, -0.1 + side * 0.065, -0.1 - n * TOOTH_PITCH)
       if (side < 0) t.rotation.x = Math.PI
     }
     group.add(run)

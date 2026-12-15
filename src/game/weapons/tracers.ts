@@ -25,8 +25,8 @@ const SIZZLE: GrainStyle = { ...SALT, size: 0.035, colour: 0xd8fff8, gravity: -1
 
 /** Two reds, so a spray of gore is not one flat colour. Heavy: it drops rather than drifts. */
 const GORE: GrainStyle[] = [
-  { ...SALT, size: 0.09, colour: 0xe01c1c, gravity: 16 },
-  { ...SALT, size: 0.07, colour: 0x9a1010, gravity: 16 },
+  { ...SALT, size: 0.07, colour: 0xe01c1c, gravity: 16 },
+  { ...SALT, size: 0.055, colour: 0x9a1010, gravity: 16 },
 ]
 const GORE_LIFETIME = 0.7
 
@@ -186,9 +186,10 @@ export class Tracers {
   }
 
   /**
-   * Gore thrown off a creature being cut: it goes back towards the player, the
-   * way the chips do, but is thrown higher and falls harder, so it reads as
-   * flesh and not as salt.
+   * Gore thrown off a creature being cut: mostly up and sideways, and falling
+   * hard, so it reads as flesh and not as salt. Its speed towards the player is
+   * held under what the `gap` to the eye allows, or it passes through the
+   * camera and fills the view.
    */
   emitGore(
     x: number,
@@ -198,15 +199,18 @@ export class Tracers {
     nz: number,
     rng: () => number,
     count: number,
+    gap: number,
   ): void {
+    const towards = Math.min(2, gap * 0.5)
+    const aside = Math.min(1.2, gap * 0.4)
     for (let i = 0; i < count; i++) {
       this.spawn(
         x + (rng() - 0.5) * 0.15,
         y + (rng() - 0.5) * 0.2,
         z + (rng() - 0.5) * 0.15,
-        nx * (1 + rng() * 2.5) + (rng() - 0.5) * 2.4,
-        1.5 + rng() * 3.5,
-        nz * (1 + rng() * 2.5) + (rng() - 0.5) * 2.4,
+        nx * towards * rng() + (rng() - 0.5) * 2 * aside,
+        1 + rng() * 2.5,
+        nz * towards * rng() + (rng() - 0.5) * 2 * aside,
         GORE[i % GORE.length].size * (1 + rng() * 1.4),
         GORE_LIFETIME * (0.7 + rng() * 0.5),
         GORE[i % GORE.length],

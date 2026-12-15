@@ -88,17 +88,17 @@ export class Viewmodel {
     const weapons = [this.shaker, this.grinder, this.sprinkler, this.melter, this.lobber, this.saw]
     // How far each is tipped, and lifted where its grip would sit under the bar
     // or its head would show edge-on.
-    const tilts = [-0.35, -0.35, 0.55, 0.3, 0.12, 0.45]
-    const lifts = [0, 0, -0.02, -0.012, 0.05, 0.12]
+    const tilts = [-0.35, -0.35, 0.55, 0.3, 0.12, 0.38]
+    const lifts = [0, 0, -0.02, -0.012, 0.05, 0.065]
     // The saw is turned a little so its bar leans in towards the middle, as a
     // chainsaw held low is seen from behind.
-    const yaws = [0, 0, 0, 0, 0, 0.18]
+    const yaws = [0, 0, 0, 0, 0, 0]
     const ids = ['saltshaker', 'grinder', 'sprinkler', 'icemelter', 'saltlick', 'saltsaw']
     weapons.forEach((weapon, i) => {
       weapon.rotation.x = tilts[i]
       weapon.rotation.y = yaws[i]
       weapon.position.y = lifts[i]
-      if (ids[i] === 'saltsaw') weapon.position.x = -0.07
+      if (ids[i] === 'saltsaw') weapon.position.x = -0.225
       weapon.add(buildHand(GRIPS[ids[i]], skin))
       if (ids[i] === 'saltsaw') {
         // The same hand mirrored about the handle's own axis, so it is a left
@@ -299,7 +299,7 @@ export const GRIPS: Record<string, Grip> = {
   sprinkler: { x: 0, y: -0.06, z: 0, radius: 0.022 },
   icemelter: { x: 0, y: -0.07, z: 0.01, radius: 0.062 },
   saltlick: { x: 0, y: -0.12, z: 0.062, radius: 0.028 },
-  saltsaw: { x: 0.15, y: -0.2, z: 0.17, radius: 0.026 },
+  saltsaw: { x: 0.17, y: -0.15, z: 0.17, radius: 0.026 },
   /** The saw's left grip, held by the left hand. */
-  saltsawLeft: { x: -0.15, y: -0.2, z: 0.17, radius: 0.026 },
+  saltsawLeft: { x: -0.17, y: -0.15, z: 0.17, radius: 0.026 },
 }
