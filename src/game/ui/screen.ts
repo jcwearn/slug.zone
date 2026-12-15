@@ -20,6 +20,11 @@ import { FaceSheet, type Expression } from './face.ts'
  */
 export class ScreenLayer {
   readonly scene = new THREE.Scene()
+  /**
+   * Drawn before the weapon rather than over it: the automap's frame and
+   * backing are solid, and would cut the top off whatever reaches that corner.
+   */
+  readonly behind = new THREE.Scene()
   readonly camera = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1)
 
   // One sheet for every portrait on screen, decoded once.
@@ -37,7 +42,8 @@ export class ScreenLayer {
 
   constructor(level: Level) {
     this.minimap = new Minimap(level)
-    this.play.add(this.minimap.mesh, this.hud.mesh, this.message.mesh, this.prompt.mesh)
+    this.behind.add(this.minimap.mesh)
+    this.play.add(this.hud.mesh, this.message.mesh, this.prompt.mesh)
     this.scene.add(this.play)
     this.scene.add(this.intermission.mesh)
     this.scene.add(this.gate.mesh)
@@ -139,6 +145,7 @@ export class ScreenLayer {
 
   private cover(): void {
     this.play.visible = !this.gate.mesh.visible && !this.intermission.mesh.visible
+    this.behind.visible = this.play.visible
   }
 
   dispose(): void {

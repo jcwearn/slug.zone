@@ -457,10 +457,11 @@ their models build in node.
 
 **The world and the held weapon each get a palette pass; nothing else does.**
 `renderer.ts` draws the world into a half-float target and quantises it into the
-8-bit target. It draws the weapon into a second half-float target cleared to
-alpha 0, quantises that on top with `WEAPON_PALETTE` (the world's colours plus
-the hand's `SKIN` ramp), then redraws its depth alone so it can still hide the
-muzzle flash. The flash and crosshair are on `UNQUANTISED_LAYER`, drawn after;
+8-bit target, then the screen layer's `behind` scene, which holds the automap so
+that the weapon passes in front of it. It draws the weapon into a second
+half-float target cleared to alpha 0, quantises that on top with
+`WEAPON_PALETTE` (the world's colours plus the hand's `SKIN` ramp), then redraws
+its depth alone so it can still hide the muzzle flash. The flash and crosshair are on `UNQUANTISED_LAYER`, drawn after;
 the crosshair ignores depth, so nothing hides it. The status bar goes on last.
 Quantising after any of these, or making the 8-bit target float, changes the
 status bar and face.

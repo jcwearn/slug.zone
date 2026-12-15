@@ -110,13 +110,20 @@ export class RetroRenderer {
    */
   render(
     overlay?: { scene: THREE.Scene; camera: THREE.Camera },
-    screen?: { scene: THREE.Scene; camera: THREE.Camera },
+    screen?: { behind: THREE.Scene; scene: THREE.Scene; camera: THREE.Camera },
   ) {
     this.renderer.setRenderTarget(this.worldTarget)
     this.renderer.render(this.scene, this.camera)
 
     this.renderer.setRenderTarget(this.target)
     this.renderer.render(this.quantizer.scene, this.quantizer.camera)
+
+    // What the weapon passes in front of goes down before it.
+    if (screen) {
+      this.renderer.autoClear = false
+      this.renderer.render(screen.behind, screen.camera)
+      this.renderer.autoClear = true
+    }
 
     if (overlay) this.renderOverlay(overlay.scene, overlay.camera)
 
