@@ -8,8 +8,15 @@ import { parseLevel, type Level } from '../world/level.ts'
 import { LEVELS } from '../world/levels/index.ts'
 import { updateCreatures } from './creatures.ts'
 import { ENEMIES } from './definitions.ts'
-import { burstChain, hitEnemy, makeNoise, spawnEnemy, type Enemy } from './enemy.ts'
-import { isDoorway } from './habits.ts'
+import {
+  burstChain,
+  hitEnemy,
+  makeNoise,
+  separateEnemies,
+  spawnEnemy,
+  type Enemy,
+} from './enemy.ts'
+import { isDoorway, routineMove } from './habits.ts'
 import { Globs } from './projectiles.ts'
 import { inArea } from './territory.ts'
 
@@ -121,6 +128,76 @@ describe('a routine', () => {
     const first = walked(5)
     expect(walked(5)).toEqual(first)
     expect(walked(6)).not.toEqual(first)
+  })
+})
+
+describe('isDoorway', () => {
+  // Two rooms side by side with a door between them, and a corridor along the
+  // bottom that is one cell wide where it passes under the wall.
+  const level = room([
+    '###########',
+    '#....#....#',
+    '#....D....#',
+    '#....#....#',
+    '#....#....#',
+    '#....#....#',
+    '###########',
+  ])
+  const at = (x: number, z: number) => isDoorway(level, x, z)
+
+  it('holds for a door and the floor beside it', () => {
+    expect([at(5, 2), at(4, 2), at(6, 2)]).toEqual([true, true, true])
+  })
+
+  it('does not hold for open floor in a room', () => {
+    expect([at(2, 3), at(8, 4), at(1, 1)]).toEqual([false, false, false])
+  })
+
+  it('holds for a gap one cell wide', () => {
+    const gap = room(['#####', '#...#', '##.##', '#...#', '#####'])
+    expect([isDoorway(gap, 2, 2), isDoorway(gap, 2, 1)]).toEqual([true, false])
+  })
+})
+
+describe('a routine with nowhere to go', () => {
+  it('goes on grazing where a Grub stands in a one-cell corridor', () => {
+    const level = corridor(1)
+    const grub = spawnEnemy('grub', 1.5, 1.5, { level, seed: 3 })
+    for (let i = 0; i < 20 / STEP; i++) {
+      expect(routineMove(grub, level, STEP)?.doing).toBe('graze')
+    }
+  })
+
+  it('keeps a Slimebloat drifting through every arrival', () => {
+    const level = room(['########', '#......#', '#......#', '########'])
+    const bloat = spawnEnemy('slimebloat', 3.5, 1.5, { level, seed: 3 })
+    let arrivals = 0
+    let at = bloat.stroll?.goal
+    for (let i = 0; i < 60 / STEP; i++) {
+      const move = routineMove(bloat, level, STEP)
+      expect(move?.doing).toBe('drift')
+      if (move?.heading) {
+        bloat.x += move.heading.x * move.speed * STEP
+        bloat.z += move.heading.z * move.speed * STEP
+      }
+      if (bloat.stroll?.goal !== at) arrivals++
+      at = bloat.stroll?.goal
+    }
+    expect(arrivals).toBeGreaterThan(1)
+  })
+})
+
+describe('a sleeper among creatures walking past', () => {
+  it('is not shoved along, and the one walking past gives way instead', () => {
+    const level = corridor(10)
+    const brute = spawnEnemy('brute', 5.5, 1.5, { level })
+    const grub = spawnEnemy('grub', 5.6, 1.5)
+    expect(brute.mind.asleep).toBe(true)
+    for (let i = 0; i < 30; i++) separateEnemies([brute, grub], level)
+    expect([brute.x, brute.z]).toEqual([5.5, 1.5])
+    expect(Math.hypot(grub.x - brute.x, grub.z - brute.z)).toBeGreaterThanOrEqual(
+      brute.def.radius + grub.def.radius - 1e-6,
+    )
   })
 })
 

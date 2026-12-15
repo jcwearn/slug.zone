@@ -60,7 +60,7 @@ Spitters.
 The Matriarch now lays two Grubs every 8 s while she has the player in range, at
 most four of hers alive and none counted as a kill. When her shell splits she
 roars every creature in the nest awake and takes up the Brute's charge.
-1388 tests across 64 test files. The six open PRs on the repo
+1508 tests across 72 test files. The six open PRs on the repo
 are all dependabot
 bumps against the deleted 2019 browserify tree and can be closed unread.
 
@@ -184,16 +184,16 @@ PLAY_OUT=/tmp/play.txt npx vitest run src/game/playthrough.test.ts && cat /tmp/p
 
 | level | time  | kills | damage | Shaker only: time | kills | damage |
 | ----- | ----- | ----- | ------ | ----------------- | ----- | ------ |
-| E1M1  | 22.2s | 11/13 | 61     | 26.0s             | 11/13 | 90     |
-| E1M2  | 16.4s | 8/16  | 31     | 15.9s             | 8/16  | 22     |
-| E1M3  | 34.2s | 15/19 | 84     | 35.1s             | 15/19 | 165    |
-| E1M4  | 28.6s | 13/18 | 90     | 27.5s             | 12/18 | 116    |
-| E1M5  | 24.0s | 11/21 | 93     | 29.5s             | 11/21 | 118    |
+| E1M1  | 22.4s | 9/13  | 57     | 25.0s             | 9/13  | 45     |
+| E1M2  | 15.3s | 8/16  | 32     | 15.3s             | 7/16  | 33     |
+| E1M3  | 33.5s | 13/19 | 64     | 34.2s             | 12/19 | 139    |
+| E1M4  | 29.3s | 10/18 | 92     | 28.8s             | 12/18 | 115    |
+| E1M5  | 23.8s | 13/21 | 110    | died at 14.0s     | 3/21  | 100    |
 
 The table is one seed. A pistol start is judged over eight, and since the shared
-brain it can fail: over forty seeds the Shaker-only bot did not get out of E1M4
-twice and E1M5 10 times, and always got out of the other three, the rebuilt E1M1
-among them. The bot never goes out of its way for health, so a person should do
+brain it can fail: over forty seeds the Shaker-only bot did not get out of E1M5
+5 times and always got out of the other four, the rebuilt E1M1 among them.
+Seed 7, the one in the table, is one of those five. The bot never goes out of its way for health, so a person should do
 better, but that has not been tried.
 
 In the duels a single Grub runs from the player, so an Ice Melter, which cannot

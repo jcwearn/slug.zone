@@ -850,6 +850,9 @@ export function separateEnemies(enemies: Enemy[], level: Level): void {
   // Corpses do not shove. Walking over a dead slug is fine and Doom-like;
   // being blocked by one is not.
   const crowd = enemies.filter((e) => isAlive(e.mind))
+  // A nest does not give way, and neither does a sleeper: shoved along by
+  // creatures walking past, it would end up elsewhere without ever waking.
+  const fixed = (e: Enemy) => e.def.rooted || e.mind.asleep
 
   for (let pass = 0; pass < SEPARATION_PASSES; pass++) {
     for (let i = 0; i < crowd.length; i++) {
@@ -862,7 +865,7 @@ export function separateEnemies(enemies: Enemy[], level: Level): void {
         const distance = Math.hypot(dx, dz)
         const minimum = a.def.radius + b.def.radius
         if (distance >= minimum) continue
-        if (a.def.rooted && b.def.rooted) continue
+        if (fixed(a) && fixed(b)) continue
 
         // Direction and magnitude separately. Substituting a distance of 1 for
         // the coincident case and then deriving the push from it gives a
@@ -885,19 +888,19 @@ export function separateEnemies(enemies: Enemy[], level: Level): void {
 
         // Half the overlap each, plus a hair so they end up clear rather than
         // exactly touching -- on the boundary the overlap test still fires and
-        // the pair gets pushed again every frame. A nest does not give way, so
-        // whoever meets one takes the whole of it.
-        const share = a.def.rooted || b.def.rooted ? 1 : 0.5
+        // the pair gets pushed again every frame. Whoever meets one that does
+        // not give way takes the whole of it.
+        const share = fixed(a) || fixed(b) ? 1 : 0.5
         const push = (minimum - distance) * share + 1e-3
 
         // Through moveWithCollision, so separating never pushes anyone into a
         // wall -- which would undo the whole reason enemies have collision.
-        if (!a.def.rooted) {
+        if (!fixed(a)) {
           const moved = moveWithCollision(level, a.x, a.z, -nx * push, -nz * push, a.def.radius)
           a.x = moved.x
           a.z = moved.z
         }
-        if (!b.def.rooted) {
+        if (!fixed(b)) {
           const moved = moveWithCollision(level, b.x, b.z, nx * push, nz * push, b.def.radius)
           b.x = moved.x
           b.z = moved.z

@@ -102,7 +102,6 @@ const REACHED = 3
 /** Half the camera's horizontal field of view, radians. */
 const VIEW_HALF = 0.89
 const VIEW_RANGE = 16
-/** A creature that moved this far between two looks was moving, cells. */
 /**
  * Cells from where the player first had it in view that count as seen moving.
  * From first sight rather than between looks: a look can be one tick after the

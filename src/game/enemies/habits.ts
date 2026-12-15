@@ -515,7 +515,7 @@ function spread(hunters: Enemy[], playerX: number, playerZ: number): void {
 
 /** A graze goes no farther than this from where it stands, cells. */
 const GRAZE_STEP = 2.5
-/** How far off the middle of its cell a graze or a drift may end up. */
+/** The width of the spread a graze or a drift ends up in around the middle of its cell. */
 const LOOSE = 0.4
 /** It gives a destination up after this long without getting this much nearer. */
 const BALKED = 1
@@ -601,30 +601,19 @@ function nearerWayIn(level: Level, enemy: Enemy, x: number, z: number): boolean 
 /** Every cell within `reach` steps of its post, in its area, that it can stop in. */
 function groundOf(level: Level, enemy: Enemy, reach: number): number[] {
   const { radius } = enemy.def
-  const start = cellOf(level, enemy.postX, enemy.postZ)
-  const visited = new Set([start])
-  let ring = [start]
-  const found = [start]
-  for (let steps = 1; steps <= reach; steps++) {
-    ring = ring.flatMap((cell) =>
-      NEIGHBOURS.map(([dx, dz]) => cell + dz * level.width + dx).filter((next) => {
-        if (visited.has(next)) return false
-        const at = centre(level, next)
-        if (!circleFits(level, at.x, at.z, radius)) return false
-        visited.add(next)
-        return true
-      }),
-    )
-    found.push(...ring)
-  }
-  return found.filter((cell) => {
-    const at = centre(level, cell)
-    return (
+  const fromPost = pathsFor(level).toward(cellOf(level, enemy.postX, enemy.postZ))
+  return level.cells.flatMap((cell) => {
+    const index = cell.z * level.width + cell.x
+    const steps = fromPost[index]
+    const at = centre(level, index)
+    const stops =
+      steps >= 0 &&
+      steps <= reach &&
       !nearerWayIn(level, enemy, at.x, at.z) &&
-      !isDoorway(level, cell % level.width, Math.floor(cell / level.width)) &&
+      !isDoorway(level, cell.x, cell.z) &&
       circleFits(level, at.x, at.z, radius) &&
       inArea(level, enemy.area, enemy.postX, enemy.postZ, at.x, at.z)
-    )
+    return stops ? [index] : []
   })
 }
 
@@ -738,7 +727,11 @@ export function routineMove(enemy: Enemy, level: Level, dt: number): Stride | nu
     stroll.goal = destination(level, enemy, stroll, routine)
     stroll.nearest = Infinity
     stroll.balked = 0
-    if (!stroll.goal) return stand(null, null)
+    if (!stroll.goal) {
+      // With nowhere to go a grazer goes on grazing where it stands.
+      if (routine.kind === 'graze') stroll.wait = pause()
+      return stand(null, routine.kind === 'graze' || routine.kind === 'drift' ? routine.kind : null)
+    }
   }
 
   const { goal } = stroll
@@ -750,9 +743,12 @@ export function routineMove(enemy: Enemy, level: Level, dt: number): Stride | nu
       return stand(outlook + routine.sweep * Math.sin(stroll.perched * routine.rate), 'perch')
     }
     stroll.wait = pause()
-    stroll.goal = walks ? destination(level, enemy, stroll, routine) : null
+    stroll.goal =
+      walks || routine.kind === 'drift' ? destination(level, enemy, stroll, routine) : null
     stroll.nearest = Infinity
-    return stand(null, routine.kind === 'graze' ? 'graze' : null)
+    // A drifter is still wallowing as it arrives, or its pose would snap flat
+    // for a tick at every spot.
+    return stand(null, routine.kind === 'graze' || routine.kind === 'drift' ? routine.kind : null)
   }
 
   if (away < stroll.nearest - HEADWAY) {
