@@ -132,8 +132,7 @@ describe('a routine', () => {
 })
 
 describe('isDoorway', () => {
-  // Two rooms side by side with a door between them, and a corridor along the
-  // bottom that is one cell wide where it passes under the wall.
+  // Two rooms side by side with a door between them.
   const level = room([
     '###########',
     '#....#....#',
