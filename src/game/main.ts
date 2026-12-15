@@ -639,7 +639,7 @@ function bite(weapon: WeaponDef): void {
     )
     // Chips, not the white flash: the saw's `flash` is size 0.
     tracers.emitImpact(at.x, at.y, at.z, nx, nz, rng, weapon.grain, turned ? 3 : 6)
-    tracers.emitGore(at.x, at.y, at.z, nx, nz, rng, goreCount(killed, turned), at.gap)
+    tracers.emitGore(at.x, at.y, at.z, nx, nz, rng, goreCount(killed, turned), at.gap, at.rise)
     if (killed) {
       if (enemy.mind.gibbed) playGib()
       else playSquelch(rng())

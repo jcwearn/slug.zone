@@ -1,8 +1,5 @@
 import { HUD_HEIGHT } from '../ui/hud.ts'
-import { RT_HEIGHT } from '../engine/renderer.ts'
-
-/** The renderer camera's vertical field of view, degrees. */
-const FOV = 75
+import { CAMERA_FOV, RT_HEIGHT } from '../engine/renderer.ts'
 
 /**
  * How far below the eye a point `d` ahead can be and still show above the
@@ -10,7 +7,7 @@ const FOV = 75
  * picture's RT_HEIGHT rows.
  */
 export const VIEW_BELOW_EYE =
-  Math.tan((FOV / 2) * (Math.PI / 180)) * (1 - HUD_HEIGHT / (RT_HEIGHT / 2))
+  Math.tan((CAMERA_FOV / 2) * (Math.PI / 180)) * (1 - HUD_HEIGHT / (RT_HEIGHT / 2))
 
 /** Where a bite's chips and gore start, and how far that is from the eye. */
 export interface CutPoint {
@@ -18,11 +15,13 @@ export interface CutPoint {
   y: number
   z: number
   gap: number
+  /** How far the start is below the eye. */
+  rise: number
 }
 
 /**
  * The start of a bite's spray: on the line from the player to the creature, at
- * the top of its body. At the near edge that is behind the status bar when the
+ * the top of its body, or the eye if that is lower. At the near edge that is behind the status bar when the
  * creature is close, so it moves back over the body until it shows, and no
  * further than the middle. Coordinates are world units; `scale` is the cell size.
  */
@@ -33,7 +32,7 @@ export function cutPoint(
   eyeY: number,
   topY: number,
 ): CutPoint {
-  const y = topY * 0.95
+  const y = Math.min(topY * 0.95, eyeY)
   const dx = (enemy.x - player.x) * scale
   const dz = (enemy.z - player.z) * scale
   const middle = Math.hypot(dx, dz) || 1e-6
@@ -45,5 +44,6 @@ export function cutPoint(
     y,
     z: player.z * scale + (dz / middle) * gap,
     gap,
+    rise: eyeY - y,
   }
 }

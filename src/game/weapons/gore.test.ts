@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { mulberry32 } from '../engine/math.ts'
 import { goreCount } from './melee.ts'
-import { cutPoint, VIEW_BELOW_EYE } from './gore.ts'
+import * as THREE from 'three'
+import { cutPoint } from './gore.ts'
+import { CAMERA_FOV, RT_HEIGHT } from '../engine/renderer.ts'
+import { HUD_HEIGHT } from '../ui/hud.ts'
 import { parseLevel } from '../world/level.ts'
 import e1m1 from '../world/levels/e1m1.ts'
 import { ENEMIES } from '../enemies/definitions.ts'
@@ -40,12 +43,17 @@ describe('gore from the salt saw', () => {
         const enemy = { x: 10, z: 10 - (def.radius + PLAYER_RADIUS + extra), def }
         const top = def.height * hall.wallHeight
         const at = cutPoint(player, enemy, hall.cellSize, eyeY, top)
-        const horizontal = Math.hypot(
-          at.x - player.x * hall.cellSize,
-          at.z - player.z * hall.cellSize,
-        )
-        expect(eyeY - at.y).toBeLessThan(VIEW_BELOW_EYE * horizontal)
+        // The picture row of the start, from a camera looking along -z as the
+        // renderer's does, apart from the code under test.
+        const camera = new THREE.PerspectiveCamera(CAMERA_FOV, 320 / RT_HEIGHT, 0.1, 50)
+        camera.position.set(player.x * hall.cellSize, eyeY, player.z * hall.cellSize)
+        camera.updateMatrixWorld()
+        const ndc = new THREE.Vector3(at.x, at.y, at.z).project(camera)
+        const row = ((1 - ndc.y) / 2) * RT_HEIGHT
+        expect(row).toBeGreaterThanOrEqual(0)
+        expect(row).toBeLessThan(RT_HEIGHT - HUD_HEIGHT)
         expect(at.y).toBeLessThanOrEqual(top)
+        expect(at.y).toBeLessThanOrEqual(eyeY)
       })
     }
   }
@@ -54,7 +62,7 @@ describe('gore from the salt saw', () => {
     for (const gap of [1.1, 1.9, 3]) {
       const tracers = new Tracers()
       // The camera is at z = gap, the spray starts at the origin, towards +z.
-      tracers.emitGore(0, 1, 0, 0, 1, mulberry32(5), 20, gap)
+      tracers.emitGore(0, 1, 0, 0, 1, mulberry32(5), 20, gap, 0.9)
       let nearest = Infinity
       for (let t = 0; t < 70; t++) {
         tracers.update(0.01)
@@ -70,7 +78,7 @@ describe('gore from the salt saw', () => {
 
   it('throws red particles, in two shades, and only as many as asked for', () => {
     const tracers = new Tracers()
-    tracers.emitGore(0, 1, 0, 0, 1, mulberry32(3), 8, 2)
+    tracers.emitGore(0, 1, 0, 0, 1, mulberry32(3), 8, 2, 0.5)
     const alive = drawn(tracers)
     expect(alive).toHaveLength(8)
     for (const [r, g, b] of alive) {
@@ -82,7 +90,7 @@ describe('gore from the salt saw', () => {
 
   it('falls: a particle is lower late in its flight than at its highest', () => {
     const tracers = new Tracers()
-    tracers.emitGore(0, 1, 0, 0, 1, mulberry32(3), 1, 2)
+    tracers.emitGore(0, 1, 0, 0, 1, mulberry32(3), 1, 2, 0.5)
     let peak = -Infinity
     for (let i = 0; i < 45; i++) {
       tracers.update(0.01)

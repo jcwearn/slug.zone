@@ -90,15 +90,15 @@ export class Viewmodel {
     // or its head would show edge-on.
     const tilts = [-0.35, -0.35, 0.55, 0.3, 0.12, 0.38]
     const lifts = [0, 0, -0.02, -0.012, 0.05, 0.065]
-    // The saw is turned a little so its bar leans in towards the middle, as a
-    // chainsaw held low is seen from behind.
-    const yaws = [0, 0, 0, 0, 0, 0]
+    // The saw is turned so its bar leans in towards the middle, as a chainsaw
+    // held low is seen from behind; every gun is turned the other way by the root.
+    const yaws = [0, 0, 0, 0, 0, 0.12]
     const ids = ['saltshaker', 'grinder', 'sprinkler', 'icemelter', 'saltlick', 'saltsaw']
     weapons.forEach((weapon, i) => {
       weapon.rotation.x = tilts[i]
       weapon.rotation.y = yaws[i]
       weapon.position.y = lifts[i]
-      if (ids[i] === 'saltsaw') weapon.position.x = -0.225
+      if (ids[i] === 'saltsaw') weapon.position.x = -0.2
       weapon.add(buildHand(GRIPS[ids[i]], skin))
       if (ids[i] === 'saltsaw') {
         // The same hand mirrored about the handle's own axis, so it is a left

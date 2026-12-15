@@ -200,6 +200,7 @@ export class Tracers {
     rng: () => number,
     count: number,
     gap: number,
+    rise: number,
   ): void {
     const towards = Math.min(2, gap * 0.5)
     const aside = Math.min(1.2, gap * 0.4)
@@ -209,7 +210,8 @@ export class Tracers {
         y + (rng() - 0.5) * 0.2,
         z + (rng() - 0.5) * 0.15,
         nx * towards * rng() + (rng() - 0.5) * 2 * aside,
-        1 + rng() * 2.5,
+        // The fastest reach the eye, where the spray clears the hands and the saw.
+        Math.sqrt(2 * GORE[0].gravity * rise) * (0.5 + rng() * 0.5) + rng() * 1.5,
         nz * towards * rng() + (rng() - 0.5) * 2 * aside,
         GORE[i % GORE.length].size * (1 + rng() * 1.4),
         GORE_LIFETIME * (0.7 + rng() * 0.5),

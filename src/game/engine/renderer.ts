@@ -24,6 +24,8 @@ import { MOST_FADES, toward, type Fade } from '../ui/faint.ts'
 
 export const RT_WIDTH = 320
 export const RT_HEIGHT = 200
+/** The world camera's vertical field of view, degrees. */
+export const CAMERA_FOV = 75
 
 /** The overlay's layer for what is drawn over the weapon and never snapped. */
 export const UNQUANTISED_LAYER = 1
@@ -81,7 +83,7 @@ export class RetroRenderer {
 
     // 200/320 is 5:8, but the source is displayed at the canvas's aspect, so
     // the camera uses the RT's own ratio and the letterboxing handles the rest.
-    this.camera = new THREE.PerspectiveCamera(75, RT_WIDTH / RT_HEIGHT, 0.1, 200)
+    this.camera = new THREE.PerspectiveCamera(CAMERA_FOV, RT_WIDTH / RT_HEIGHT, 0.1, 200)
 
     this.blitScene.add(
       new THREE.Mesh(
