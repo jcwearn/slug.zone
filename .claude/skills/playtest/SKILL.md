@@ -25,7 +25,6 @@ Run it again on a narrower `--level` or `--player` while tuning.
 | `explore` | walks what it has not seen, fights what it sees | how a first visit unfolds      |
 | `hold`    | stands at the spawn and shoots what it sees     | what comes to the player       |
 | `still`   | stands at the spawn and does nothing            | who sets off without provoking |
-
 | `script`  | follows `--script steps.json`                   | one situation, on purpose      |
 
 Level one is generated: its spawn is an empty, cleared room, so `hold` and `still`

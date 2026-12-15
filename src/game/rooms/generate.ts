@@ -263,10 +263,15 @@ function stock(
       return { type, x: x + 0.5, z: z + 0.5 }
     })
     const second = order.slice(split)
-    const drains = shuffle(
-      room.cells.filter(([x, z]) => gap(x, z) > 2 && clearRound(x, z) && !used.has(`${x},${z}`)),
-      rng,
-    ).slice(0, 3)
+    // Only a room with a second wave has drains: a grate that never bubbles teaches the wrong ones.
+    const drains = second.length
+      ? shuffle(
+          room.cells.filter(
+            ([x, z]) => gap(x, z) > 2 && clearRound(x, z) && !used.has(`${x},${z}`),
+          ),
+          rng,
+        ).slice(0, 3)
+      : []
     if (second.length && drains.length === 0) throw new Reject('no drain')
 
     // Where the chest stands is settled with the rewards, below, clear of these.

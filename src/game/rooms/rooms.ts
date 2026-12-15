@@ -248,8 +248,9 @@ function lock(rooms: Rooms, ctx: RoomsContext, list: number[], events: RoomEvent
 
 /**
  * The player has fired. Standing in a doorway, that brings out whatever the
- * room beyond had waiting and shuts both rooms in one fight, so the gates fall
- * round the two together once the player has stepped clear.
+ * room beyond had waiting and shuts both rooms in one fight; the gates round
+ * the two fall on the next tick, each one only once nothing stands in its
+ * doorway.
  */
 export function shotFired(rooms: Rooms, ctx: RoomsContext): RoomEvent[] {
   const events: RoomEvent[] = []
@@ -490,7 +491,7 @@ export function blockedBy(
   return (door) => bodyInDoorway(door, enemies, player)
 }
 
-/** A clutch hatches for a player in its own room, and for no other. */
+/** A clutch hatches for a player in its own room, or in the doorway between the rooms of its fight. */
 export function hatchesHere(rooms: Rooms): (nest: Enemy) => boolean {
   return (nest) => {
     const at = roomsAt(rooms, nest.x, nest.z)

@@ -86,7 +86,7 @@ export interface RoomPlan {
   first: PlannedCreature[]
   /** What is held back, by type, to climb out of a drain once one is left. */
   second: string[]
-  /** Drains a second wave climbs out of. */
+  /** Drains a second wave climbs out of; none in a room without one. */
   drains: Spot[]
   chest: Spot | null
   reward: Reward | null

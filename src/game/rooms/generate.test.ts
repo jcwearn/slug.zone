@@ -129,6 +129,14 @@ describe('the generated level one', () => {
     }
   })
 
+  it('plans drains for the rooms that hold a second wave and for no others', () => {
+    for (const { seed, plan } of floors) {
+      for (const room of plan.rooms) {
+        expect(room.drains.length > 0, `seed ${seed} room ${room.id}`).toBe(room.second.length > 0)
+      }
+    }
+  })
+
   it('stands every creature inside its own room, on floor', () => {
     for (const { seed, source, plan } of floors) {
       const level = parseLevel(source)

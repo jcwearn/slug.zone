@@ -32,7 +32,7 @@ describe.each(LEVELS)('crates on $id', (source) => {
 })
 
 describe('drains on a generated floor', () => {
-  it('are the ones a second wave climbs out of, and no others', () => {
+  it('are the planned ones, which a room holds only with a second wave, and no others', () => {
     for (const seed of [3, 7, 11]) {
       const level = parseLevel(generateLevelOne(seed).source)
       const planned = level.plan!.rooms.flatMap((r) => r.drains.map((d) => `${d.x},${d.z}`))

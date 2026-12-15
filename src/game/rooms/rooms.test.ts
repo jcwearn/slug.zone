@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { spawnEnemy } from '../enemies/enemy.ts'
+import { spawnEnemy, type Enemy } from '../enemies/enemy.ts'
+import { isUnaware } from '../enemies/fsm.ts'
 import { createHealth } from '../player/health.ts'
 import { createArsenal } from '../weapons/arsenal.ts'
 import { tickDoors, type Door } from '../world/doors.ts'
@@ -257,7 +258,7 @@ describe('shooting in from a doorway', () => {
     expect(group[spec.a]).toBe(group[spec.b])
     for (const e of occupants(world.rooms!, world.enemies, room.id)) expect(e.area).toBeNull()
 
-    // Stepping back into the room, clear of the doorway, is when the gates fall.
+    // Back in the room, the gates round the two rooms fall, but not the door between them.
     standIn(world, room)
     tick(world, 3)
     expect(door.gate).toBe(false)
@@ -352,7 +353,7 @@ function crowdFloor(): { world: SimWorld; room: RoomPlan } {
 
 const none: ReadonlySet<never> = new Set()
 
-const hunting = (e: { mind: { state: string } }) => e.mind.state === 'chase'
+const hunting = (e: Enemy) => !isUnaware(e.mind)
 
 /** Put every creature of a room somewhere it would ignore the player. */
 function dozing(world: SimWorld, room: number): void {

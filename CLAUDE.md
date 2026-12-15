@@ -657,8 +657,8 @@ newcomers and the chest's picture are the caller's. A room is `waiting`,
   nowhere in a locked room is home.
 - The clutch and the weapon chest are drawn only from rooms the exit cannot be
   reached without (`must`), because the spare link can make the rest optional.
-- A clutch hatches only for a player in its own room (`hatchesHere`, passed to
-  `updateCreatures` as `hatching`).
+- A clutch hatches only for a player in its own room, or in the doorway between
+  the rooms of its fight (`hatchesHere`, passed to `updateCreatures` as `hatching`).
 - `payout` never gives ammo the player cannot carry: it falls through to the next
   useful thing and ends at an armour shard. Chest items are ordinary pickups with
   `chest` set, counted once each in the level's item tally by `countsItem`.

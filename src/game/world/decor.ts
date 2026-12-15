@@ -66,7 +66,7 @@ export function placeDecor(level: Level, lamps: readonly Lamp[]): Decor {
         if (chance(0.22, way, line, Math.floor(along / 4), 1)) decor.pipes.push({ x, z, dx, dz })
       })
 
-      // A generated floor's drains are the ones a wave climbs out of, so no others are scattered.
+      // A generated floor's drains are the planned ones, which only a second wave uses; none are scattered.
       if (!level.plan && chance(0.04, x, z, 2)) decor.drains.push({ x, z })
 
       if (occupied.has(`${x},${z}`)) continue
