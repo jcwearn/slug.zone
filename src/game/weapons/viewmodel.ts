@@ -89,7 +89,7 @@ export class Viewmodel {
     this.root.rotation.set(0, -0.22, 0.06)
     this.scene.add(this.root)
 
-    // Small, additive, and depth-written rather than forced on top.
+    // Small, additive, and depth-tested rather than forced on top.
     //
     // The first version was a 0.12 opaque cream quad with depthTest off --
     // most of the weapon's own height -- so every shot painted a big pale

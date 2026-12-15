@@ -70,7 +70,7 @@ const lights = new Map<string, THREE.Material>()
 
 /** Additive light of one colour, shaped by `map`. */
 function light(colour: number, map: THREE.Texture, opacity: number): THREE.Material {
-  const key = `${colour}:${map.id}`
+  const key = `${colour}:${map.id}:${opacity}`
   let material = lights.get(key)
   if (!material) {
     material = new THREE.MeshBasicMaterial({

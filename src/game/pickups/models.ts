@@ -19,7 +19,8 @@ const CARD_LIT = 0.85
 const materials = new Map<string, THREE.Material>()
 
 function skin(key: string, lit = SELF_LIT): THREE.Material {
-  let material = materials.get(key)
+  const id = `${key}:${lit}`
+  let material = materials.get(id)
   if (!material) {
     const map = skinTexture(key)
     material = lightMaterial(
@@ -30,7 +31,7 @@ function skin(key: string, lit = SELF_LIT): THREE.Material {
       }),
       'body',
     )
-    materials.set(key, material)
+    materials.set(id, material)
   }
   return material
 }

@@ -451,8 +451,9 @@ their models build in node.
 `renderer.ts` draws the world into a half-float target and quantises it into the
 8-bit target. It draws the weapon into a second half-float target cleared to
 alpha 0, quantises that on top with `WEAPON_PALETTE` (the world's colours plus
-the hand's `SKIN` ramp), then redraws its depth alone so the muzzle flash and
-crosshair, on `UNQUANTISED_LAYER`, are hidden by it. The status bar goes on last.
+the hand's `SKIN` ramp), then redraws its depth alone so it can still hide the
+muzzle flash. The flash and crosshair are on `UNQUANTISED_LAYER`, drawn after;
+the crosshair ignores depth, so nothing hides it. The status bar goes on last.
 Quantising after any of these, or making the 8-bit target float, changes the
 status bar and face.
 

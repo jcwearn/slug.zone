@@ -102,11 +102,11 @@ export class RetroRenderer {
   /**
    * Render the world, snap it to the palette, then any overlay, then blit.
    *
-   * The overlay (the weapon in your hands) draws into the SAME render target,
-   * so it is pixelated identically to the world but cannot be occluded by it.
-   * Rendering it after the blit instead would leave it at full screen
-   * resolution -- a crisp weapon in front of a 320x200 world, which looks
-   * exactly as wrong as it sounds.
+   * The overlay (the weapon in your hands) draws into its own target of the
+   * same size and is snapped onto the world's, so it is pixelated identically
+   * to the world but cannot be occluded by it. Rendering it after the blit
+   * instead would leave it at full screen resolution -- a crisp weapon in front
+   * of a 320x200 world, which looks exactly as wrong as it sounds.
    */
   render(
     overlay?: { scene: THREE.Scene; camera: THREE.Camera },
@@ -146,7 +146,7 @@ export class RetroRenderer {
     this.renderer.autoClear = false
     this.renderer.render(this.weaponQuantizer.scene, this.weaponQuantizer.camera)
 
-    // The weapon's depth again, so that it still hides what is behind it.
+    // The weapon's depth again, so that it can still hide the muzzle flash.
     this.renderer.clearDepth()
     scene.overrideMaterial = this.depthOnly
     this.renderer.render(scene, camera)
