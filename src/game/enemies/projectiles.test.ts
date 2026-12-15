@@ -78,6 +78,24 @@ describe('hitting the player', () => {
     expect(hit && hit.kind === 'hit' && hit.damage).toBe(11)
   })
 
+  it('reports the line it flew in on, so a hit shows which side it came from', () => {
+    // Fired from the south and the east of the player in turn. The Spitter that
+    // threw it may have moved or died by the time it lands, so the glob alone
+    // has to say where it came from.
+    for (const [fromX, fromZ] of [
+      [1.5, 5.5],
+      [5.5, 1.5],
+    ]) {
+      const globs = new Globs()
+      globs.spawn(fromX, fromZ, 2.0, 1.5, 1.5, 1.85, SPEED, 11)
+      const hit = fly(globs, 1.5, 1.5).find((o) => o.kind === 'hit')
+      if (!hit || hit.kind !== 'hit') throw new Error('the glob never landed')
+      expect(Math.sign(hit.vx)).toBe(Math.sign(1.5 - fromX))
+      expect(Math.sign(hit.vz)).toBe(Math.sign(1.5 - fromZ))
+      expect(Math.hypot(hit.vx, hit.vz)).toBeCloseTo(SPEED, 1)
+    }
+  })
+
   it('misses a player who moves after it is fired', () => {
     // The whole reason the attack is a visible travelling object: it is aimed
     // where you WERE, so stepping aside is what saves you.

@@ -12,6 +12,7 @@ import { carryInto, onward, outroFor, type Onward } from './campaign.ts'
 import type { LevelSource } from './world/types.ts'
 import { createPlayer, EYE_HEIGHT, updatePlayer } from './player/controller.ts'
 import { createHealth, damagePlayer, faceBucket, tickHealth } from './player/health.ts'
+import { clearHurt, createHurt, strike, tickHurt, type Blow } from './player/blow.ts'
 import { ScreenLayer } from './ui/screen.ts'
 import { NO_NOTICE, type Notice, type NoticeKind } from './ui/message.ts'
 import type { Expression } from './ui/face.ts'
@@ -59,7 +60,14 @@ import {
   tickArsenal,
 } from './weapons/arsenal.ts'
 import type { WeaponDef } from './weapons/types.ts'
-import { createFeel, kickFeel, shakeFeel, shakeOffset, tickFeel } from './weapons/feel.ts'
+import {
+  createFeel,
+  hitKickAngles,
+  kickFeel,
+  shakeFeel,
+  shakeOffset,
+  tickFeel,
+} from './weapons/feel.ts'
 import { Viewmodel } from './weapons/viewmodel.ts'
 import { Tracers } from './weapons/tracers.ts'
 import {
@@ -224,7 +232,7 @@ let previousYaw = player.yaw
 let itemClock = 0
 
 function expressionNow(): Expression {
-  if (health.painFlash > 0.25) return 'hurt'
+  if (health.painFlash > 0.25 || hurt.wince > 0) return 'hurt'
   if (snarlTimer > 0) return 'snarl'
   const turn = player.yaw - previousYaw
   if (turn > 0.02) return 'left'
@@ -235,6 +243,27 @@ function expressionNow(): Expression {
 let sizzleTick = 0
 const viewmodel = new Viewmodel()
 const feel = createFeel()
+const hurt = createHurt()
+const stillQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+
+/**
+ * Every hit that cost the player health ends up here: the sound, the red fade
+ * from the side it came from, the hurt portrait and the view kick. A new kind
+ * of attack goes through `hitPlayer` or, when something else has already taken
+ * the health (the creature update), straight to this, and so cannot be heard
+ * without being seen.
+ */
+function struck(blow: Blow, died: boolean): void {
+  if (died) playDeath()
+  else playHurt(rng())
+  strike(hurt, feel, player, blow, stillQuery.matches)
+}
+
+/** Take a hit from `from` (grid units), and show it if it cost health. */
+function hitPlayer(amount: number, from: { x: number; z: number }): void {
+  const result = damagePlayer(health, amount)
+  if (result.died || result.applied) struck({ amount, x: from.x, z: from.z }, result.died)
+}
 
 /**
  * The top-of-screen notice, and how long it has left.
@@ -315,6 +344,7 @@ function beginLevel(): void {
   noticeTimer = 0
   snarlTimer = 0
   Object.assign(feel, createFeel())
+  clearHurt(hurt)
   itemClock = 0
   previousYaw = player.yaw
   lastPhase = arsenal.phase
@@ -428,6 +458,7 @@ function completeLevel(): void {
   // Nothing ticks the feel behind the tally, so a shake or a climb caught
   // mid-flight would hold the frozen picture askew.
   Object.assign(feel, createFeel())
+  clearHurt(hurt)
   // The record is written here, before the world can move on, so it can only
   // ever land under the id of the level that was actually played.
   const records = loadRecords(store)
@@ -614,9 +645,7 @@ function landLicks(dt: number): void {
     const x = at.x / world.s
     const z = at.z / world.s
     if (self > 0) {
-      const result = damagePlayer(health, self)
-      if (result.died) playDeath()
-      else if (result.applied) playHurt(rng())
+      hitPlayer(self, { x, z })
     }
     blockRenderer.explode(at, weapon.lob!.radius * world.s * 0.4)
     // Debris in every direction, since there is no surface to scatter it off.
@@ -716,6 +745,7 @@ new Loop({
       session.phase = 'dead'
       setThreat(false)
       Object.assign(feel, createFeel())
+      clearHurt(hurt)
       // Fire restarts. The button is already down from whatever killed you, so
       // it has to be released first or the click that killed you also skips
       // the death screen.
@@ -901,8 +931,7 @@ new Loop({
     const tells = new Set<Tell>()
     for (const event of events) {
       if (event.kind === 'hurt') {
-        if (event.died) playDeath()
-        else playHurt(rng())
+        struck({ amount: event.amount, x: event.x, z: event.z }, event.died)
       } else if (event.kind === 'shrivel') {
         playShrivel(rng())
       } else if (event.kind === 'alert') {
@@ -976,9 +1005,8 @@ new Loop({
       const worldX = outcome.kind === 'none' ? 0 : outcome.x * world.s
       const worldZ = outcome.kind === 'none' ? 0 : outcome.z * world.s
       if (outcome.kind === 'hit') {
-        const result = damagePlayer(health, outcome.damage)
-        if (result.died) playDeath()
-        else if (result.applied) playHurt(rng())
+        // It came in along its own line, so it is from where that line began.
+        hitPlayer(outcome.damage, { x: player.x - outcome.vx, z: player.z - outcome.vz })
         tracers.emitImpact(worldX, outcome.worldY, worldZ, 0, 0, rng)
       } else if (outcome.kind === 'wall' || outcome.kind === 'expired') {
         tracers.emitImpact(worldX, outcome.worldY, worldZ, 0, 0, rng)
@@ -1029,6 +1057,7 @@ new Loop({
     previousYaw = player.yaw
     viewmodel.update(arsenal, dt, player.bobPhase, moving)
     tickFeel(feel, dt)
+    tickHurt(hurt, dt)
     tracers.update(dt)
     reveal.update(dt)
     globRenderer.sync(globs, world.s)
@@ -1039,7 +1068,11 @@ new Loop({
   render() {
     const eyeY = world.space.eyeY(EYE_HEIGHT + player.eyeOffset)
     view.camera.position.set(player.x * world.s, eyeY, player.z * world.s)
-    view.camera.rotation.set(player.pitch + feel.climb, player.yaw, 0, 'YXZ')
+    // Every frame rather than every tick, so a fade put away behind the death
+    // screen or the tally is not left drawn on the frozen picture.
+    view.setHurt(hurt.fades, player.yaw)
+    const kick = hitKickAngles(feel)
+    view.camera.rotation.set(player.pitch + feel.climb + kick.pitch, player.yaw, kick.roll, 'YXZ')
     // A view offset rather than a moved camera, so the shake is whole pixels
     // of the low-resolution picture and the HUD stays put.
     const shake = shakeOffset(feel)
