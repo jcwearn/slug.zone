@@ -606,30 +606,66 @@ the vault it gated, and three entities buried in rock — all on the first level
 written. `visibility.test.ts` additionally holds that the starting encounter is
 visible from spawn, because reachable is not the same as findable.
 
-**E1M1 is built to the level rules; the other four are not yet.**
-`world/rebuilt.ts` lists the rebuilt levels, each with the number of Salt Shaker
-starts in forty it failed before its rebuild. `rules.test.ts` holds each to them
-over sixteen rolls -- no dead end without a purpose, no finishing without passing
-three quarters of the floor, two thirds of creature spots on the way -- and
-`playthrough.test.ts` plays each over sixteen rolls and forty Salt starts. Add a
-level to the list when rebuilding it. `world/routes.ts` measures these and is
-imported by tests only.
+**Level one is generated, and the other four are hand-built.**
+`world/episode.ts` `levelFor(run, 0)` draws it from the run's seed with
+`rooms/generate.ts` `generateLevelOne`: pieces from `rooms/pieces.ts` (hand-drawn,
+a whole number of 9x7 places each, mirrored at random) laid on a 3x4 board of
+places, rooms joined by doors, `LevelSource.plan` holding the rooms, doors,
+creatures and chests. The generated floor keeps id `e1m1` and the hand-built
+cellar's name, music and cell size, so `levelIndex` still reads 0. `LEVELS[0]`
+is that hand-built cellar, which the tests and the playtest's comparison with an
+earlier build still read and the game never plays. The same seed gives the same
+floor; `generate.test.ts` holds every layout finishable, with no stranded floor,
+inside 33x33, every side room paying, over a thousand seeds. A layout that fails
+is redrawn from the same stream, not repaired.
 
-**The bot's Salt Shaker runs are decided by small things on a rebuilt level.**
-Moving one health pickup, or a Shellback that walks into a doorway, can turn a
-level it always finishes into one it does not. Re-run the playthrough after any
-edit to E1M1, however small.
+**The rooms are one state machine, in `rooms/rooms.ts`, and the game and the sim
+both call it.** `createRooms(level)` is null on a hand-built level. `tickRooms`
+runs once a tick AFTER `updateCreatures`; `shotFired` runs when the player fires;
+both return events (`lock`, `bubble`, `spawn`, `clear`, `chest`) and sounds,
+newcomers and the chest's picture are the caller's. A room is `waiting`,
+`locked` or `cleared`, and the start room is cleared from the first tick.
 
-**E1M1's opening creatures face down the hall, away from the spawn.** With no
-`angle` a creature looks at the middle of the floor within six cells of it. On
-E1M1 that is across the hall, with the spawn just inside a Grub's cone, so one
-notices the player on the first tick, before any routine step, and its call
-brings the others. `encounters.test.ts` holds that most of those hunting a still
-player in the first five seconds moved first. E1M2 to E1M5 are not turned: there
-one creature sees the spawn on the first tick while the rest mostly face
-sideways or away and join on its call, so they are not busy first. One facing
-rule for all of them delays that first notice, lets neighbours graze into call
-range, and breaks the `inView + 1` bound; their rebuild gives each its own.
+- A creature counts for the room it STANDS in, a doorway counting for both sides.
+  A hatchling that wandered out of its clutch's room once left that room unable
+  to clear; the first version counted the room a creature was born in.
+- Locking: the player is inside a waiting room and further than `CLEAR_OF_DOOR`
+  from every doorway. A shot fired from a doorway locks BOTH rooms as one fight
+  (`group`) and sets the shot-at room's creatures free of their area.
+- Gates: a door is shut when exactly one side is in the player's locked group.
+  The door between the two rooms of one fight stays open; shutting it was a
+  deadlock. A gate drops only while `bodyInDoorway` is false and stops mid-fall
+  when something steps in (`blockedBy` into `tickDoors`). `Door.gate` and
+  `Door.raise` are written only through `dropGate`/`liftGate` in `doors.ts`; the
+  seal door is not a gate and unseals only once the exit room is cleared.
+- A room of five or more holds back its second wave. It starts when one creature
+  is left, bubbles for `BUBBLE_SECONDS`, and climbs out at least `WAVE_DISTANCE`
+  from the player or at the farthest drain. The room is not clear until it has
+  come and been killed.
+- `EnemyMind.penned` is set each tick on a creature standing in a locked room: a
+  search that comes to nothing begins again, and a chase never gives up, because
+  nowhere in a locked room is home.
+- A clutch hatches only for a player in its own room (`hatchesHere`, passed to
+  `updateCreatures` as `hatching`).
+- `payout` never gives ammo the player cannot carry: it falls through to the next
+  useful thing and ends at an armour shard. Chest items are ordinary pickups with
+  `chest` set, counted once each in the level's item tally by `countsItem`.
+
+**Creatures of a generated room face away from its doors**, chosen by
+`faceAway` in `generate.ts` as the heading farthest from every door they can be
+seen from, with the door the player comes in by counting double. A mean of the
+doors points sideways at one of them, inside a Grub's cone, and a creature that
+sees the player on the first tick has not done anything the player could watch.
+`rooms/doorway.test.ts` holds that of the creatures that come for a player
+standing still in the first doorway within five seconds, more than two thirds were
+seen moving first. Changing the weight, a creature's cone or the routines moves it.
+
+**The bot and the sims play rooms.** `toFight` heads for the creatures of the
+locked fight, `toLoot` for a chest's items, `toDoorstep` for the seal when the
+exit is shut. `rooms/nolock.*.test.ts` watch every tick for a player locked in
+with nothing left to kill. `hold` and `still` stay in the start room, which is
+cleared, so they never lock anything; `runLevel`'s `doorway` option (and
+`--doorway` on the playtest) starts them in the first fight's doorway.
 
 **Creature spots are rolled per attempt.** A creature with `or` spots stands on
 one of them: `rollEntities(level, seed)` picks through `mulberry32`, and the

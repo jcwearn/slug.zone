@@ -1,0 +1,369 @@
+import { describe, expect, it } from 'vitest'
+import { spawnEnemy } from '../enemies/enemy.ts'
+import { createHealth } from '../player/health.ts'
+import { createArsenal } from '../weapons/arsenal.ts'
+import { tickDoors, type Door } from '../world/doors.ts'
+import { parseLevel } from '../world/level.ts'
+import type { RoomPlan } from '../world/types.ts'
+import { createSim, roomsContext, type SimWorld } from '../sim/world.ts'
+import { generateLevelOne } from './generate.ts'
+import {
+  BUBBLE_SECONDS,
+  CLEAR_OF_DOOR,
+  WAVE_DISTANCE,
+  blockedBy,
+  creaturesLeft,
+  hatchesHere,
+  occupants,
+  payout,
+  shotFired,
+  tickRooms,
+  type RoomEvent,
+} from './rooms.ts'
+
+/**
+ * The room rules, one fact each, on a real generated floor. The tick is driven
+ * by hand -- rooms, then doors -- so a creature or the player stays exactly
+ * where the test put it.
+ */
+
+const DT = 1 / 60
+
+function floor(seed: number): SimWorld {
+  return createSim(parseLevel(generateLevelOne(seed).source), seed)
+}
+
+/** The first seed whose plan has a room that holds a second wave back. */
+function waveFloor(): { world: SimWorld; room: RoomPlan } {
+  for (let seed = 1; seed < 200; seed++) {
+    const world = floor(seed)
+    const room = world.level.plan!.rooms.find((r) => r.second.length > 0 && r.role === 'fight')
+    if (room) return { world, room }
+  }
+  throw new Error('no generated floor holds a second wave back')
+}
+
+function tick(world: SimWorld, seconds: number): RoomEvent[] {
+  const events: RoomEvent[] = []
+  for (let t = 0; t < seconds; t += DT) {
+    events.push(...tickRooms(world.rooms!, roomsContext(world), DT))
+    tickDoors(world.doors, world.level, DT, blockedBy(world.enemies, world.player))
+  }
+  return events
+}
+
+const doorsOf = (world: SimWorld, room: RoomPlan): Door[] =>
+  room.doors.map((i) => {
+    const at = world.level.plan!.doors[i]
+    return world.doors.find((d) => d.x === at.x && d.z === at.z)!
+  })
+
+const openAll = (doors: Door[]) => {
+  for (const door of doors) {
+    door.phase = 'open'
+    door.openness = 1
+  }
+}
+
+/** The floor cell of a room farthest from any of its doorways, as a point to stand on. */
+function middleOf(world: SimWorld, room: RoomPlan): { x: number; z: number } {
+  const { width } = world.level
+  const plan = world.level.plan!
+  let best = { x: 0, z: 0, clear: -1 }
+  for (const cell of room.cells) {
+    const x = (cell % width) + 0.5
+    const z = Math.floor(cell / width) + 0.5
+    const clear = Math.min(
+      ...room.doors.map((i) => Math.hypot(plan.doors[i].x + 0.5 - x, plan.doors[i].z + 0.5 - z)),
+    )
+    if (clear > best.clear) best = { x, z, clear }
+  }
+  return best
+}
+
+const standIn = (world: SimWorld, room: RoomPlan) => {
+  const at = middleOf(world, room)
+  world.player.x = at.x
+  world.player.z = at.z
+}
+
+const firstFight = (world: SimWorld) =>
+  world.level.plan!.rooms.find((r) => r.role === 'fight' && r.onPath)!
+
+/** Take every creature standing in the room off the board. */
+function empty(world: SimWorld, room: number): void {
+  for (const e of occupants(world.rooms!, world.enemies, room)) e.mind.state = 'dead'
+}
+
+describe('a room locks when the player is clear of its doorways', () => {
+  it('shuts every door of it, and only then', () => {
+    const world = floor(7)
+    const room = firstFight(world)
+    const doors = doorsOf(world, room)
+    openAll(doors)
+
+    // Just inside a doorway: nothing happens.
+    const door = world.level.plan!.doors[room.doors[0]]
+    const inside = middleOf(world, room)
+    const toward = { x: door.x + 0.5 - inside.x, z: door.z + 0.5 - inside.z }
+    const length = Math.hypot(toward.x, toward.z)
+    world.player.x = door.x + 0.5 - (toward.x / length) * (CLEAR_OF_DOOR - 0.1)
+    world.player.z = door.z + 0.5 - (toward.z / length) * (CLEAR_OF_DOOR - 0.1)
+    tick(world, 1)
+    expect(world.rooms!.state[room.id]).toBe('waiting')
+    expect(doors.every((d) => d.openness === 1)).toBe(true)
+
+    standIn(world, room)
+    tick(world, 3)
+    expect(world.rooms!.state[room.id]).toBe('locked')
+    expect(doors.every((d) => d.gate && d.phase === 'closed')).toBe(true)
+  })
+})
+
+describe('a gate never shuts on a body', () => {
+  it('waits for a creature standing in the doorway, then shuts once it has gone', () => {
+    const world = floor(7)
+    const room = firstFight(world)
+    const doors = doorsOf(world, room)
+    openAll(doors)
+    const spec = world.level.plan!.doors[room.doors[0]]
+    const guest = world.enemies.find((e) => e.def.id === 'grub') ?? world.enemies[0]
+    guest.x = spec.x + 0.5
+    guest.z = spec.z + 0.5
+    standIn(world, room)
+
+    tick(world, 4)
+    expect(world.rooms!.state[room.id]).toBe('locked')
+    expect(doors[0].openness, 'the leaf came down on the creature').toBe(1)
+
+    guest.x = middleOf(world, room).x
+    guest.z = middleOf(world, room).z
+    tick(world, 3)
+    expect(doors[0].openness).toBe(0)
+  })
+
+  it('stops a falling gate when something steps into the doorway', () => {
+    const world = floor(7)
+    const room = firstFight(world)
+    const doors = doorsOf(world, room)
+    openAll(doors)
+    standIn(world, room)
+    tick(world, 0.3)
+    const mid = doors[0].openness
+    expect(mid, 'the gate should be on its way down').toBeLessThan(1)
+    expect(mid).toBeGreaterThan(0)
+
+    const spec = world.level.plan!.doors[room.doors[0]]
+    const guest = world.enemies[0]
+    guest.x = spec.x + 0.5
+    guest.z = spec.z + 0.5
+    tick(world, 2)
+    expect(doors[0].openness).toBe(mid)
+  })
+
+  it('lifts its gates when the player retreats to a room that is cleared', () => {
+    const world = floor(7)
+    const room = firstFight(world)
+    const doors = doorsOf(world, room)
+    openAll(doors)
+    standIn(world, room)
+    tick(world, 3)
+    expect(doors.every((d) => d.gate)).toBe(true)
+
+    empty(world, room.id)
+    tick(world, 3)
+    expect(world.rooms!.state[room.id]).toBe('cleared')
+    expect(doors.every((d) => !d.gate && d.phase === 'open')).toBe(true)
+  })
+})
+
+describe('a creature counts for the room it stands in', () => {
+  it('keeps a room from clearing while a hatchling of its clutch lives in it', () => {
+    const world = floor(7)
+    const room = firstFight(world)
+    openAll(doorsOf(world, room))
+    standIn(world, room)
+    tick(world, 1)
+    empty(world, room.id)
+
+    const at = middleOf(world, room)
+    const hatchling = spawnEnemy('grub', at.x, at.z)
+    hatchling.parent = world.enemies[0]
+    world.enemies.push(hatchling)
+    expect(creaturesLeft(world.rooms!, world.enemies)).toBeGreaterThan(0)
+    tick(world, 1)
+    expect(world.rooms!.state[room.id], 'cleared with a hatchling alive').toBe('locked')
+
+    hatchling.mind.state = 'dead'
+    tick(world, 1)
+    expect(world.rooms!.state[room.id]).toBe('cleared')
+  })
+
+  it('counts a creature in a doorway for both rooms either side', () => {
+    const world = floor(7)
+    const spec = world.level.plan!.doors[0]
+    const guest = world.enemies[0]
+    guest.x = spec.x + 0.5
+    guest.z = spec.z + 0.5
+    expect(occupants(world.rooms!, world.enemies, spec.a)).toContain(guest)
+    expect(occupants(world.rooms!, world.enemies, spec.b)).toContain(guest)
+  })
+
+  it('lets a hatchling out of its room count for the room it reached', () => {
+    const world = floor(7)
+    const room = firstFight(world)
+    const spec = world.level.plan!.doors[room.doors[0]]
+    const other = spec.a === room.id ? spec.b : spec.a
+    const next = world.level.plan!.rooms[other]
+    const hatchling = spawnEnemy('grub', middleOf(world, next).x, middleOf(world, next).z)
+    hatchling.parent = world.enemies[0]
+    world.enemies.push(hatchling)
+    expect(occupants(world.rooms!, world.enemies, other)).toContain(hatchling)
+    expect(occupants(world.rooms!, world.enemies, room.id)).not.toContain(hatchling)
+  })
+})
+
+describe('shooting in from a doorway', () => {
+  it('brings the room out and locks both rooms as one fight, leaving the door between them open', () => {
+    const world = floor(7)
+    const room = firstFight(world)
+    const index = room.doors[0]
+    const spec = world.level.plan!.doors[index]
+    const door = world.doors.find((d) => d.x === spec.x && d.z === spec.z)!
+    openAll([door])
+    world.player.x = spec.x + 0.5
+    world.player.z = spec.z + 0.5
+
+    shotFired(world.rooms!, roomsContext(world))
+    const { state, group } = world.rooms!
+    expect(state[spec.a]).toBe('locked')
+    expect(state[spec.b]).toBe('locked')
+    expect(group[spec.a]).toBe(group[spec.b])
+    for (const e of occupants(world.rooms!, world.enemies, room.id)) expect(e.area).toBeNull()
+
+    // Stepping back into the room, clear of the doorway, is when the gates fall.
+    standIn(world, room)
+    tick(world, 3)
+    expect(door.gate).toBe(false)
+    expect(door.openness).toBe(1)
+  })
+})
+
+describe('the second wave', () => {
+  it('starts when one creature is left, bubbles 1.2 s, and climbs out at least 3.5 cells away', () => {
+    const { world, room } = waveFloor()
+    openAll(doorsOf(world, room))
+    standIn(world, room)
+    tick(world, 1)
+    const inside = occupants(world.rooms!, world.enemies, room.id)
+    expect(inside.length).toBe(room.first.length)
+
+    for (const e of inside.slice(2)) e.mind.state = 'dead'
+    const quiet = tick(world, 1)
+    expect(
+      quiet.filter((e) => e.kind === 'bubble'),
+      'two left is too many',
+    ).toEqual([])
+
+    inside[1].mind.state = 'dead'
+    const events = tick(world, BUBBLE_SECONDS - 0.1)
+    const bubbles = events.filter((e) => e.kind === 'bubble')
+    expect(bubbles.length).toBeGreaterThan(0)
+    expect(
+      events.filter((e) => e.kind === 'spawn'),
+      'came out before the drain had bubbled',
+    ).toEqual([])
+    const far = room.drains.filter(
+      (d) => Math.hypot(d.x + 0.5 - world.player.x, d.z + 0.5 - world.player.z) >= WAVE_DISTANCE,
+    )
+    for (const b of bubbles) {
+      if (b.kind !== 'bubble') continue
+      const fromPlayer = Math.hypot(b.x - world.player.x, b.z - world.player.z)
+      if (far.length > 0) expect(fromPlayer).toBeGreaterThanOrEqual(WAVE_DISTANCE)
+      else {
+        const farthest = Math.max(
+          ...room.drains.map((d) =>
+            Math.hypot(d.x + 0.5 - world.player.x, d.z + 0.5 - world.player.z),
+          ),
+        )
+        expect(fromPlayer).toBeCloseTo(farthest, 5)
+      }
+    }
+
+    const after = tick(world, 0.3)
+    const spawned = after.filter((e) => e.kind === 'spawn')
+    expect(spawned.length).toBe(room.second.length)
+  })
+
+  it('keeps the room from clearing until the wave has come and been killed', () => {
+    const { world, room } = waveFloor()
+    openAll(doorsOf(world, room))
+    standIn(world, room)
+    tick(world, 1)
+    empty(world, room.id)
+    tick(world, BUBBLE_SECONDS / 2)
+    expect(world.rooms!.state[room.id], 'cleared while the drains bubbled').toBe('locked')
+  })
+})
+
+describe('what a chest pays', () => {
+  const kit = () => ({ health: createHealth(), arsenal: createArsenal() })
+
+  it('never pays ammo the player cannot carry', () => {
+    const { health, arsenal } = kit()
+    arsenal.owned.add('grinder')
+    arsenal.ammo.coarse = arsenal.ammoMax.coarse
+    expect(payout('ammo', ['sprinkler'], 0, health, arsenal)).not.toEqual(['coarsebox'])
+  })
+
+  it('gives the next useful thing instead, and a shard when everything is full', () => {
+    const { health, arsenal } = kit()
+    arsenal.owned.add('grinder')
+    arsenal.ammo.coarse = arsenal.ammoMax.coarse
+    expect(payout('ammo', [], 0, health, arsenal)).toEqual(['armour'])
+
+    health.armour = health.armourMax
+    health.hp = 50
+    expect(payout('ammo', [], 0, health, arsenal)).toEqual(['medkit'])
+
+    health.hp = health.hpMax
+    expect(payout('ammo', [], 0, health, arsenal)).toEqual(['armourshard'])
+  })
+
+  it('pays the ammo of the gun held with the least left', () => {
+    const { health, arsenal } = kit()
+    arsenal.owned.add('grinder')
+    arsenal.owned.add('sprinkler')
+    arsenal.ammo.coarse = 50
+    arsenal.ammo.fine = 10
+    expect(payout('ammo', [], 0, health, arsenal)).toEqual(['finebag'])
+  })
+
+  it('pays the next weapon not yet owned', () => {
+    const { health, arsenal } = kit()
+    arsenal.owned.add('grinder')
+    expect(payout('weapon', ['grinder', 'sprinkler', 'icemelter'], 0, health, arsenal)).toEqual([
+      'sprinkler',
+    ])
+  })
+})
+
+describe('a clutch', () => {
+  it('hatches only for a player in its own room', () => {
+    const world = floor(7)
+    const rooms = world.rooms!
+    const nest = spawnEnemy('clutch', 0, 0)
+    const room = world.level.plan!.rooms.find((r) => r.role === 'fight')!
+    const at = middleOf(world, room)
+    nest.x = at.x
+    nest.z = at.z
+    const other = world.level.plan!.rooms.find((r) => r.id !== room.id)!
+
+    rooms.here = room.id
+    expect(hatchesHere(rooms)(nest)).toBe(true)
+    rooms.here = other.id
+    expect(hatchesHere(rooms)(nest)).toBe(false)
+    rooms.here = -1
+    expect(hatchesHere(rooms)(nest)).toBe(false)
+  })
+})

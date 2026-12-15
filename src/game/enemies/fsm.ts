@@ -93,6 +93,13 @@ export interface EnemyMind {
    * the rest of the level.
    */
   guard: boolean
+  /**
+   * It stands in a room that is locked, and so has nowhere to go home to: a
+   * search that comes to nothing begins again where the player was last known
+   * instead of walking back to a post and standing guard. Set each tick by the
+   * rooms, and clear everywhere else.
+   */
+  penned: boolean
   /** Not yet stirred from its sleep: a far shot or a call passes it by. */
   asleep: boolean
   /**
@@ -160,6 +167,7 @@ export function createMind(def: EnemyDef): EnemyMind {
     attackCooldown: 0,
     contact: false,
     guard: false,
+    penned: false,
     asleep: false,
     noticed: false,
     callCooldown: 0,
@@ -508,8 +516,12 @@ function act(
     case 'search':
       mind.timer -= dt
       if (mind.timer <= 0) {
-        mind.state = 'return'
-        mind.guard = true
+        if (mind.penned) {
+          mind.timer = SEARCH_SECONDS
+        } else {
+          mind.state = 'return'
+          mind.guard = true
+        }
       }
       return HOLD
 
@@ -536,7 +548,7 @@ function act(
         // A trail that leaves its area ends at the edge, which is nowhere to search.
         if (perception.beyond) {
           mind.lost += dt
-          if (mind.lost >= GIVE_UP_SECONDS) {
+          if (mind.lost >= GIVE_UP_SECONDS && !mind.penned) {
             mind.state = 'return'
             mind.guard = true
             return HOLD

@@ -69,9 +69,44 @@ export function play(
   return world.health.dead ? 'died' : 'time'
 }
 
+/**
+ * Stand the player in the doorway of the first fight on a generated floor,
+ * with the door open and the player looking in. False on a hand-built level.
+ */
+export function standInFirstDoorway(world: SimWorld): boolean {
+  const plan = world.level.plan
+  if (!plan) return false
+  const start = plan.rooms[plan.start]
+  const index = start.doors.find((i) => {
+    const door = plan.doors[i]
+    const beyond = plan.rooms[door.a === plan.start ? door.b : door.a]
+    return beyond.role === 'fight' && beyond.onPath
+  })
+  if (index === undefined) return false
+  const spec = plan.doors[index]
+  const door = world.doors.find((d) => d.x === spec.x && d.z === spec.z)!
+  door.phase = 'open'
+  door.openness = 1
+  const beyond = plan.rooms[spec.a === plan.start ? spec.b : spec.a]
+  const inside = beyond.cells
+    .map((c) => ({ x: (c % world.level.width) + 0.5, z: Math.floor(c / world.level.width) + 0.5 }))
+    .reduce((a, b) =>
+      Math.hypot(b.x - spec.x - 0.5, b.z - spec.z - 0.5) <
+      Math.hypot(a.x - spec.x - 0.5, a.z - spec.z - 0.5)
+        ? b
+        : a,
+    )
+  world.player.x = spec.x + 0.5
+  world.player.z = spec.z + 0.5
+  world.player.yaw = Math.atan2(-(inside.x - world.player.x), -(inside.z - world.player.z))
+  return true
+}
+
 export interface RunOptions {
   player: PlayerName
   seed: number
+  /** Start in the first fight's doorway rather than at the spawn. */
+  doorway?: boolean
   script?: ScriptStep[]
   saltOnly?: boolean
   seconds?: number
@@ -89,6 +124,19 @@ export interface Run extends Omit<Telemetry, 'sample'> {
   killsTotal: number
   damageTaken: number
   problem: string | null
+  /** What the rooms of a generated floor did, or null on a hand-built level. */
+  floor: FloorRecord | null
+}
+
+export interface FloorRecord {
+  rooms: number
+  /** Rooms cleared by the end. */
+  cleared: number
+  /** Second waves that came out of their drains. */
+  waves: number
+  chestsOpened: number
+  /** Seconds spent inside a locked room. */
+  lockedSeconds: number
 }
 
 export function runLevel(source: LevelSource, options: RunOptions): Run {
@@ -97,9 +145,26 @@ export function runLevel(source: LevelSource, options: RunOptions): Run {
     options.seconds ?? (player === 'still' || player === 'hold' ? STATIONARY_LIMIT : TIME_LIMIT)
   const world = createSim(parseLevel(source), seed)
   arm(world, saltOnly)
+  if (options.doorway && !standInFirstDoorway(world)) {
+    throw new Error(`${source.id} has no doorway to stand in`)
+  }
   const tester = createTester(player, script)
   const telemetry = createTelemetry(world)
-  const end = play(world, tester, seconds, () => telemetry.sample())
+  const floor: FloorRecord | null = world.rooms
+    ? { rooms: world.rooms.state.length, cleared: 0, waves: 0, chestsOpened: 0, lockedSeconds: 0 }
+    : null
+  const end = play(world, tester, seconds, () => {
+    telemetry.sample()
+    if (!floor || !world.rooms) return
+    for (const event of world.roomEvents) {
+      if (event.kind === 'chest') floor.chestsOpened++
+      if (event.kind === 'bubble') floor.waves++
+    }
+    if (world.rooms.here >= 0 && world.rooms.state[world.rooms.here] === 'locked') {
+      floor.lockedSeconds += 1 / 60
+    }
+  })
+  if (floor && world.rooms) floor.cleared = world.rooms.state.filter((r) => r === 'cleared').length
   const { sample: _, ...record } = telemetry
   return {
     ...record,
@@ -113,5 +178,6 @@ export function runLevel(source: LevelSource, options: RunOptions): Run {
     killsTotal: world.session.killsTotal,
     damageTaken: world.damageTaken,
     problem: tester.problem ?? null,
+    floor,
   }
 }

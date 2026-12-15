@@ -4,6 +4,7 @@ import { isAlive, isUnaware } from './enemies/fsm.ts'
 import type { PlayerState } from './player/controller.ts'
 import type { PlayerHealth } from './player/health.ts'
 import type { Level } from './world/level.ts'
+import { creaturesLeft, type Rooms } from './rooms/rooms.ts'
 import { LEVELS } from './world/levels/index.ts'
 
 /**
@@ -39,6 +40,7 @@ export interface LiveGame {
   weapon: string
   keys: ReadonlySet<string>
   engaged: boolean
+  rooms: Rooms | null
 }
 
 /** A copy of the world as it stands: changing it changes nothing in the game. */
@@ -55,6 +57,15 @@ export function playtestState(game: LiveGame) {
     dead: health.dead,
     weapon: game.weapon,
     keys: [...game.keys],
+    rooms: game.rooms
+      ? {
+          here: game.rooms.here,
+          left: creaturesLeft(game.rooms, game.enemies),
+          states: [...game.rooms.state],
+          chests: game.level.plan!.rooms.map((r) => r.chest),
+          opened: [...game.rooms.opened],
+        }
+      : null,
     creatures: game.enemies.map((e) => ({
       type: e.def.id,
       height: e.def.height,

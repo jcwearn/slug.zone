@@ -195,6 +195,8 @@ export interface Posting {
   seed?: number
   /** The level keeps it from any routine. */
   holds?: boolean
+  /** The ground it keeps to, in place of what its kind would keep to. */
+  area?: Area
 }
 
 export function spawnEnemy(type: string, x: number, z: number, posting?: Posting): Enemy {
@@ -219,7 +221,7 @@ export function spawnEnemy(type: string, x: number, z: number, posting?: Posting
     x,
     z,
     facing: posting ? (posting.angle ?? roomFacing(posting.level, x, z)) : 0,
-    area: posting ? areaAt(posting.level, def, x, z) : null,
+    area: posting ? (posting.area ?? areaAt(posting.level, def, x, z)) : null,
     age: 0,
     lungeX: null,
     lungeZ: null,

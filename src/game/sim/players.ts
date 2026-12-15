@@ -7,6 +7,7 @@ import { WEAPONS } from '../weapons/definitions.ts'
 import { targetable, type Enemy } from '../enemies/enemy.ts'
 import { isAlive } from '../enemies/fsm.ts'
 import { cellOf, roomOf } from '../enemies/paths.ts'
+import { fightCells, useful } from '../rooms/rooms.ts'
 import { route } from './route.ts'
 import { gapTo } from '../weapons/melee.ts'
 import {
@@ -242,6 +243,44 @@ function toNest(
   )
 }
 
+/** Ticks between plans while locked in with creatures, which do not hold still. */
+const FIGHT_REPLAN = 20
+const fighting = (world: SimWorld) =>
+  Boolean(world.rooms && world.rooms.state[world.rooms.here] === 'locked')
+
+/** Into the creatures of the fight the player is locked in, nearest first. */
+function toFight(world: SimWorld, from: number): number[] | null {
+  if (!world.rooms) return null
+  const cells = fightCells(world.rooms, world.enemies)
+  if (!cells) return null
+  const at = new Set(cells)
+  return route(world.level, from, (i) => at.has(i), world.keys)
+}
+
+/** Out to what a cleared room's chest paid, if the player could use it. */
+function toLoot(world: SimWorld, from: number): number[] | null {
+  const { level, pickups, health, arsenal, keys } = world
+  const wanted = pickups.filter(
+    (p) => !p.taken && p.chest !== undefined && useful(p.def.id, health, arsenal),
+  )
+  if (wanted.length === 0) return null
+  const at = new Set(wanted.map((p) => cellOf(level, p.x, p.z)))
+  return route(level, from, (i) => at.has(i), keys)
+}
+
+/**
+ * The way to a sealed exit's doorstep, for a level whose seal opens only when
+ * the rooms say so: the cells beside the seal door, on the room's side.
+ */
+function toDoorstep(world: SimWorld, from: number): number[] | null {
+  const plan = world.level.plan
+  if (!plan) return null
+  const { level } = world
+  const seal = plan.seal.z * level.width + plan.seal.x
+  const beside = [seal - 1, seal + 1, seal - level.width, seal + level.width]
+  return route(level, from, (i) => beside.includes(i) && !level.cells[i].exit, world.keys)
+}
+
 /**
  * Knows the way: to a nest while one is left, else the exit, else the nearest
  * key, fighting what gets in the way.
@@ -250,6 +289,7 @@ function bot(): Tester {
   const walk = walker()
   const held = new Set<Action>()
   let replan = 0
+  let roomWas = -1
   return {
     step(world) {
       const { level, player, keys, pickups } = world
@@ -257,9 +297,13 @@ function bot(): Tester {
         const from = cellOf(level, player.x, player.z)
         const toExit = route(level, from, (i) => exitAt(world, i), keys)
         walk.plan(
-          // While the way out is sealed, somewhere to shoot a nest from comes first.
-          toNest(world, from) ??
+          // Locked in with creatures, they come first; then what the room paid.
+          toFight(world, from) ??
+            toLoot(world, from) ??
+            // While the way out is sealed, somewhere to shoot a nest from comes first.
+            toNest(world, from) ??
             toExit ??
+            toDoorstep(world, from) ??
             route(
               level,
               from,
@@ -271,9 +315,12 @@ function bot(): Tester {
             ) ??
             [],
         )
-        replan = REPLAN
+        replan = fighting(world) ? FIGHT_REPLAN : REPLAN
       }
       replan--
+      // Creatures move, and a room clears or locks without a pickup to say so.
+      if (world.rooms && (world.roomEvents.length > 0 || world.rooms.here !== roomWas)) replan = 0
+      roomWas = world.rooms?.here ?? -1
       walk.unstick(world, held)
       const threat = engage(world)
       if (!walkingAt(world, threat)) walk.steer(world, held, Boolean(threat))
@@ -322,6 +369,16 @@ function explore(): Tester {
     const { level, player, keys, pickups } = world
     const from = cellOf(level, player.x, player.z)
     const to = (goal: (i: number) => boolean) => route(level, from, goal, keys)
+    const fight = toFight(world, from)
+    if (fight) {
+      errand = true
+      return fight
+    }
+    const loot = toLoot(world, from)
+    if (loot) {
+      errand = true
+      return loot
+    }
     const card = to((i) =>
       pickups.some(
         (p) => !p.taken && keyColour(p.def.id) && seen.has(i) && cellOf(level, p.x, p.z) === i,
@@ -334,7 +391,10 @@ function explore(): Tester {
     const fresh = to((i) => room.has(i) && !seen.has(i)) ?? to((i) => !seen.has(i))
     if (fresh) return fresh
     errand = true
-    const last = toNest(world, from, (nest) => nests.has(nest)) ?? to((i) => exitAt(world, i))
+    const last =
+      toNest(world, from, (nest) => nests.has(nest)) ??
+      to((i) => exitAt(world, i)) ??
+      toDoorstep(world, from)
     // The way out is not passable until the seal has finished rising.
     return last ?? (world.doors.some((d) => d.phase === 'opening') ? [] : null)
   }
@@ -351,9 +411,10 @@ function explore(): Tester {
         const path = choose(world)
         if (!path) return null
         walk.plan(path)
-        replan = REPLAN
+        replan = fighting(world) ? FIGHT_REPLAN : REPLAN
       }
       replan--
+      if (world.rooms && world.roomEvents.length > 0) replan = 0
       walk.unstick(world, held)
       const threat = engage(world)
       if (!walkingAt(world, threat)) walk.steer(world, held, Boolean(threat))

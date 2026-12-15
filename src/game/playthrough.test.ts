@@ -4,7 +4,8 @@ import { mulberry32 } from './engine/math.ts'
 import type { Action } from './engine/input.ts'
 import { parseLevel } from './world/level.ts'
 import { LEVELS } from './world/levels/index.ts'
-import { REBUILT } from './world/rebuilt.ts'
+import { generateLevelOne } from './rooms/generate.ts'
+import type { LevelSource } from './world/types.ts'
 import { EYE_HEIGHT } from './player/controller.ts'
 import { damagePlayer } from './player/health.ts'
 import { type Arsenal, hasAmmoFor, selectWeapon } from './weapons/arsenal.ts'
@@ -55,7 +56,7 @@ interface Report {
 }
 
 /** `saltOnly` is the pistol start a player gets after dying. */
-function play(source: (typeof LEVELS)[number], { saltOnly = false, seed = BOT_SEED } = {}): Report {
+function play(source: LevelSource, { saltOnly = false, seed = BOT_SEED } = {}): Report {
   const world = createSim(parseLevel(source), seed)
   arm(world, saltOnly)
   const end = playOut(world, createTester('bot'), TIME_LIMIT)
@@ -402,10 +403,16 @@ describe('the Salt Lick against the Matriarch', () => {
 })
 
 describe('a headless playthrough', () => {
-  const played = LEVELS.map((source) => [source.id, play(source)] as const)
-  const shakerOnly = LEVELS.map(
-    (source) =>
-      [source.id, PISTOL_SEEDS.map((seed) => play(source, { saltOnly: true, seed }))] as const,
+  // Level one in play is generated from the run's seed; the hand-built first
+  // level is no longer played, so a floor stands in for it.
+  const floors: { id: string; source: LevelSource }[] = [
+    { id: 'e1m1 generated', source: generateLevelOne(BOT_SEED).source },
+    ...LEVELS.slice(1).map((source) => ({ id: source.id, source })),
+  ]
+  const played = floors.map(({ id, source }) => [id, play(source)] as const)
+  const shakerOnly = floors.map(
+    ({ id, source }) =>
+      [id, PISTOL_SEEDS.map((seed) => play(source, { saltOnly: true, seed }))] as const,
   )
 
   // Set PLAY_OUT to a path to dump what the bot did. This is the instrument a
@@ -480,13 +487,15 @@ describe('a headless playthrough', () => {
 
 const ROLLS = Array.from({ length: 16 }, (_, i) => i + 1)
 const SALT_STARTS = Array.from({ length: 40 }, (_, i) => i + 1)
+/** Pistol starts in forty the route bot failed on the generated level one when it was first measured. */
+const SALT_FAILURES = 0
 
-// Approved level rules: a player carrying weapons in finishes every roll, and
-// dying leaves a rebuilt level no harder to beat from the Shaker than it was.
-describe.each(REBUILT)('$source.id, rebuilt', ({ source, saltFailures }) => {
+// A player carrying weapons in finishes every generated floor, and dying
+// leaves the first level no harder to beat from the Shaker than it was.
+describe('the generated level one', () => {
   const failed = (seeds: number[], saltOnly: boolean) =>
     seeds
-      .map((seed) => ({ seed, ...play(source, { saltOnly, seed }) }))
+      .map((seed) => ({ seed, ...play(generateLevelOne(seed).source, { saltOnly, seed }) }))
       .filter((run) => !run.finished || run.died)
       .map((run) => run.seed)
 
@@ -499,7 +508,7 @@ describe.each(REBUILT)('$source.id, rebuilt', ({ source, saltFailures }) => {
     expect(rolls, 'seeds the bot did not get out of').toEqual([])
   })
 
-  it('fails a Salt Shaker start no more often than it used to', () => {
-    expect(seeds.length, `failed seeds ${seeds.join(' ')}`).toBeLessThanOrEqual(saltFailures)
+  it('fails no more Salt Shaker starts than it did when measured', () => {
+    expect(seeds.length, `failed seeds ${seeds.join(' ')}`).toBeLessThanOrEqual(SALT_FAILURES)
   })
 })

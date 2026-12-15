@@ -53,6 +53,60 @@ export interface EntitySpec {
   item?: string
   /** A creature's other posts: each attempt picks one of these or (x, z). */
   or?: (Spot & { angle?: number })[]
+  /** The room of a generated floor it belongs to, which is also the area it keeps to. */
+  room?: number
+}
+
+/** What a chest pays. A perk room pays a weapon or supplies until perks exist. */
+export type Reward = 'ammo' | 'health' | 'armour' | 'weapon'
+
+export interface PlannedCreature {
+  type: string
+  x: number
+  z: number
+  angle?: number
+}
+
+/** One room of a generated floor. */
+export interface RoomPlan {
+  /** Its place in `FloorPlan.rooms`. */
+  id: number
+  role: 'start' | 'fight' | 'exit'
+  /** On the shortest way from the start to the exit. */
+  onPath: boolean
+  /** Doors from the start. */
+  hops: number
+  /** Where a perk will go once perks exist: it pays a weapon or supplies until then. */
+  perkMeant: boolean
+  /** Walkable cell indices, row-major in the level's grid. */
+  cells: number[]
+  /** Indices into `FloorPlan.doors`. */
+  doors: number[]
+  /** Who stands in the room at the start, also in the level's `entities`. */
+  first: PlannedCreature[]
+  /** What is held back, by type, to climb out of a drain once one is left. */
+  second: string[]
+  /** Drains a second wave climbs out of. */
+  drains: Spot[]
+  chest: Spot | null
+  reward: Reward | null
+}
+
+export interface DoorPlan extends Spot {
+  /** The two rooms it joins. */
+  a: number
+  b: number
+}
+
+export interface FloorPlan {
+  rooms: RoomPlan[]
+  doors: DoorPlan[]
+  start: number
+  exit: number
+  /** The door of the way out, which the exit room's clearing opens. */
+  seal: Spot
+  /** Weapons the chests that pay one hand out, in order. */
+  weapons: string[]
 }
 
 export interface LevelSource {
@@ -75,4 +129,6 @@ export interface LevelSource {
   boss?: string
   /** Par time in milliseconds. */
   par: number
+  /** Present on a generated level: the rooms its doors shut around. */
+  plan?: FloorPlan
 }

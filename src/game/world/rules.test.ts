@@ -3,18 +3,17 @@ import { hasLineOfSight } from '../engine/collision.ts'
 import { ENEMIES, NESTS } from '../enemies/definitions.ts'
 import { ITEMS } from '../pickups/definitions.ts'
 import { isSolid, parseLevel, type Level } from './level.ts'
-import { REBUILT } from './rebuilt.ts'
-import { rollEntities } from './roll.ts'
+import e1m1 from './levels/e1m1.ts'
 import { cellIndex, deadEnds, fastestFinish, SHOT_REACH, stepsFrom, walkable } from './routes.ts'
 import type { EntitySpec, LevelSource, Spot } from './types.ts'
 
 /**
- * The approved rules a rebuilt level holds. Each rule is a measure over a
- * level, checked on the level as shipped and again with the fault it is there
- * to catch put into a copy of it.
+ * The measures behind the level rules, each shown to catch the fault it is
+ * there for, on the hand-built first level kept as a fixture. Level one in play
+ * is generated now; `rooms/generate.test.ts` holds its rules over a thousand
+ * seeds.
  */
 
-const ROLLS = Array.from({ length: 16 }, (_, i) => i + 1)
 /** Cells of walking within which a place counts as passed. */
 const PASSED = 2
 const FIRST_FIGHT = 10
@@ -23,11 +22,6 @@ const COMPANION_RANGE = 8
 const isCreature = (e: EntitySpec) => e.type in ENEMIES
 const spotsOf = (e: EntitySpec): Spot[] => [{ x: e.x, z: e.z }, ...(e.or ?? [])]
 const spotName = (type: string, s: Spot) => `${type}@${s.x},${s.z}`
-
-const rolled = (level: Level, seed: number): Level => ({
-  ...level,
-  entities: rollEntities(level, seed),
-})
 
 function gives(e: EntitySpec): boolean {
   if (e.type in NESTS) return true
@@ -150,42 +144,8 @@ function redrawn(source: LevelSource, cells: [number, number, string][]): LevelS
   return { ...source, grid: grid.map((row) => row.join('')) }
 }
 
-describe.each(REBUILT)('$source.id holds the level rules', ({ source }) => {
-  const level = parseLevel(source)
-
-  it('has no dead end without a purpose, on any roll', () => {
-    for (const seed of ROLLS) expect(idleDeadEnds(rolled(level, seed)), `seed ${seed}`).toEqual([])
-  })
-
-  it('cannot be finished without passing most of the floor', () => {
-    for (const seed of ROLLS) {
-      expect(floorPassed(rolled(level, seed)), `seed ${seed}`).toBeGreaterThanOrEqual(0.75)
-    }
-  })
-
-  it('puts most creature spots where the fastest finish goes', () => {
-    for (const seed of ROLLS) {
-      expect(spotsPassed(rolled(level, seed), level), `seed ${seed}`).toBeGreaterThanOrEqual(2 / 3)
-    }
-  })
-
-  it('keeps companions in sight and the first fight in view on every roll', () => {
-    for (const seed of ROLLS) {
-      const roll = rolled(level, seed)
-      expect(accompanied(roll), `company, seed ${seed}`).toBeGreaterThanOrEqual(2 / 3)
-      const opening = firstFight(roll)
-      expect(opening.unseen, `hidden from spawn, seed ${seed}`).toEqual([])
-      expect(opening.seen, `first fight, seed ${seed}`).toBeGreaterThanOrEqual(4)
-    }
-  })
-
-  it('stands nothing in a wall, and nothing armoured or charging in a doorway', () => {
-    expect(badSpots(level)).toEqual([])
-  })
-})
-
 describe('the level rules', () => {
-  const [{ source }] = REBUILT
+  const source = e1m1
   const level = parseLevel(source)
 
   it('reject a branch that leads to nothing', () => {

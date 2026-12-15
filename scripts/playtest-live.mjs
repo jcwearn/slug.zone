@@ -13,7 +13,7 @@ import { createServer, runnerImport } from 'vite'
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
 const HELP = `npm run playtest:live -- [options]
-  --level <id>         e1m1 to e1m5 (default e1m1)
+  --level <id>         e1m1 to e1m5 (default e1m1); e1m1 is the floor the seed draws
   --seed <n>           where creatures stand (default 7)
   --player <name>      still, hold or script (default hold)
   --script <file>      the same JSON steps the headless script player takes
@@ -96,8 +96,12 @@ const { EYE_HEIGHT } = await load('src/game/player/controller.ts')
 const { worldSpace } = await load('src/game/world/space.ts')
 const { parseLevel } = await load('src/game/world/level.ts')
 const { LEVELS } = await load('src/game/world/levels/index.ts')
-const source = LEVELS.find((l) => l.id === values.level)
-if (!source) throw new Error(`no level ${values.level}`)
+const { levelFor } = await load('src/game/world/episode.ts')
+const { createRun } = await load('src/game/run.ts')
+const levelAt = LEVELS.findIndex((l) => l.id === values.level)
+if (levelAt < 0) throw new Error(`no level ${values.level}`)
+// What the game plays: level one is the floor its run seed draws, the same one the page builds.
+const source = levelFor(createRun(1, Number(values.seed)), levelAt)
 const level = parseLevel(source)
 const eye = worldSpace(level).eyeY(EYE_HEIGHT)
 const steps = script === undefined ? [] : parseScript(script)

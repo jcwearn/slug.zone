@@ -1,6 +1,6 @@
 import { parseLevel } from '../world/level.ts'
 import { drawReplay } from './replay.ts'
-import type { Run } from './run.ts'
+import type { FloorRecord, Run } from './run.ts'
 import type { SuiteEntry } from './suite.ts'
 import type { Cause, CreatureRecord } from './telemetry.ts'
 
@@ -102,6 +102,15 @@ function rooms(runs: Run[]): string {
     .join('; ')
 }
 
+/** What the rooms did over the rolls, for a level that has them. */
+function floorLine(runs: Run[]): string {
+  const floors = runs.flatMap((r) => (r.floor ? [r.floor] : []))
+  if (floors.length === 0) return ''
+  const per = (of: (f: FloorRecord) => number) =>
+    (floors.reduce((n, f) => n + of(f), 0) / floors.length).toFixed(1)
+  return `rooms cleared ${per((f) => f.cleared)} of ${per((f) => f.rooms)}, chests opened ${per((f) => f.chestsOpened)}, second waves ${per((f) => f.waves)}, seconds locked in ${per((f) => f.lockedSeconds)}`
+}
+
 const saltLine = (entry: SuiteEntry) =>
   entry.salt
     ? `${entry.salt.failed.length} of ${entry.salt.total} failed${entry.salt.failed.length ? ` (seeds ${entry.salt.failed.join(' ')})` : ''}`
@@ -162,6 +171,7 @@ function section(entry: SuiteEntry, ref: SuiteEntry | undefined): string[] {
   both('endings', (e) => endings(e.runs))
   both('what set them on you by 20 s, per roll', (e) => causes(e.runs))
   both('health lost by room', (e) => rooms(e.runs))
+  if (entry.runs.some((r) => r.floor)) both('rooms, per roll', (e) => floorLine(e.runs))
   if (entry.salt) both('Salt Shaker starts', saltLine)
   const problems = entry.runs.filter((r) => r.problem)
   if (problems.length > 0)
@@ -207,8 +217,8 @@ export function render(
 
   const draw = (entries: SuiteEntry[], folder: string) => {
     for (const entry of entries) {
-      const level = parseLevel(entry.source)
-      for (const run of entry.runs) {
+      for (const [i, run] of entry.runs.entries()) {
+        const level = parseLevel(entry.sources?.[i] ?? entry.source)
         const name = `${entry.level}-${entry.player}-${run.seed}`
         files[`${folder}replays/${name}.svg`] = drawReplay(level, run)
         const { trail: _, series, creatures, ...rest } = run

@@ -1,0 +1,117 @@
+import { describe, expect, it } from 'vitest'
+import { reachableFromStart, unreachableWalkableCells, parseLevel } from '../world/level.ts'
+import { generateLevelOne, MAX_SIDE, WAVE_FROM } from './generate.ts'
+import type { RoomPlan } from '../world/types.ts'
+
+/**
+ * The generated level one, over a thousand seeds: the "done when" of the
+ * rooms plan. Each check reads the floor back from the grid and the plan
+ * rather than from the generator's own bookkeeping, which is what lets it fail
+ * on a floor the generator thought was fine.
+ */
+
+const SEEDS = Array.from({ length: 1000 }, (_, i) => i + 1)
+const floors = SEEDS.map((seed) => ({ seed, ...generateLevelOne(seed) }))
+const sideRooms = (rooms: RoomPlan[]) => rooms.filter((r) => r.role === 'fight' && !r.onPath)
+
+describe('the generated level one', () => {
+  it('can be finished from the start on every seed', () => {
+    for (const { seed, source } of floors) {
+      const level = parseLevel(source)
+      const seen = reachableFromStart(level)
+      const exits = level.cells.filter((c) => c.exit)
+      expect(
+        exits.some((c) => seen.has(c.z * level.width + c.x)),
+        `seed ${seed}`,
+      ).toBe(true)
+    }
+  })
+
+  it('strands no floor', () => {
+    for (const { seed, source } of floors) {
+      expect(unreachableWalkableCells(parseLevel(source)), `seed ${seed}`).toEqual([])
+    }
+  })
+
+  it('fits the automap', () => {
+    for (const { seed, source } of floors) {
+      const level = parseLevel(source)
+      expect(Math.max(level.width, level.height), `seed ${seed}`).toBeLessThanOrEqual(MAX_SIDE)
+    }
+  })
+
+  it('repeats exactly for a seed, and differs between seeds', () => {
+    for (const seed of SEEDS.slice(0, 40)) {
+      expect(generateLevelOne(seed).source).toEqual(generateLevelOne(seed).source)
+    }
+    expect(new Set(floors.map((f) => f.source.grid.join('\n'))).size).toBeGreaterThan(900)
+    // Generating a floor twice over is slow enough to pass the default five seconds
+    // when the whole suite shares the machine.
+  }, 30_000)
+
+  it('pays out every side room, and has at least two', () => {
+    for (const { seed, plan } of floors) {
+      const sides = sideRooms(plan.rooms)
+      expect(sides.length, `seed ${seed}`).toBeGreaterThanOrEqual(2)
+      for (const room of sides) {
+        expect(room.chest, `seed ${seed} room ${room.id}`).not.toBeNull()
+        expect(room.reward, `seed ${seed} room ${room.id}`).not.toBeNull()
+      }
+    }
+  })
+
+  it('puts the weapon chest and the clutch on the way, and keeps the start quiet', () => {
+    for (const { seed, plan } of floors) {
+      const start = plan.rooms[plan.start]
+      expect(start.first, `seed ${seed}`).toEqual([])
+      const weaponWays = plan.rooms.filter((r) => r.onPath && r.reward === 'weapon')
+      expect(weaponWays.length, `seed ${seed} weapon chest on the way`).toBeGreaterThan(0)
+      const clutchRooms = plan.rooms.filter((r) => r.first.some((c) => c.type === 'clutch'))
+      expect(clutchRooms.length, `seed ${seed}`).toBe(1)
+      expect(clutchRooms[0].onPath, `seed ${seed}`).toBe(true)
+      expect(clutchRooms[0].role, `seed ${seed}`).toBe('fight')
+    }
+  })
+
+  it('sends the farthest side room and the last room to the perk', () => {
+    for (const { seed, plan } of floors) {
+      const sides = sideRooms(plan.rooms)
+      const meant = sides.filter((r) => r.perkMeant)
+      expect(meant.length, `seed ${seed}`).toBe(1)
+      expect(meant[0].hops, `seed ${seed}`).toBe(Math.max(...sides.map((r) => r.hops)))
+      expect(plan.rooms[plan.exit].perkMeant, `seed ${seed}`).toBe(true)
+    }
+  })
+
+  it('has the last room about three doors from the start', () => {
+    for (const { seed, plan } of floors) {
+      expect(plan.rooms[plan.exit].hops, `seed ${seed}`).toBe(3)
+    }
+  })
+
+  it('holds back a second wave only from a room of five or more, with drains to climb out of', () => {
+    for (const { seed, plan } of floors) {
+      for (const room of plan.rooms) {
+        if (room.second.length === 0) continue
+        expect(
+          room.first.length + room.second.length,
+          `seed ${seed} room ${room.id}`,
+        ).toBeGreaterThanOrEqual(WAVE_FROM)
+        expect(room.drains.length, `seed ${seed} room ${room.id}`).toBeGreaterThan(0)
+      }
+    }
+  })
+
+  it('stands every creature inside its own room, on floor', () => {
+    for (const { seed, source, plan } of floors) {
+      const level = parseLevel(source)
+      for (const room of plan.rooms) {
+        const cells = new Set(room.cells)
+        for (const c of room.first) {
+          const index = Math.floor(c.z) * level.width + Math.floor(c.x)
+          expect(cells.has(index), `seed ${seed} ${c.type} in room ${room.id}`).toBe(true)
+        }
+      }
+    }
+  })
+})

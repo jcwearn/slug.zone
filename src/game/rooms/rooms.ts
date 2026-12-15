@@ -1,0 +1,492 @@
+import { spawnEnemy, tell, type Enemy } from '../enemies/enemy.ts'
+import { isAlive, rouse } from '../enemies/fsm.ts'
+import { cellOf } from '../enemies/paths.ts'
+import { ITEMS } from '../pickups/definitions.ts'
+import type { Pickup } from '../pickups/pickups.ts'
+import type { PlayerHealth } from '../player/health.ts'
+import type { Arsenal } from '../weapons/arsenal.ts'
+import { dropGate, liftGate, type Door } from '../world/doors.ts'
+import type { Level } from '../world/level.ts'
+import type { Reward, Spot } from '../world/types.ts'
+
+/**
+ * Rooms that lock until they are cleared, and what happens inside them.
+ *
+ * The game, the level bot and the playtest all run `tickRooms` once a tick
+ * after the creatures have moved, so what is measured is what is played.
+ * Sounds, bubbles and the chest's picture are the caller's, from the events.
+ *
+ * Who counts: a creature counts for the room it stands in. A creature in a
+ * doorway counts for both rooms either side. The first version of this kept
+ * the room each creature was born in, and a hatchling that wandered out of a
+ * clutch's room left that room unable to clear.
+ */
+
+/** The player is clear of a doorway when this far from its middle, cells. */
+export const CLEAR_OF_DOOR = 0.85
+/** Seconds a drain bubbles before something climbs out. */
+export const BUBBLE_SECONDS = 1.2
+/** A second wave climbs out at least this far from the player, cells. */
+export const WAVE_DISTANCE = 3.5
+/** Left in the room this few for `TOLD_AFTER`, they are told where the player is. */
+export const TOLD_AT = 2
+export const TOLD_AFTER = 6
+/** Seconds between one telling and the next. */
+const TOLD_EVERY = 2
+/** How far a body must be from a doorway's middle to let its gate come down, beyond its radius. */
+const DOORWAY = 0.55
+
+export type RoomState = 'waiting' | 'locked' | 'cleared'
+
+export interface Rooms {
+  level: Level
+  /** The room each cell is in, or -1 for walls and doorways. */
+  roomAt: Int16Array
+  /** Which plan door stands on each cell, or -1. */
+  doorAt: Int16Array
+  state: RoomState[]
+  /** Rooms locked in one fight share a number; -1 when not locked. */
+  group: number[]
+  /** The second wave has come, or there is none. */
+  released: boolean[]
+  /** Seconds until the second wave climbs out, or -1. */
+  due: number[]
+  /** Where each creature of a bubbling wave will climb out, by room. */
+  bubbling: Spot[][]
+  /** Seconds since the room locked or its last wave came. */
+  since: number[]
+  toldAt: number[]
+  opened: boolean[]
+  /** Chests already counted once in the level's item tally. */
+  counted: Set<number>
+  /** Weapons paid out so far. */
+  weaponsPaid: number
+  nextGroup: number
+  clock: number
+  /** The room the player is in: -1 in a doorway or a wall. */
+  here: number
+}
+
+export function createRooms(level: Level): Rooms | null {
+  const plan = level.plan
+  if (!plan) return null
+  const roomAt = new Int16Array(level.cells.length).fill(-1)
+  for (const room of plan.rooms) for (const cell of room.cells) roomAt[cell] = room.id
+  const doorAt = new Int16Array(level.cells.length).fill(-1)
+  plan.doors.forEach((door, i) => {
+    doorAt[door.z * level.width + door.x] = i
+  })
+  const n = plan.rooms.length
+  return {
+    level,
+    roomAt,
+    doorAt,
+    state: plan.rooms.map((r) => (r.role === 'start' ? 'cleared' : 'waiting')),
+    group: Array(n).fill(-1),
+    released: plan.rooms.map((r) => r.second.length === 0),
+    due: Array(n).fill(-1),
+    bubbling: plan.rooms.map(() => []),
+    since: Array(n).fill(0),
+    toldAt: Array(n).fill(-Infinity),
+    opened: Array(n).fill(false),
+    counted: new Set(),
+    weaponsPaid: 0,
+    nextGroup: 0,
+    clock: 0,
+    here: -1,
+  }
+}
+
+export type RoomEvent =
+  | { kind: 'lock'; room: number }
+  /** A drain has begun to bubble. */
+  | { kind: 'bubble'; room: number; x: number; z: number }
+  /** A newcomer, for the caller to add to its roster. */
+  | { kind: 'spawn'; room: number; enemy: Enemy }
+  | { kind: 'clear'; room: number }
+  /** A chest has opened and these items now lie by it, already in `pickups`. */
+  | { kind: 'chest'; room: number; items: Pickup[] }
+
+export interface RoomsContext {
+  enemies: Enemy[]
+  player: { x: number; z: number }
+  doors: Door[]
+  pickups: Pickup[]
+  health: PlayerHealth
+  arsenal: Arsenal
+  rng: () => number
+}
+
+/** The door a plan door stands for, found by its cell. */
+const gateOf = (rooms: Rooms, doors: Door[], i: number): Door | undefined => {
+  const at = rooms.level.plan!.doors[i]
+  return doors.find((d) => d.x === at.x && d.z === at.z)
+}
+
+/** The rooms a body at (x, z) counts for: its own, or both sides of a doorway. */
+export function roomsAt(rooms: Rooms, x: number, z: number): number[] {
+  const cell = cellOf(rooms.level, x, z)
+  const room = rooms.roomAt[cell]
+  if (room >= 0) return [room]
+  const door = rooms.doorAt[cell]
+  if (door < 0) return []
+  const { a, b } = rooms.level.plan!.doors[door]
+  return [a, b]
+}
+
+/** Creatures alive in a room. Nests and hatchlings are creatures like the rest. */
+export function occupants(rooms: Rooms, enemies: readonly Enemy[], room: number): Enemy[] {
+  return enemies.filter((e) => isAlive(e.mind) && roomsAt(rooms, e.x, e.z).includes(room))
+}
+
+/** True once the room the way out leaves from is cleared. */
+export const exitCleared = (rooms: Rooms): boolean =>
+  rooms.state[rooms.level.plan!.exit] === 'cleared'
+
+/** Creatures alive in every room of the level not yet cleared, and any still to come. */
+export function creaturesLeft(rooms: Rooms, enemies: readonly Enemy[]): number {
+  const plan = rooms.level.plan!
+  const alive = enemies.filter((e) => isAlive(e.mind)).length
+  const coming = plan.rooms.reduce(
+    (n, room) => (rooms.released[room.id] ? n : n + room.second.length),
+    0,
+  )
+  return alive + coming
+}
+
+function clearOfDoorways(rooms: Rooms, room: number, player: { x: number; z: number }): boolean {
+  const plan = rooms.level.plan!
+  return plan.rooms[room].doors.every((i) => {
+    const door = plan.doors[i]
+    return Math.hypot(door.x + 0.5 - player.x, door.z + 0.5 - player.z) > CLEAR_OF_DOOR
+  })
+}
+
+/**
+ * Whether anything stands in a doorway: the player, or a creature that is up.
+ * A gate that came down on either would be the whole of the harm this module
+ * can do.
+ */
+export function bodyInDoorway(
+  door: { x: number; z: number },
+  enemies: readonly Enemy[],
+  player: { x: number; z: number },
+): boolean {
+  const x = door.x + 0.5
+  const z = door.z + 0.5
+  if (Math.hypot(x - player.x, z - player.z) <= CLEAR_OF_DOOR) return true
+  return enemies.some(
+    (e) => isAlive(e.mind) && Math.hypot(x - e.x, z - e.z) <= e.def.radius + DOORWAY,
+  )
+}
+
+function lock(rooms: Rooms, list: number[], events: RoomEvent[]): void {
+  // One fight: whatever group any of them was already in comes in too.
+  const join = new Set(list)
+  for (const [i, g] of rooms.group.entries()) {
+    if (g >= 0 && list.some((r) => rooms.group[r] === g)) join.add(i)
+  }
+  const id = rooms.nextGroup++
+  for (const room of join) {
+    const was = rooms.state[room]
+    rooms.state[room] = 'locked'
+    rooms.group[room] = id
+    if (was !== 'locked') {
+      rooms.since[room] = 0
+      events.push({ kind: 'lock', room })
+    }
+  }
+}
+
+/**
+ * The player has fired. Standing in a doorway, that brings out whatever the
+ * room beyond had waiting and shuts both rooms in one fight, so the gates fall
+ * round the two together once the player has stepped clear.
+ */
+export function shotFired(rooms: Rooms, ctx: RoomsContext): RoomEvent[] {
+  const events: RoomEvent[] = []
+  const door = rooms.doorAt[cellOf(rooms.level, ctx.player.x, ctx.player.z)]
+  if (door < 0) return events
+  const { a, b } = rooms.level.plan!.doors[door]
+  const open = gateOf(rooms, ctx.doors, door)
+  if (!open || open.phase === 'closed' || open.gate) return events
+  // Two cleared rooms have nothing to bring out.
+  if (rooms.state[a] === 'cleared' && rooms.state[b] === 'cleared') return events
+  for (const room of [a, b]) {
+    if (rooms.state[room] !== 'waiting') continue
+    // It comes out: its creatures hunt past their own walls, as the fight does.
+    for (const e of occupants(rooms, ctx.enemies, room)) e.area = null
+  }
+  lock(rooms, [a, b], events)
+  return events
+}
+
+/** What a chest pays in, by what the player holds. The next useful thing when the asked one is not. */
+const AMMO_FOR: Record<string, string[]> = {
+  grinder: ['coarsebox'],
+  sprinkler: ['finebag'],
+  icemelter: ['brinetank'],
+  saltlick: ['lick', 'lick'],
+}
+
+/** Whether picking this item up would give the player anything. */
+export const useful = (id: string, health: PlayerHealth, arsenal: Arsenal): boolean => {
+  const effect = ITEMS[id].effect
+  switch (effect.kind) {
+    case 'health':
+      return health.hp < health.hpMax
+    case 'armour':
+      return health.armour < health.armourMax
+    case 'ammo':
+      return arsenal.ammo[effect.ammo] < arsenal.ammoMax[effect.ammo]
+    case 'weapon':
+      return (
+        !arsenal.owned.has(effect.weapon) ||
+        arsenal.ammo[effect.ammo] < arsenal.ammoMax[effect.ammo]
+      )
+    default:
+      return false
+  }
+}
+
+/** The ammo this player runs shortest of, among the guns they hold. */
+function ammoWanted(health: PlayerHealth, arsenal: Arsenal): string[] | null {
+  let best: string[] | null = null
+  let low = Infinity
+  for (const [weapon, items] of Object.entries(AMMO_FOR)) {
+    if (!arsenal.owned.has(weapon) || !useful(items[0], health, arsenal)) continue
+    const kind = (ITEMS[items[0]].effect as { ammo: 'fine' | 'coarse' | 'brine' | 'licks' }).ammo
+    const share = arsenal.ammo[kind] / arsenal.ammoMax[kind]
+    if (share < low) {
+      low = share
+      best = items
+    }
+  }
+  return best
+}
+
+/** The items a chest of this kind pays this player. Never ammo they cannot carry. */
+export function payout(
+  reward: Reward,
+  weapons: readonly string[],
+  paid: number,
+  health: PlayerHealth,
+  arsenal: Arsenal,
+): string[] {
+  const weapon = weapons.slice(paid).find((w) => !arsenal.owned.has(w))
+  const choices: Record<Reward, (string[] | null)[]> = {
+    weapon: [weapon ? [weapon] : null, ammoWanted(health, arsenal), ['medkit'], ['armour']],
+    ammo: [ammoWanted(health, arsenal), ['medkit'], ['armour']],
+    health: [['medkit'], ['armour'], ammoWanted(health, arsenal)],
+    armour: [['armour'], ['medkit'], ammoWanted(health, arsenal)],
+  }
+  for (const items of choices[reward]) {
+    if (items && useful(items[0], health, arsenal)) return items
+  }
+  // Everything is full: the plate still pays, with the smallest thing.
+  return ['armourshard']
+}
+
+function openChest(rooms: Rooms, room: number, ctx: RoomsContext, events: RoomEvent[]): void {
+  const plan = rooms.level.plan!
+  const spec = plan.rooms[room]
+  if (rooms.opened[room] || !spec.chest || !spec.reward) return
+  rooms.opened[room] = true
+  const ids = payout(spec.reward, plan.weapons, rooms.weaponsPaid, ctx.health, ctx.arsenal)
+  if (ids.length === 1 && ITEMS[ids[0]].effect.kind === 'weapon') rooms.weaponsPaid++
+  const items = ids.map((id, k): Pickup => {
+    const pickup: Pickup = {
+      def: ITEMS[id],
+      x: spec.chest!.x + 0.5 + (k - (ids.length - 1) / 2) * 0.35,
+      z: spec.chest!.z + 0.5,
+      taken: false,
+      chest: room,
+    }
+    ctx.pickups.push(pickup)
+    return pickup
+  })
+  events.push({ kind: 'chest', room, items })
+}
+
+/** Where each of the second wave climbs out, drawn when the drains start to bubble. */
+function bubble(rooms: Rooms, room: number, ctx: RoomsContext, events: RoomEvent[]): void {
+  const spec = rooms.level.plan!.rooms[room]
+  const far = spec.drains.filter(
+    (d) => Math.hypot(d.x + 0.5 - ctx.player.x, d.z + 0.5 - ctx.player.z) >= WAVE_DISTANCE,
+  )
+  // With no drain that far, the farthest one there is.
+  const farthest = spec.drains.reduce((a, b) =>
+    Math.hypot(b.x - ctx.player.x, b.z - ctx.player.z) >
+    Math.hypot(a.x - ctx.player.x, a.z - ctx.player.z)
+      ? b
+      : a,
+  )
+  const from = far.length > 0 ? far : [farthest]
+  rooms.bubbling[room] = spec.second.map(() => from[Math.floor(ctx.rng() * from.length)])
+  rooms.due[room] = BUBBLE_SECONDS
+  for (const at of new Set(rooms.bubbling[room])) {
+    events.push({ kind: 'bubble', room, x: at.x + 0.5, z: at.z + 0.5 })
+  }
+}
+
+/**
+ * One tick of the rooms: the player locks a room by walking into it, a wave
+ * climbs out, the told rule, a room clearing, and the gates following it.
+ */
+export function tickRooms(rooms: Rooms, ctx: RoomsContext, dt: number): RoomEvent[] {
+  const events: RoomEvent[] = []
+  const plan = rooms.level.plan!
+  rooms.clock += dt
+  const { player, enemies } = ctx
+  rooms.here = rooms.roomAt[cellOf(rooms.level, player.x, player.z)]
+
+  const here = rooms.here
+  if (here >= 0 && rooms.state[here] === 'waiting' && clearOfDoorways(rooms, here, player)) {
+    lock(rooms, [here], events)
+  }
+
+  for (const room of plan.rooms) {
+    if (rooms.state[room.id] !== 'locked') continue
+    const inside = occupants(rooms, enemies, room.id)
+    rooms.since[room.id] += dt
+
+    if (!rooms.released[room.id] && rooms.due[room.id] < 0 && inside.length <= 1) {
+      bubble(rooms, room.id, ctx, events)
+    }
+    if (rooms.due[room.id] >= 0) {
+      rooms.due[room.id] -= dt
+      if (rooms.due[room.id] <= 0) {
+        rooms.due[room.id] = -1
+        rooms.released[room.id] = true
+        rooms.since[room.id] = 0
+        room.second.forEach((type, k) => {
+          const at = rooms.bubbling[room.id][k]
+          const enemy = spawnEnemy(type, at.x + 0.5, at.z + 0.5)
+          tell(enemy, player.x, player.z)
+          rouse(enemy.mind)
+          events.push({ kind: 'spawn', room: room.id, enemy })
+        })
+        rooms.bubbling[room.id] = []
+      }
+    } else if (
+      inside.length > 0 &&
+      inside.length <= TOLD_AT &&
+      rooms.since[room.id] > TOLD_AFTER &&
+      rooms.clock - rooms.toldAt[room.id] >= TOLD_EVERY &&
+      here >= 0 &&
+      rooms.group[here] === rooms.group[room.id]
+    ) {
+      rooms.toldAt[room.id] = rooms.clock
+      for (const e of inside) if (!e.def.rooted && !e.mind.contact) tell(e, player.x, player.z)
+    }
+  }
+
+  // A fight is over when nothing lives in any room of it and nothing is still to come.
+  const groups = new Set(rooms.group.filter((g) => g >= 0))
+  for (const g of groups) {
+    const members = plan.rooms.filter((r) => rooms.group[r.id] === g)
+    const done = members.every(
+      (r) =>
+        occupants(rooms, enemies, r.id).length === 0 && rooms.released[r.id] && rooms.due[r.id] < 0,
+    )
+    if (!done) continue
+    for (const r of members) {
+      rooms.state[r.id] = 'cleared'
+      rooms.group[r.id] = -1
+      events.push({ kind: 'clear', room: r.id })
+      openChest(rooms, r.id, ctx, events)
+    }
+  }
+
+  settleGates(rooms, ctx)
+
+  // A creature in a locked room does not go home: there is nowhere to go.
+  for (const e of enemies) {
+    const at = roomsAt(rooms, e.x, e.z)
+    e.mind.penned = at.some((r) => rooms.state[r] === 'locked')
+  }
+  return events
+}
+
+/**
+ * Gates shut round the fight the player is in, and only once nothing is in the
+ * way. The door between the two rooms of one fight stays open: a player who
+ * shot in from a doorway and stepped back has creatures to meet, not a wall.
+ */
+function settleGates(rooms: Rooms, ctx: RoomsContext): void {
+  const plan = rooms.level.plan!
+  const here = rooms.here
+  const g = here >= 0 && rooms.state[here] === 'locked' ? rooms.group[here] : -1
+  plan.doors.forEach((spec, i) => {
+    const door = gateOf(rooms, ctx.doors, i)
+    if (!door) return
+    const inA = g >= 0 && rooms.group[spec.a] === g
+    const inB = g >= 0 && rooms.group[spec.b] === g
+    const shut = inA !== inB
+    if (!shut) {
+      if (door.gate) liftGate(door)
+    } else if (!door.gate && !bodyInDoorway(spec, ctx.enemies, ctx.player)) {
+      dropGate(door)
+    }
+  })
+}
+
+/** For `tickDoors`: a gate on its way down stops while anything stands in the doorway. */
+export function blockedBy(
+  enemies: readonly Enemy[],
+  player: { x: number; z: number },
+): (door: Door) => boolean {
+  return (door) => bodyInDoorway(door, enemies, player)
+}
+
+/** A clutch hatches for a player in its own room, and for no other. */
+export function hatchesHere(rooms: Rooms): (nest: Enemy) => boolean {
+  return (nest) => rooms.here >= 0 && roomsAt(rooms, nest.x, nest.z).includes(rooms.here)
+}
+
+/** Creatures to be killed on a floor beyond the ones standing in it at the start. */
+export const comingTotal = (level: Level): number =>
+  level.plan?.rooms.reduce((n, room) => n + room.second.length, 0) ?? 0
+
+/** Chests the level will pay from, which are items to find like the ones on the floor. */
+export const chestsTotal = (level: Level): number =>
+  level.plan?.rooms.filter((room) => room.reward).length ?? 0
+
+/** A chest's pickups count once however many things it paid. True the first time. */
+export function countsItem(rooms: Rooms | null, pickup: Pickup): boolean {
+  if (!rooms || pickup.chest === undefined) return true
+  if (rooms.counted.has(pickup.chest)) return false
+  rooms.counted.add(pickup.chest)
+  return true
+}
+
+/**
+ * The cells to head for to finish the fight the player is in: wherever a
+ * creature of the locked fight stands. Null when nothing is locked or nothing
+ * lives in it yet, as while a drain bubbles.
+ */
+export function fightCells(rooms: Rooms, enemies: readonly Enemy[]): number[] | null {
+  const here = rooms.here
+  if (here < 0 || rooms.state[here] !== 'locked') return null
+  const group = rooms.group[here]
+  const cells = enemies
+    .filter(
+      (e) =>
+        isAlive(e.mind) &&
+        roomsAt(rooms, e.x, e.z).some(
+          (r) => rooms.state[r] === 'locked' && rooms.group[r] === group,
+        ),
+    )
+    .map((e) => cellOf(rooms.level, e.x, e.z))
+  return cells.length > 0 ? cells : null
+}
+
+/** The floor of every room the player has cleared, for the map. The start room is cleared from the first tick and says nothing. */
+export function clearedCells(rooms: Rooms): Set<number> {
+  const cells = new Set<number>()
+  for (const room of rooms.level.plan!.rooms) {
+    if (room.role === 'start' || rooms.state[room.id] !== 'cleared') continue
+    for (const cell of room.cells) cells.add(cell)
+  }
+  return cells
+}

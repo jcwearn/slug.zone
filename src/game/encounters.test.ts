@@ -16,10 +16,10 @@ const ROLLS = Array.from({ length: 16 }, (_, i) => i + 1)
 const SALT_STARTS = Array.from({ length: 40 }, (_, i) => i + 1)
 const BY = 10
 /** The most a player shooting from the spawn may set off in those ten seconds. */
-const SET_OFF: Record<string, number> = { e1m1: 4, e1m2: 3, e1m3: 2, e1m4: 3, e1m5: 7 }
+const SET_OFF: Record<string, number> = { e1m2: 3, e1m3: 2, e1m4: 3, e1m5: 7 }
 /**
  * Pistol starts in forty the route bot failed before the plan, level by level.
- * A rebuilt level's are held by playthrough.test.ts.
+ * The generated level one's are held by playthrough.test.ts.
  */
 const SALT_FAILURES: Record<string, number> = { e1m2: 0, e1m3: 0, e1m4: 2, e1m5: 10 }
 
@@ -32,21 +32,8 @@ function inView(source: LevelSource, seed: number): number {
 
 const hunters = (run: Run) => run.creatures.filter((c) => !c.rooted && c.hunt)
 
-describe('the first fight of e1m1', () => {
-  // The own-business plan: "The first fight stays visible from spawn; its
-  // creatures are busy rather than staring at you." The other four levels
-  // follow when they are rebuilt.
-  it('is busy before it notices a player standing at the spawn', () => {
-    const source = LEVELS.find((l) => l.id === 'e1m1')!
-    const early = ROLLS.flatMap((seed) =>
-      hunters(runLevel(source, { player: 'still', seed, seconds: 5 })),
-    ).filter((c) => c.seenBefore)
-    expect(early.length).toBeGreaterThan(16)
-    expect(early.filter((c) => c.movedBefore).length / early.length).toBeGreaterThan(2 / 3)
-  }, 60_000)
-})
-
-describe.each(LEVELS.map((source) => [source.id, source] as const))('%s', (id, source) => {
+// Level one is generated; its first doorway is held by rooms/doorway.test.ts.
+describe.each(LEVELS.slice(1).map((source) => [source.id, source] as const))('%s', (id, source) => {
   it('sets no more on a player standing at the spawn than it can see, and one', () => {
     for (const seed of ROLLS) {
       const run = runLevel(source, { player: 'still', seed, seconds: BY })

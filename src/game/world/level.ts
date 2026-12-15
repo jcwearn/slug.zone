@@ -1,5 +1,5 @@
 import { NESTS } from '../enemies/definitions.ts'
-import type { AmbushSpec, CellSpec, EntitySpec, LevelSource } from './types.ts'
+import type { AmbushSpec, CellSpec, EntitySpec, FloorPlan, LevelSource } from './types.ts'
 
 export interface Cell extends CellSpec {
   x: number
@@ -35,6 +35,8 @@ export interface Level {
   ambushes: AmbushSpec[]
   boss: string | null
   par: number
+  /** The rooms of a generated level, or null for a hand-built one. */
+  plan: FloorPlan | null
 }
 
 export class LevelParseError extends Error {}
@@ -116,6 +118,7 @@ export function parseLevel(src: LevelSource): Level {
     ambushes: src.ambushes ?? [],
     boss: src.boss ?? null,
     par: src.par,
+    plan: src.plan ?? null,
   }
 
   if (isSolid(level, Math.floor(start.x), Math.floor(start.z))) {
