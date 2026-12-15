@@ -8,7 +8,7 @@ import { createArsenal } from '../weapons/arsenal.ts'
 import { tickDoors, type Door } from '../world/doors.ts'
 import { parseLevel } from '../world/level.ts'
 import type { RoomPlan } from '../world/types.ts'
-import { advance, createSim, roomsContext, type SimWorld } from '../sim/world.ts'
+import { advance, createSim, roomsContext, shoot, type SimWorld } from '../sim/world.ts'
 import { generateLevelOne } from './generate.ts'
 import {
   BUBBLE_SECONDS,
@@ -638,14 +638,90 @@ describe('a hit from outside the room', () => {
     expect(rooms.group[startOf(world).id]).toBe(rooms.group[far.id])
   })
 
-  it('a droplet landing a tick after it was thrown starts the fight in the headless tick too', () => {
+  /** Put a creature of `far` just inside its door and the player facing it from `outside`'s side. */
+  function faceAcross(world: SimWorld, far: RoomPlan, outside: RoomPlan): Enemy {
+    const plan = world.level.plan!
+    const spec = plan.doors.find(
+      (d) => [d.a, d.b].includes(far.id) && [d.a, d.b].includes(outside.id),
+    )!
+    const at = (x: number, z: number) => world.rooms!.roomAt[z * world.level.width + x]
+    const [dx, dz] = [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ].find(([x, z]) => at(spec.x + x, spec.z + z) === far.id)!
+    const e = target(world, far)
+    e.x = spec.x + dx + 0.5
+    e.z = spec.z + dz + 0.5
+    world.player.x = spec.x - dx + 0.5
+    world.player.z = spec.z - dz + 0.5
+    world.player.yaw = Math.atan2(-dx, -dz)
+    world.player.pitch = 0
+    return e
+  }
+
+  it('a real droplet that lands ticks after it was thrown starts the fight in the headless tick', () => {
     const { world, far, between } = twoAway()
-    standIn(world, between)
+    faceAcross(world, far, between)
     openAll(doorsOf(world, between))
     openAll(doorsOf(world, far))
-    brineEnemy(target(world, far), 1, world.player.x, world.player.z)
-    advance(world, none)
+    world.arsenal.owned.add('icemelter')
+    world.arsenal.ammo.brine = 100
+    world.arsenal.current = 'icemelter'
+    expect(shoot(world, { autoAim: true })).toBe(true)
+    expect(world.rooms!.state[far.id]).toBe('waiting')
+    for (let i = 0; i < 120 && world.rooms!.state[far.id] === 'waiting'; i++) advance(world, none)
     expect(world.rooms!.state[far.id]).toBe('locked')
+  })
+
+  it('a hit from a doorway between two cleared rooms locks both sides, so the outer gates drop and the count holds', () => {
+    const { world, far, between } = twoAway()
+    const rooms = world.rooms!
+    const start = startOf(world)
+    rooms.state[between.id] = 'cleared'
+    const spec = world.level.plan!.doors.find(
+      (d) => [d.a, d.b].includes(start.id) && [d.a, d.b].includes(between.id),
+    )!
+    openAll(doorsOf(world, start))
+    openAll(doorsOf(world, between))
+    openAll(doorsOf(world, far))
+    world.player.x = spec.x + 0.5
+    world.player.z = spec.z + 0.5
+    hitEnemy(target(world, far), 1, 0, world.player.x, world.player.z, world.rng)
+    tick(world, DT * 3)
+    for (const r of [start.id, between.id, far.id]) expect(rooms.state[r]).toBe('locked')
+    standIn(world, start)
+    tick(world, 1)
+    expect(rooms.fight).toBe(rooms.group[far.id])
+    expect(creaturesLeft(rooms, world.enemies)).toBeGreaterThan(0)
+    const shut = world.doors.filter((d) => d.gate)
+    expect(shut.length).toBeGreaterThan(0)
+  })
+
+  it('does not follow a door that is shut, so a loop never wakes a room the shot did not cross', () => {
+    const { world, far, between } = twoAway()
+    const rooms = world.rooms!
+    const start = startOf(world)
+    const plan = world.level.plan!
+    // Join the start straight to `far` through a door that stays shut.
+    plan.doors.push({ ...plan.doors[0], a: start.id, b: far.id, x: -5, z: -5 })
+    start.doors.push(plan.doors.length - 1)
+    far.doors.push(plan.doors.length - 1)
+    world.doors.push({
+      ...world.doors[0],
+      x: -5,
+      z: -5,
+      phase: 'closed',
+      raise: false,
+      gate: false,
+    })
+    standIn(world, start)
+    openAll(doorsOf(world, between))
+    openAll(doorsOf(world, far).filter((d) => d.x !== -5))
+    hitEnemy(target(world, far), 1, 0, world.player.x, world.player.z, world.rng)
+    tick(world, DT * 3)
+    expect(rooms.state[between.id]).toBe('locked')
   })
 
   it('leaves a room alone that nothing has hurt', () => {

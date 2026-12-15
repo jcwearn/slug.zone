@@ -276,7 +276,7 @@ function start(rooms: Rooms, ctx: RoomsContext, list: number[], events: RoomEven
 }
 
 /** The rooms to cross from where the player stands to `target`, both ends included. */
-function roomsBetween(rooms: Rooms, from: number[], target: number): number[] {
+function roomsBetween(rooms: Rooms, ctx: RoomsContext, from: number[], target: number): number[] {
   const plan = rooms.level.plan!
   const back = new Map<number, number>(from.map((r) => [r, -1]))
   const queue = [...from]
@@ -284,7 +284,9 @@ function roomsBetween(rooms: Rooms, from: number[], target: number): number[] {
     for (const d of plan.rooms[queue[i]].doors) {
       const { a, b } = plan.doors[d]
       const next = a === queue[i] ? b : a
-      if (back.has(next)) continue
+      // A shot only crossed a door that stood open, or stood open when its gate fell.
+      const door = gateOf(rooms, ctx.doors, d)
+      if (back.has(next) || !door || (door.phase === 'closed' && !door.raise)) continue
       back.set(next, queue[i])
       queue.push(next)
     }
@@ -302,12 +304,20 @@ function roomsBetween(rooms: Rooms, from: number[], target: number): number[] {
  * the player in with nothing to kill.
  */
 function struckFromOutside(rooms: Rooms, ctx: RoomsContext, events: RoomEvent[]): void {
+  const plan = rooms.level.plan!
   const from = roomsAt(rooms, ctx.player.x, ctx.player.z)
   for (const e of ctx.enemies) {
     if (e.mind.hp >= e.def.hp && e.mind.brine <= 0) continue
     const target = roomsAt(rooms, e.x, e.z).find((r) => rooms.state[r] === 'waiting')
     if (target === undefined) continue
-    start(rooms, ctx, roomsBetween(rooms, from, target), events)
+    // Both sides of every doorway the player is in or not yet clear of join as well, or
+    // the gates would leave them out of the fight they stand beside.
+    const beside = plan.doors.flatMap((d) =>
+      Math.hypot(d.x + 0.5 - ctx.player.x, d.z + 0.5 - ctx.player.z) <= CLEAR_OF_DOOR
+        ? [d.a, d.b]
+        : [],
+    )
+    start(rooms, ctx, [...roomsBetween(rooms, ctx, from, target), ...from, ...beside], events)
   }
 }
 

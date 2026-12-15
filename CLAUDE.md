@@ -638,8 +638,7 @@ newcomers and the chest's picture are the caller's. A room is `waiting`,
   bullet, droplet or block, landing ticks after the trigger -- and the rooms on
   the way between join too, or a gate between could shut the player in with
   nothing to kill. `tickRooms` reads it off the creature's health and brine
-  (`struckFromOutside`), so a new weapon needs no call. A shot a shut shell turns
-  away does no damage and starts nothing.
+  (`struckFromOutside`), so a new weapon needs no call.
 - Gates: a door is shut when exactly one side is in the player's locked group.
   The door between the two rooms of one fight stays open; shutting it was a
   deadlock. A gate drops only while `bodyInDoorway` is false and stops mid-fall
