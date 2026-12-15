@@ -152,7 +152,7 @@ export function buildSaw(skin: Skin): {
   // against a dark corridor.
   const black = new THREE.MeshLambertMaterial({ color: 0x0a0a0c })
   const edge = new THREE.MeshLambertMaterial({ color: 0x3a3e44 })
-  const steel = new THREE.MeshLambertMaterial({ color: 0x6a7078 })
+  const steel = new THREE.MeshLambertMaterial({ color: 0x474f5f })
   // Motor, low behind the arch so an opening shows under its top bar.
   add(group, box(0.1, 0.05, 0.1), black, 0.04, -0.3, 0.06)
 
@@ -172,7 +172,7 @@ export function buildSaw(skin: Skin): {
   // side: a thin dark strip, its chain's teeth spaced so the gaps show.
   const bx = 0.15
   add(group, box(0.016, 0.1, 0.42), steel, bx, -0.1, -0.06)
-  add(group, tube(0.05, 0.016, 0.05, 12), steel, bx, -0.1, -0.27).rotation.x = Math.PI / 2
+  add(group, tube(0.05, 0.016, 0.05, 12), steel, bx, -0.1, -0.27).rotation.z = Math.PI / 2
 
   const runs = [new THREE.Group(), new THREE.Group()]
   // A three-sided cone standing on the edge is one tooth; both edges carry a run.
