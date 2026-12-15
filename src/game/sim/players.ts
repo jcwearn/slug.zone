@@ -49,8 +49,12 @@ const NEST_REACH = 5
 /** What the bot reaches for the Ice Melter against, and from how near. */
 const BRINE_FOR = new Set(['slimebloat', 'shellback'])
 const MELTER_REACH = 5.5
-/** The bot walks up to a Shellback inside this many cells to cut it, edge to edge. */
-const SAW_APPROACH = 4
+/**
+ * How far the bot walks up to a Shellback to cut it, edge to edge, cells. None:
+ * it cuts one that comes to it. Walking up to them cost it Salt Shaker starts on
+ * E1M3 once creatures kept to their own posts, where it died among the others.
+ */
+const SAW_APPROACH = 0
 /** Past this far a creature in the open is left alone, cells. */
 const ENGAGE_RANGE = 12
 /** Ticks between plans. */
