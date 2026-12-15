@@ -1,0 +1,320 @@
+import { PLAYER_RADIUS, type Disc } from '../engine/collision.ts'
+import type { Action } from '../engine/input.ts'
+import { mulberry32 } from '../engine/math.ts'
+import type { Level } from '../world/level.ts'
+import { buildDoors, tickDoors, tryOpen, unseal, useTarget, type Door } from '../world/doors.ts'
+import { rollEntities } from '../world/roll.ts'
+import { worldSpace, type WorldSpace } from '../world/space.ts'
+import { createPlayer, EYE_HEIGHT, updatePlayer, type PlayerState } from '../player/controller.ts'
+import { createHealth, damagePlayer, tickHealth, type PlayerHealth } from '../player/health.ts'
+import { aimDirection } from '../player/aim.ts'
+import { collect, createPickups, pickupsTouching, type Pickup } from '../pickups/pickups.ts'
+import {
+  createArsenal,
+  damageAtRange,
+  fire,
+  tickArsenal,
+  type Arsenal,
+} from '../weapons/arsenal.ts'
+import { WEAPONS } from '../weapons/definitions.ts'
+import type { WeaponDef } from '../weapons/types.ts'
+import { Droplets } from '../weapons/droplets.ts'
+import { landBlocks } from '../weapons/blast.ts'
+import {
+  armourScale,
+  brineEnemy,
+  countsAsKill,
+  enemyCylinder,
+  hitEnemy,
+  makeNoise,
+  spawnEnemy,
+  targetable,
+  type Enemy,
+} from '../enemies/enemy.ts'
+import { updateCreatures, type CreatureEvent } from '../enemies/creatures.ts'
+import { activeDef } from '../enemies/fsm.ts'
+import { nestsLeft, sealHolds } from '../enemies/objective.ts'
+import { createAmbushes, type Ambush } from '../enemies/spawner.ts'
+import { nearestHit, verticalAutoAim } from '../enemies/hitscan.ts'
+import { Globs } from '../enemies/projectiles.ts'
+import { atExit, createSession, tickRun, type Session } from '../session.ts'
+
+/**
+ * The game with nothing drawn: everything main.ts keeps for one level, and the
+ * tick that moves it. The level bot, the duels and the playtest players all
+ * drive this one.
+ *
+ * The creatures' tick is `updateCreatures`, the one main.ts calls. The order
+ * of everything around it -- shots before creatures, creatures before globs --
+ * is written out here a second time, so reordering main.ts will not fail
+ * anything.
+ *
+ * A tick is `shoot` if the trigger is held, then `openAhead`, then `advance`.
+ */
+
+export const STEP = 1 / 60
+/** The autoaim cone main.ts uses, radians. */
+const AUTOAIM_CONE = 0.25
+/** How far past a plated body's edge a lick is put, cells. */
+const BEHIND_GAP = 0.3
+/** How far round from its facing it is put, which is past any plating arc. */
+const BEHIND_ANGLE = 2
+
+/** Yaw that points from (fromX,fromZ) at (toX,toZ), player convention. */
+export const facing = (fromX: number, fromZ: number, toX: number, toZ: number) =>
+  Math.atan2(-(toX - fromX), -(toZ - fromZ))
+
+export interface SimWorld {
+  level: Level
+  space: WorldSpace
+  rng: () => number
+  player: PlayerState
+  health: PlayerHealth
+  arsenal: Arsenal
+  keys: Set<string>
+  doors: Door[]
+  pickups: Pickup[]
+  enemies: Enemy[]
+  ambushes: Ambush[]
+  globs: Globs
+  droplets: Droplets
+  blocks: Droplets
+  session: Session
+  /** Seconds played. */
+  t: number
+  /** Health and armour lost so far. */
+  damageTaken: number
+  /** Told after each thing that can change a creature, for telemetry. */
+  watch?: (phase: 'struck' | 'thought', events: readonly CreatureEvent[]) => void
+}
+
+/** A level as an attempt on it starts, with `seed` deciding who stands where. */
+export function createSim(level: Level, seed: number): SimWorld {
+  return buildSim(
+    level,
+    mulberry32(seed),
+    rollEntities(level, seed)
+      .filter((e) => e.type !== 'pickup')
+      .map((e) => spawnEnemy(e.type, e.x, e.z)),
+  )
+}
+
+/** The same world around creatures the caller placed, as a duel does. */
+export function buildSim(level: Level, rng: () => number, enemies: Enemy[]): SimWorld {
+  const pickups = createPickups(level)
+  return {
+    level,
+    space: worldSpace(level),
+    rng,
+    player: createPlayer(level),
+    health: createHealth(),
+    arsenal: createArsenal(),
+    keys: new Set<string>(),
+    doors: buildDoors(level),
+    pickups,
+    enemies,
+    ambushes: createAmbushes(level),
+    globs: new Globs(),
+    droplets: new Droplets(),
+    blocks: new Droplets(),
+    session: createSession(
+      level,
+      enemies.filter(countsAsKill).length + level.ambushes.flatMap((a) => a.creatures).length,
+      pickups.length,
+      nestsLeft(enemies),
+    ),
+    t: 0,
+    damageTaken: 0,
+  }
+}
+
+const candidates = (world: SimWorld, enemies: Enemy[]) =>
+  enemies.map((enemy) => ({
+    target: enemy,
+    cylinder: enemyCylinder(enemy, world.level.cellSize, world.level.wallHeight),
+  }))
+
+/**
+ * Point the player where they would throw a block at `target`: at its body, or
+ * for a plated one on the floor beside and behind it, so the blast gets past
+ * the plating.
+ */
+function aimBehind(world: SimWorld, target: Enemy): void {
+  if (!activeDef(target.mind, target.def).armour) return
+  const { player, level } = world
+  const out = target.def.radius + BEHIND_GAP
+  // `facing` uses the player's yaw convention: forward is (-sin, -cos).
+  const bearing = target.facing + BEHIND_ANGLE
+  const x = target.x - Math.sin(bearing) * out
+  const z = target.z - Math.cos(bearing) * out
+  player.yaw = facing(player.x, player.z, x, z)
+  const flat = Math.hypot(x - player.x, z - player.z) * level.cellSize
+  player.pitch = Math.atan2(-world.space.eyeY(EYE_HEIGHT), Math.max(flat, 1e-6))
+}
+
+export interface ShotOptions {
+  /** Snap a pellet's height to a target, as the game does. */
+  autoAim: boolean
+  /** Throw a lick past this creature's plating rather than along the aim. */
+  behind?: Enemy
+}
+
+/**
+ * Hold the trigger for this tick. A tick without this call lets go of it, so a
+ * caller that does not want to shoot must not call `fire` itself.
+ */
+export function shoot(world: SimWorld, { autoAim, behind }: ShotOptions): boolean {
+  const { player, level, arsenal, rng } = world
+  const result = fire(arsenal, rng)
+  if (!result.fired) return false
+  const weapon = result.def!
+  const alive = targetable(world.enemies)
+  makeNoise(world.enemies, level, player.x, player.z, weapon.noise)
+  const shooter = () => ({ ...player, eyeY: world.space.eyeY(EYE_HEIGHT) })
+  if (weapon.lob) {
+    if (behind) aimBehind(world, behind)
+    world.blocks.lob(weapon, shooter(), level, candidates(world, alive), AUTOAIM_CONE)
+  } else if (weapon.droplet) {
+    const targets = candidates(world, alive)
+    const from = shooter()
+    for (const offset of result.angles!) {
+      world.droplets.launch(weapon, from, offset, level.cellSize, targets, AUTOAIM_CONE)
+    }
+  } else {
+    volley(world, weapon, result.angles!, alive, autoAim)
+  }
+  world.watch?.('struck', [])
+  return true
+}
+
+/** Every pellet, then each creature's total as one hit. */
+function volley(
+  world: SimWorld,
+  weapon: WeaponDef,
+  angles: number[],
+  alive: Enemy[],
+  autoAim: boolean,
+): void {
+  const { player, rng } = world
+  const s = world.level.cellSize
+  const targets = candidates(world, alive)
+  const eyeY = world.space.eyeY(EYE_HEIGHT)
+  const x = player.x * s
+  const z = player.z * s
+  const range = weapon.range * s
+  const totals = new Map<Enemy, number>()
+  for (const offset of angles) {
+    const raw = aimDirection(player.yaw + offset, player.pitch)
+    const dir = autoAim
+      ? verticalAutoAim(x, eyeY, z, raw.x, raw.y, raw.z, targets, range, AUTOAIM_CONE)
+      : raw
+    const hit = nearestHit(x, eyeY, z, dir.x, dir.y, dir.z, targets, range)
+    if (!hit) continue
+    const dealt =
+      damageAtRange(weapon, hit.distance / s) * armourScale(hit.target, player.x, player.z)
+    totals.set(hit.target, (totals.get(hit.target) ?? 0) + dealt)
+  }
+  for (const [enemy, total] of totals) {
+    hitEnemy(enemy, total, weapon.knockback, player.x, player.z, rng)
+  }
+}
+
+/** Open whatever shut thing the player is facing and can open. */
+export function openAhead(world: SimWorld): boolean {
+  const { player, level } = world
+  const ahead = useTarget(level, player.x, player.z, player.yaw)
+  return ahead ? tryOpen(world.doors, ahead.x, ahead.z, world.keys).outcome === 'opened' : false
+}
+
+export interface Tick {
+  events: CreatureEvent[]
+  /** Something on the floor was taken. */
+  picked: boolean
+  unsealed: boolean
+  finished: boolean
+}
+
+/** Move the player by what is held, then everything else by one step. */
+export function advance(world: SimWorld, held: ReadonlySet<Action>): Tick {
+  const { level, player, health, arsenal, keys, rng, enemies, session } = world
+  const space = world.space
+
+  tickDoors(world.doors, level, STEP)
+  const blockers: Disc[] = targetable(enemies).map((e) => ({
+    x: e.x,
+    z: e.z,
+    radius: e.def.radius,
+  }))
+  updatePlayer(
+    player,
+    level,
+    { isDown: (a) => held.has(a), consumeLook: () => ({ yaw: 0, pitch: 0 }) },
+    STEP,
+    blockers,
+  )
+
+  let picked = false
+  for (const item of pickupsTouching(world.pickups, player.x, player.z, PLAYER_RADIUS)) {
+    if (!collect(item.def, { health, arsenal, keys }).taken) continue
+    item.taken = true
+    session.items++
+    picked = true
+  }
+
+  for (const outcome of world.droplets.step(level, STEP, candidates(world, targetable(enemies)))) {
+    if (outcome.kind !== 'hit') continue
+    brineEnemy(
+      outcome.target,
+      outcome.damage * armourScale(outcome.target, player.x, player.z),
+      player.x,
+      player.z,
+    )
+  }
+
+  const before = health.hp + health.armour
+  const thrower = { x: player.x, z: player.z, radius: PLAYER_RADIUS }
+  const landed = landBlocks(world.blocks, WEAPONS.saltlick, level, STEP, enemies, thrower, rng)
+  for (const { self } of landed) damagePlayer(health, self)
+  world.watch?.('struck', [])
+
+  const events = updateCreatures(
+    {
+      level,
+      enemies,
+      player,
+      playerRadius: PLAYER_RADIUS,
+      health,
+      globs: world.globs,
+      rng,
+      ambush: { list: world.ambushes, keys },
+    },
+    STEP,
+  )
+  for (const event of events) {
+    if (event.kind === 'spawn') enemies.push(event.enemy)
+    if (event.kind === 'death' && countsAsKill(event.enemy)) session.kills++
+  }
+  world.watch?.('thought', events)
+  const unsealed = !sealHolds(level, enemies, world.ambushes) && unseal(world.doors)
+
+  for (const outcome of world.globs.step(
+    level,
+    STEP,
+    player.x,
+    player.z,
+    PLAYER_RADIUS,
+    level.wallHeight,
+    space.floorY,
+    space.eyeY(EYE_HEIGHT) + 0.25,
+  )) {
+    if (outcome.kind === 'hit') damagePlayer(health, outcome.damage)
+  }
+  world.damageTaken += Math.max(0, before - (health.hp + health.armour))
+
+  tickArsenal(arsenal, STEP)
+  tickHealth(health, STEP)
+  tickRun(session, STEP)
+  world.t += STEP
+
+  return { events, picked, unsealed, finished: atExit(level, player.x, player.z) }
+}

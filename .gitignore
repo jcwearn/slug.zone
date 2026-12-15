@@ -13,7 +13,9 @@ dist-ssr
 *.local
 
 # Local agent state. Machine-specific permission grants, not project config.
-.claude/
+# Skills are the exception: they are instructions the project shares.
+.claude/*
+!.claude/skills/
 
 # Editor directories and files
 .vscode/*

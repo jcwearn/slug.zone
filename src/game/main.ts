@@ -104,6 +104,7 @@ import {
 } from './audio/music.ts'
 import { trackFor } from './audio/cue.ts'
 import { threatNear } from './audio/fight.ts'
+import { exposePlaytest, playtestRequest } from './playtest.ts'
 
 const canvas = document.querySelector<HTMLCanvasElement>('#viewport')
 if (!canvas) throw new Error('#viewport canvas missing')
@@ -131,12 +132,14 @@ const globs = new Globs()
 const globRenderer = new GlobRenderer(globs.items.length)
 view.scene.add(globRenderer.mesh)
 
+const playtest = import.meta.env.DEV ? playtestRequest(location.search) : null
+
 /**
  * A fresh layout for every attempt. Only the seed is left to chance: the draws
  * it feeds are `mulberry32`'s, so a layout can be had again from its seed.
  */
 function attemptSeed(): number {
-  return crypto.getRandomValues(new Uint32Array(1))[0]
+  return playtest?.seed ?? crypto.getRandomValues(new Uint32Array(1))[0]
 }
 
 /**
@@ -147,7 +150,7 @@ function attemptSeed(): number {
  * rebuild thirteen of fourteen things and ship the fourteenth stale. See
  * `world/scene.ts`.
  */
-let world = loadWorld(parseLevel(LEVELS[0]), view.scene, attemptSeed())
+let world = loadWorld(parseLevel(LEVELS[playtest?.level ?? 0]), view.scene, attemptSeed())
 applyLevelStyling()
 
 /**
@@ -681,6 +684,20 @@ function resolveVolley(weapon: WeaponDef, angles: number[]): void {
       playSquelch(rng() * 0.5)
     }
   }
+}
+
+if (import.meta.env.DEV && playtest) {
+  exposePlaytest(() => ({
+    level: world.level,
+    player,
+    health,
+    enemies: world.live.map((l) => l.enemy),
+    seed: playtest.seed,
+    seconds: session.elapsed,
+    weapon: arsenal.current,
+    keys,
+    engaged: input.isEngaged,
+  }))
 }
 
 new Loop({

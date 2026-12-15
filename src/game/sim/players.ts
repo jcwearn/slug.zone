@@ -1,0 +1,463 @@
+import { hasLineOfSight } from '../engine/collision.ts'
+import type { Action } from '../engine/input.ts'
+import { cellAt } from '../world/level.ts'
+import { EYE_HEIGHT } from '../player/controller.ts'
+import { hasAmmoFor, selectWeapon } from '../weapons/arsenal.ts'
+import { WEAPONS } from '../weapons/definitions.ts'
+import { targetable, type Enemy } from '../enemies/enemy.ts'
+import { isAlive } from '../enemies/fsm.ts'
+import { cellOf, roomOf } from '../enemies/paths.ts'
+import { route } from './route.ts'
+import { facing, openAhead, shoot, STEP, type SimWorld, type Tick } from './world.ts'
+
+/**
+ * The stand-ins for a person at the keyboard. None of them draws at random:
+ * a run differs from another only by the world's seed.
+ */
+
+export const PLAYERS = ['bot', 'hold', 'still', 'explore', 'script'] as const
+export type PlayerName = (typeof PLAYERS)[number]
+
+export interface Tester {
+  /** Decide, shoot and open for this tick; what to hold, or null to stop. */
+  step(world: SimWorld): ReadonlySet<Action> | null
+  after?(world: SimWorld, tick: Tick): void
+  /** Why a script stopped short. */
+  readonly problem?: string
+}
+
+/** The bot reaches for the Grinder inside this many cells, as a player would. */
+export const GRINDER_REACH = 4
+/** This many Grubs in sight is a swarm, which is what the Sprinkler is for. */
+const SWARM_SEEN = 3
+/** Nearer than this a player keeps its licks: the blast would reach it too. */
+export const LICK_NEAREST = 3
+/** A lick is worth throwing at a creature with company this close, cells. */
+const LICK_COMPANY = 2
+/** How near the bot walks to a nest before it settles for shooting it. */
+const NEST_REACH = 5
+/** What the bot reaches for the Ice Melter against, and from how near. */
+const BRINE_FOR = new Set(['slimebloat', 'shellback'])
+const MELTER_REACH = 5.5
+/** Past this far a creature in the open is left alone, cells. */
+const ENGAGE_RANGE = 12
+/** Ticks between plans. */
+const REPLAN = 90
+
+function inSight(world: SimWorld): Enemy[] {
+  const { player, level } = world
+  const distance = (e: Enemy) => Math.hypot(e.x - player.x, e.z - player.z)
+  return targetable(world.enemies)
+    .filter((e) => hasLineOfSight(level, player.x, player.z, e.x, e.z))
+    .filter((e) => distance(e) < ENGAGE_RANGE)
+    .sort((a, b) => distance(a) - distance(b))
+}
+
+/** Point the player at the middle of a creature. */
+function aimAt(world: SimWorld, target: Enemy): number {
+  const { player, level } = world
+  player.yaw = facing(player.x, player.z, target.x, target.z)
+  const flat = Math.hypot(target.x - player.x, target.z - player.z) * level.cellSize
+  const midY = (target.def.height * level.wallHeight) / 2
+  player.pitch = Math.atan2(midY - world.space.eyeY(EYE_HEIGHT), Math.max(flat, 1e-6))
+  return flat / level.cellSize
+}
+
+/**
+ * Face the nearest creature in sight and fire at it. Perfect aim, which is why
+ * the damage a player here takes is a floor on what a level costs.
+ */
+function engage(world: SimWorld): Enemy | undefined {
+  const seen = inSight(world)
+  const threat = seen[0]
+  if (!threat) return undefined
+  const { arsenal } = world
+  // The pitch matters as much as the yaw: a Grub is knee-high, and close up it
+  // falls outside the autoaim cone of a level shot.
+  const distance = aimAt(world, threat)
+  // A salt lick into a group or the Matriarch from far enough off, else the
+  // Sprinkler into a swarm, the Ice Melter on a bloat or a Shellback it can
+  // reach, the Grinder up close, the Shaker otherwise, each while there is salt
+  // for it.
+  const swarm = seen.filter((e) => e.def.id === 'grub').length >= SWARM_SEEN
+  const close = distance <= GRINDER_REACH
+  const loaded = (id: string) => arsenal.owned.has(id) && hasAmmoFor(arsenal, WEAPONS[id])
+  const soak = BRINE_FOR.has(threat.def.id) && distance <= MELTER_REACH
+  const group = seen.some(
+    (e) => e !== threat && Math.hypot(e.x - threat.x, e.z - threat.z) <= LICK_COMPANY,
+  )
+  const blow =
+    (group || threat.def.id === 'matriarch') &&
+    distance > LICK_NEAREST &&
+    distance <= WEAPONS.saltlick.range
+  selectWeapon(
+    arsenal,
+    blow && loaded('saltlick')
+      ? 'saltlick'
+      : swarm && loaded('sprinkler')
+        ? 'sprinkler'
+        : soak && loaded('icemelter')
+          ? 'icemelter'
+          : close && loaded('grinder')
+            ? 'grinder'
+            : 'saltshaker',
+  )
+  // A player does not spray at something past where the brine lands, nor lob a
+  // block at their own feet.
+  const weapon = WEAPONS[arsenal.current]
+  const reaches = !weapon.droplet || distance <= weapon.range
+  const safe = !weapon.lob || distance > LICK_NEAREST
+  if (reaches && safe) shoot(world, { autoAim: true, behind: threat })
+  return threat
+}
+
+/**
+ * Walking a planned path, and getting round whatever stands in it. The player
+ * is blocked by creatures rather than pushing through them, so walking at one
+ * just stops; circling answers both a cork and a shield.
+ */
+function walker() {
+  let path: number[] = []
+  let leg = 0
+  const recent: { x: number; z: number }[] = []
+  let circling: Action = 'left'
+  let circleFor = 0
+  let wedged = false
+
+  return {
+    get arrived() {
+      return leg >= path.length
+    },
+    get goal(): number | undefined {
+      return path[path.length - 1]
+    },
+    plan(next: number[]) {
+      path = next
+      leg = 1
+    },
+    /** Clear `held`, and circle if the last half second went nowhere. */
+    unstick(world: SimWorld, held: Set<Action>) {
+      held.clear()
+      const { player } = world
+      recent.push({ x: player.x, z: player.z })
+      if (recent.length > 30) recent.shift()
+      wedged =
+        recent.length === 30 && Math.hypot(player.x - recent[0].x, player.z - recent[0].z) < 0.15
+      if (!wedged) {
+        circleFor = 0
+        return
+      }
+      if (circleFor <= 0) {
+        circling = circling === 'left' ? 'right' : 'left'
+        circleFor = 60
+      }
+      circleFor--
+      held.add(circling)
+    },
+    /**
+     * Call this after any shot: movement is relative to yaw, so a player that
+     * aimed and then walked would walk at whatever it was shooting.
+     */
+    steer(world: SimWorld, held: Set<Action>, fighting: boolean) {
+      if (leg >= path.length) return
+      const { player, level } = world
+      const target = path[leg]
+      const tx = (target % level.width) + 0.5
+      const tz = Math.floor(target / level.width) + 0.5
+      if (Math.hypot(tx - player.x, tz - player.z) < 0.35) {
+        leg++
+        return
+      }
+      player.yaw = facing(player.x, player.z, tx, tz)
+      if (wedged) return
+      held.add('forward')
+      // Sprint between fights, walk inside them. A player that never runs tows
+      // everything it has roused; one that always runs charges into the middle
+      // of rooms.
+      if (!fighting) held.add('run')
+    },
+  }
+}
+
+const exitAt = (world: SimWorld, i: number) =>
+  Boolean(cellAt(world.level, i % world.level.width, Math.floor(i / world.level.width))?.exit)
+
+const keyColour = (id: string) => /^(red|blue|yellow)key$/.exec(id)?.[1] ?? null
+
+/** A cell to shoot a live nest from, if `known` allows any. */
+function toNest(
+  world: SimWorld,
+  from: number,
+  known: (nest: Enemy) => boolean = () => true,
+): number[] | null {
+  const { level, keys } = world
+  const nests = world.enemies.filter((e) => e.def.rooted && isAlive(e.mind) && known(e))
+  if (nests.length === 0) return null
+  return route(
+    level,
+    from,
+    (i) =>
+      nests.some((nest) => {
+        const x = (i % level.width) + 0.5
+        const z = Math.floor(i / level.width) + 0.5
+        return (
+          Math.hypot(nest.x - x, nest.z - z) <= NEST_REACH &&
+          hasLineOfSight(level, x, z, nest.x, nest.z)
+        )
+      }),
+    keys,
+  )
+}
+
+/**
+ * Knows the way: to a nest while one is left, else the exit, else the nearest
+ * key, fighting what gets in the way.
+ */
+function bot(): Tester {
+  const walk = walker()
+  const held = new Set<Action>()
+  let replan = 0
+  return {
+    step(world) {
+      const { level, player, keys, pickups } = world
+      if (replan <= 0 || walk.arrived) {
+        const from = cellOf(level, player.x, player.z)
+        const toExit = route(level, from, (i) => exitAt(world, i), keys)
+        walk.plan(
+          // While the way out is sealed, somewhere to shoot a nest from comes first.
+          toNest(world, from) ??
+            toExit ??
+            route(
+              level,
+              from,
+              (i) =>
+                pickups.some(
+                  (p) => !p.taken && keyColour(p.def.id) && cellOf(level, p.x, p.z) === i,
+                ),
+              keys,
+            ) ??
+            [],
+        )
+        replan = REPLAN
+      }
+      replan--
+      walk.unstick(world, held)
+      const threat = engage(world)
+      walk.steer(world, held, Boolean(threat))
+      openAhead(world)
+      return held
+    },
+    after(_world, tick) {
+      // A key, or the seal opening, changes what is reachable.
+      if (tick.picked || tick.unsealed) replan = 0
+    },
+  }
+}
+
+/** How far a player takes in a cell, and how often it looks. */
+const LOOK_RANGE = 10
+const LOOK_EVERY = 15
+
+/**
+ * Does not know the way. Walks what it has not yet seen, the room it is in
+ * first, picks up the cards it has seen, and fights what it meets.
+ */
+function explore(): Tester {
+  const walk = walker()
+  const held = new Set<Action>()
+  const seen = new Set<number>()
+  const nests = new Set<Enemy>()
+  let replan = 0
+  let looked = 0
+  /** A goal it walks to even though it has seen it. */
+  let errand = false
+
+  function look(world: SimWorld): void {
+    const { level, player } = world
+    for (let z = 0; z < level.height; z++) {
+      for (let x = 0; x < level.width; x++) {
+        const i = z * level.width + x
+        if (seen.has(i)) continue
+        if (Math.hypot(x + 0.5 - player.x, z + 0.5 - player.z) > LOOK_RANGE) continue
+        if (hasLineOfSight(level, player.x, player.z, x + 0.5, z + 0.5)) seen.add(i)
+      }
+    }
+    for (const enemy of inSight(world)) if (enemy.def.rooted) nests.add(enemy)
+  }
+
+  function choose(world: SimWorld): number[] | null {
+    const { level, player, keys, pickups } = world
+    const from = cellOf(level, player.x, player.z)
+    const to = (goal: (i: number) => boolean) => route(level, from, goal, keys)
+    const card = to((i) =>
+      pickups.some(
+        (p) => !p.taken && keyColour(p.def.id) && seen.has(i) && cellOf(level, p.x, p.z) === i,
+      ),
+    )
+    errand = true
+    if (card) return card
+    errand = false
+    const room = roomOf(level, from)
+    const fresh = to((i) => room.has(i) && !seen.has(i)) ?? to((i) => !seen.has(i))
+    if (fresh) return fresh
+    errand = true
+    const last = toNest(world, from, (nest) => nests.has(nest)) ?? to((i) => exitAt(world, i))
+    // The way out is not passable until the seal has finished rising.
+    return last ?? (world.doors.some((d) => d.phase === 'opening') ? [] : null)
+  }
+
+  return {
+    step(world) {
+      if (looked <= 0) {
+        look(world)
+        looked = LOOK_EVERY
+      }
+      looked--
+      const stale = !errand && walk.goal !== undefined && seen.has(walk.goal)
+      if (replan <= 0 || walk.arrived || stale) {
+        const path = choose(world)
+        if (!path) return null
+        walk.plan(path)
+        replan = REPLAN
+      }
+      replan--
+      walk.unstick(world, held)
+      const threat = engage(world)
+      walk.steer(world, held, Boolean(threat))
+      openAhead(world)
+      return held
+    },
+    after(_world, tick) {
+      if (tick.picked || tick.unsealed) replan = 0
+    },
+  }
+}
+
+/** Stands where it spawned and shoots what it sees. */
+function hold(): Tester {
+  const held = new Set<Action>()
+  return {
+    step(world) {
+      engage(world)
+      return held
+    },
+  }
+}
+
+function still(): Tester {
+  const held = new Set<Action>()
+  return { step: () => held }
+}
+
+/** One line of a script. Exactly one of the verbs. */
+export type ScriptStep =
+  | { walk: [number, number]; fight?: boolean }
+  | { face: [number, number] }
+  /** Degrees, positive to the right. */
+  | { turn: number }
+  /** Seconds. */
+  | { wait: number }
+  /** Seconds of trigger, along the facing or at whatever is nearest in sight. */
+  | { fire: number; at?: 'nearest' }
+  | { weapon: string }
+  | { use: true }
+
+const VERBS = ['walk', 'face', 'turn', 'wait', 'fire', 'weapon', 'use']
+/** A walk or a switch still unfinished after this long is given up, seconds. */
+const STEP_LIMIT = 60
+
+export function parseScript(json: unknown): ScriptStep[] {
+  if (!Array.isArray(json)) throw new Error('a script is a JSON list of steps')
+  return json.map((step: unknown, i) => {
+    const verbs = VERBS.filter((v) => typeof step === 'object' && step !== null && v in step)
+    if (verbs.length !== 1) {
+      throw new Error(`step ${i + 1} needs exactly one of ${VERBS.join(', ')}`)
+    }
+    return step as ScriptStep
+  })
+}
+
+function script(steps: ScriptStep[]): Tester {
+  const walk = walker()
+  const held = new Set<Action>()
+  let at = 0
+  let spent = 0
+  let planned = false
+  let problem: string | undefined
+
+  const next = () => {
+    at++
+    spent = 0
+    planned = false
+    held.clear()
+  }
+
+  return {
+    get problem() {
+      return problem
+    },
+    step(world) {
+      const step = steps[at]
+      if (!step || problem) return null
+      const { level, player, keys, arsenal } = world
+      const fail = (why: string) => {
+        problem = `step ${at + 1} (${JSON.stringify(step)}): ${why}`
+        return null
+      }
+      spent += STEP
+      held.clear()
+
+      if ('walk' in step) {
+        const goal = cellOf(level, step.walk[0], step.walk[1])
+        const from = cellOf(level, player.x, player.z)
+        if (!planned) {
+          const path = from === goal ? [] : route(level, from, (i) => i === goal, keys)
+          if (!path) return fail('no way there with the cards held')
+          walk.plan(path)
+          planned = true
+        }
+        if (walk.arrived) {
+          next()
+          return held
+        }
+        if (spent > STEP_LIMIT) return fail('did not get there')
+        walk.unstick(world, held)
+        const threat = step.fight ? engage(world) : undefined
+        walk.steer(world, held, Boolean(threat))
+        openAhead(world)
+      } else if ('face' in step) {
+        player.yaw = facing(player.x, player.z, step.face[0], step.face[1])
+        player.pitch = 0
+        next()
+      } else if ('turn' in step) {
+        player.yaw -= (step.turn * Math.PI) / 180
+        next()
+      } else if ('wait' in step) {
+        if (spent >= step.wait) next()
+      } else if ('fire' in step) {
+        const target = step.at === 'nearest' ? inSight(world)[0] : undefined
+        if (target) aimAt(world, target)
+        if (step.at !== 'nearest' || target) shoot(world, { autoAim: true })
+        if (spent >= step.fire) next()
+      } else if ('weapon' in step) {
+        const weapon = WEAPONS[step.weapon]
+        if (!weapon || !arsenal.owned.has(step.weapon)) return fail('not carried')
+        if (arsenal.current === step.weapon && arsenal.phase === 'ready') next()
+        else if (spent > STEP_LIMIT) return fail('could not switch')
+        else selectWeapon(arsenal, step.weapon)
+      } else {
+        openAhead(world)
+        next()
+      }
+      return held
+    },
+  }
+}
+
+export function createTester(name: PlayerName, steps: ScriptStep[] = []): Tester {
+  if (name === 'bot') return bot()
+  if (name === 'explore') return explore()
+  if (name === 'hold') return hold()
+  if (name === 'still') return still()
+  return script(steps)
+}

@@ -18,10 +18,10 @@ export type Action =
  * The part of `Input` the player controller actually reads.
  *
  * Named so the controller can be driven by something that is not a browser --
- * `playthrough.test.ts` walks a bot through a whole level using the real
- * movement and collision code, and it cannot construct an `Input` because that
- * one wants a canvas and pointer lock. `Input` satisfies this structurally;
- * nothing has to declare that it implements it.
+ * the players in `sim/` walk whole levels using the real movement and collision
+ * code, and they cannot construct an `Input` because that one wants a canvas and
+ * pointer lock. `Input` satisfies this structurally; nothing has to declare that
+ * it implements it.
  */
 export interface PlayerInput {
   isDown(action: Action): boolean

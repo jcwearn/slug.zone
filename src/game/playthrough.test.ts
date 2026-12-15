@@ -1,51 +1,20 @@
 import { appendFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { PLAYER_RADIUS, hasLineOfSight, type Disc } from './engine/collision.ts'
 import { mulberry32 } from './engine/math.ts'
 import type { Action } from './engine/input.ts'
-import { cellAt, parseLevel, type Level } from './world/level.ts'
+import { parseLevel } from './world/level.ts'
 import { LEVELS } from './world/levels/index.ts'
 import { REBUILT } from './world/rebuilt.ts'
-import { buildDoors, tickDoors, tryOpen, unseal, useTarget } from './world/doors.ts'
-import { rollEntities } from './world/roll.ts'
-import { worldSpace } from './world/space.ts'
-import { createPlayer, EYE_HEIGHT, updatePlayer } from './player/controller.ts'
-import { createHealth, damagePlayer, tickHealth } from './player/health.ts'
-import { collect, createPickups, pickupsTouching, type Pickup } from './pickups/pickups.ts'
-import {
-  createArsenal,
-  damageAtRange,
-  type Arsenal,
-  fire,
-  hasAmmoFor,
-  selectWeapon,
-  tickArsenal,
-} from './weapons/arsenal.ts'
+import { EYE_HEIGHT } from './player/controller.ts'
+import { damagePlayer } from './player/health.ts'
+import { type Arsenal, hasAmmoFor, selectWeapon } from './weapons/arsenal.ts'
 import { WEAPONS } from './weapons/definitions.ts'
 import { ENEMIES } from './enemies/definitions.ts'
-import { aimDirection } from './player/aim.ts'
-import {
-  armourScale,
-  brineEnemy,
-  burstChain,
-  burstDamage,
-  countsAsKill,
-  enemyCylinder,
-  hitEnemy,
-  makeNoise,
-  spawnEnemy,
-  targetable,
-  type Enemy,
-} from './enemies/enemy.ts'
-import { updateCreatures } from './enemies/creatures.ts'
-import { activeDef, isAlive } from './enemies/fsm.ts'
-import { nestsLeft, sealHolds } from './enemies/objective.ts'
-import { createAmbushes } from './enemies/spawner.ts'
-import { nearestHit, verticalAutoAim } from './enemies/hitscan.ts'
-import { Globs } from './enemies/projectiles.ts'
-import { Droplets } from './weapons/droplets.ts'
-import { landBlocks } from './weapons/blast.ts'
-import { atExit, createSession, tickRun } from './session.ts'
+import { burstChain, burstDamage, spawnEnemy, targetable, type Enemy } from './enemies/enemy.ts'
+import { activeDef } from './enemies/fsm.ts'
+import { createTester, GRINDER_REACH, LICK_NEAREST } from './sim/players.ts'
+import { arm, play as playOut, TIME_LIMIT } from './sim/run.ts'
+import { advance, buildSim, createSim, facing, shoot } from './sim/world.ts'
 
 /**
  * Play each level to the exit, headlessly, through the real systems.
@@ -58,120 +27,13 @@ import { atExit, createSession, tickRun } from './session.ts'
  * radius, that a corridor is not permanently corked by something standing in
  * it, or that a key can actually be walked to and picked up.
  *
- * It is also the only difficulty measurement available. Nothing in this game
- * has been played in a browser since G5, so "is this level survivable" has
- * been a matter of opinion. A bot with perfect aim and no nerves is not a
- * player, and the damage it takes is a floor rather than an estimate -- but a
- * floor that moves when a level is retuned is worth more than nothing.
+ * It is also a difficulty measurement. A bot with perfect aim and no nerves is
+ * not a player, and the damage it takes is a floor rather than an estimate --
+ * but a floor that moves when a level is retuned is worth more than nothing.
  *
- * No rendering, so no canvas: geometry and textures are never built.
- *
- * The creatures' tick is `updateCreatures`, the one main.ts calls. What this
- * does NOT cover: the order of everything around it -- shots before creatures,
- * creatures before globs -- is written out here a second time, so reordering
- * main.ts will not fail anything.
+ * The bot is `sim/players.ts` and the world it plays in `sim/world.ts`, which
+ * the playtest harness drives too.
  */
-
-const STEP = 1 / 60
-/** Give up rather than hang if the bot cannot finish. */
-const TIME_LIMIT = 600
-/** The bot reaches for the Grinder inside this many cells, as a player would. */
-const GRINDER_REACH = 4
-/** This many Grubs in sight is a swarm, which is what the Sprinkler is for. */
-const SWARM_SEEN = 3
-/** Salt the bot arrives with when it carries a weapon in. */
-const CARRIED_COARSE = 20
-const CARRIED_FINE = 40
-const CARRIED_BRINE = 100
-const CARRIED_LICKS = 2
-/** Nearer than this the bot keeps its licks: the blast would reach it too. */
-const LICK_NEAREST = 3
-/** A lick is worth throwing at a creature with company this close, cells. */
-const LICK_COMPANY = 2
-/** How near the bot walks to a nest before it settles for shooting it. */
-const NEST_REACH = 5
-/** What the bot reaches for the Ice Melter against, and from how near. */
-const BRINE_FOR = new Set(['slimebloat', 'shellback'])
-const MELTER_REACH = 5.5
-
-/** Yaw that points from (fromX,fromZ) at (toX,toZ), player convention. */
-const facing = (fromX: number, fromZ: number, toX: number, toZ: number) =>
-  Math.atan2(-(toX - fromX), -(toZ - fromZ))
-
-/** How far past a plated body's edge the bots put a block, cells. */
-const BEHIND_GAP = 0.3
-/** How far round from its facing they put it, which is past any plating arc. */
-const BEHIND_ANGLE = 2
-
-/**
- * Point the player where they would throw a block at `target`: at its body, or
- * for a plated one on the floor beside and behind it, so the blast gets past
- * the plating.
- */
-function aimLick(
-  player: { x: number; z: number; yaw: number; pitch: number },
-  target: Enemy,
-  level: Level,
-): void {
-  if (!activeDef(target.mind, target.def).armour) return
-  const out = target.def.radius + BEHIND_GAP
-  // `facing` uses the player's yaw convention: forward is (-sin, -cos).
-  const bearing = target.facing + BEHIND_ANGLE
-  const x = target.x - Math.sin(bearing) * out
-  const z = target.z - Math.cos(bearing) * out
-  player.yaw = facing(player.x, player.z, x, z)
-  const flat = Math.hypot(x - player.x, z - player.z) * level.cellSize
-  player.pitch = Math.atan2(-worldSpace(level).eyeY(EYE_HEIGHT), Math.max(flat, 1e-6))
-}
-
-/** Can a body walk into this cell, given the keys it holds? */
-function passable(level: Level, index: number, keys: ReadonlySet<string>): boolean {
-  const x = index % level.width
-  const z = Math.floor(index / level.width)
-  const cell = cellAt(level, x, z)
-  if (!cell) return false
-  if (cell.floor ?? cell.exit) return true
-  // The seal answers to the objective rather than to anything held.
-  if (cell.door?.seal) return Boolean(cell.open)
-  if (cell.door) return cell.door.key === null || keys.has(cell.door.key)
-  return false
-}
-
-/** Shortest cell path to the nearest cell satisfying `isGoal`, or null. */
-function route(
-  level: Level,
-  from: number,
-  isGoal: (index: number) => boolean,
-  keys: ReadonlySet<string>,
-): number[] | null {
-  const previous = new Map<number, number>([[from, -1]])
-  const queue = [from]
-  for (let head = 0; head < queue.length; head++) {
-    const index = queue[head]
-    if (isGoal(index) && index !== from) {
-      const path: number[] = []
-      for (let at = index; at !== -1; at = previous.get(at)!) path.push(at)
-      return path.reverse()
-    }
-    const x = index % level.width
-    const z = Math.floor(index / level.width)
-    for (const [dx, dz] of [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ]) {
-      const nx = x + dx
-      const nz = z + dz
-      if (nx < 0 || nz < 0 || nx >= level.width || nz >= level.height) continue
-      const next = nz * level.width + nx
-      if (previous.has(next) || !passable(level, next, keys)) continue
-      previous.set(next, index)
-      queue.push(next)
-    }
-  }
-  return null
-}
 
 /** The seed every one-run figure comes from. */
 const BOT_SEED = 7
@@ -192,402 +54,18 @@ interface Report {
   died: boolean
 }
 
-/**
- * The bot arrives holding what a player who finished the level before would:
- * the Grinder from the second level on, the Sprinkler from the third, since
- * the second is where it is found, the Ice Melter from the fourth, since it
- * lies on the third, and the Salt Lick on the fifth. `saltOnly` instead leaves every weapon
- * on the floor, which is the pistol start a player gets after dying: a level
- * has to be beatable that way.
- */
+/** `saltOnly` is the pistol start a player gets after dying. */
 function play(source: (typeof LEVELS)[number], { saltOnly = false, seed = BOT_SEED } = {}): Report {
-  const level = parseLevel(source)
-  const space = worldSpace(level)
-  const s = level.cellSize
-  const rng = mulberry32(seed)
-
-  const player = createPlayer(level)
-  const health = createHealth()
-  const arsenal = createArsenal()
-  const keys = new Set<string>()
-  const doors = buildDoors(level)
-  const pickups: Pickup[] = createPickups(level)
-  const globs = new Globs()
-
-  const live: Enemy[] = rollEntities(level, seed)
-    .filter((e) => e.type !== 'pickup')
-    .map((e) => spawnEnemy(e.type, e.x, e.z))
-  const ambushes = createAmbushes(level)
-  const session = createSession(
-    level,
-    live.filter(countsAsKill).length + level.ambushes.flatMap((a) => a.creatures).length,
-    pickups.length,
-    nestsLeft(live),
-  )
-  if (saltOnly) {
-    for (const item of pickups) item.taken = item.def.effect.kind === 'weapon'
-  } else {
-    const at = LEVELS.indexOf(source)
-    if (at >= 1) {
-      arsenal.owned.add('grinder')
-      arsenal.ammo.coarse = CARRIED_COARSE
-    }
-    if (at >= 2) {
-      arsenal.owned.add('sprinkler')
-      arsenal.ammo.fine = CARRIED_FINE
-    }
-    if (at >= 3) {
-      arsenal.owned.add('icemelter')
-      arsenal.ammo.brine = CARRIED_BRINE
-    }
-    if (at >= 4) {
-      arsenal.owned.add('saltlick')
-      arsenal.ammo.licks = CARRIED_LICKS
-    }
-  }
-  const droplets = new Droplets()
-  const blocks = new Droplets()
-
-  const held = new Set<Action>()
-  const input = {
-    isDown: (a: Action) => held.has(a),
-    consumeLook: () => ({ yaw: 0, pitch: 0 }),
-  }
-
-  const cellOf = (x: number, z: number) => Math.floor(z) * level.width + Math.floor(x)
-  const keyItems = new Map(
-    pickups.map((p, i) => [i, /^(red|blue|yellow)key$/.exec(p.def.id)?.[1] ?? null]),
-  )
-
-  let damageTaken = 0
-  let path: number[] = []
-  let leg = 0
-  let t = 0
-  let replan = 0
-  /** Recent positions, to notice being wedged against something. */
-  const recent: { x: number; z: number }[] = []
-  let circling: Action = 'left'
-  let circleFor = 0
-
-  while (t < TIME_LIMIT && !health.dead) {
-    // --- decide where to go ---
-    if (replan <= 0 || leg >= path.length) {
-      const from = cellOf(player.x, player.z)
-      // The exit if it can be reached with what is held; otherwise the nearest
-      // key that can be, which is the same fixed point `reachableFromStart`
-      // runs -- only walked rather than flooded.
-      const toExit = route(
-        level,
-        from,
-        (i) => Boolean(cellAt(level, i % level.width, Math.floor(i / level.width))?.exit),
-        keys,
-      )
-      // While the way out is sealed, somewhere to shoot a nest from comes first.
-      const nests = live.filter((e) => e.def.rooted && isAlive(e.mind))
-      const toNest =
-        nests.length === 0
-          ? null
-          : route(
-              level,
-              from,
-              (i) =>
-                nests.some((nest) => {
-                  const x = (i % level.width) + 0.5
-                  const z = Math.floor(i / level.width) + 0.5
-                  return (
-                    Math.hypot(nest.x - x, nest.z - z) <= NEST_REACH &&
-                    hasLineOfSight(level, x, z, nest.x, nest.z)
-                  )
-                }),
-              keys,
-            )
-      const wanted =
-        toNest ??
-        toExit ??
-        route(
-          level,
-          from,
-          (i) => pickups.some((p, idx) => !p.taken && keyItems.get(idx) && cellOf(p.x, p.z) === i),
-          keys,
-        )
-      path = wanted ?? []
-      leg = 1
-      replan = 90
-    }
-    replan--
-
-    held.delete('forward')
-    held.delete('run')
-
-    // --- shoot whatever is in the way ---
-    const alive = targetable(live)
-    const inSight = alive
-      .filter((e) => hasLineOfSight(level, player.x, player.z, e.x, e.z))
-      .filter((e) => Math.hypot(e.x - player.x, e.z - player.z) < 12)
-      .sort(
-        (a, b) =>
-          Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z),
-      )
-    const threat = inSight[0]
-
-    // Wedged? The player is BLOCKED by creatures rather than pushing through
-    // them, so walking at one just stops. Standing there is how the bot lost a
-    // level to a single Shellback: it stood at arm's length plinking at an
-    // armoured front for nine seconds while everything else in the room ate
-    // it. Circling is the answer to both a cork and a shield, and it is the
-    // answer a player would reach for immediately -- a bot that cannot do it
-    // measures its own blind spot rather than the level.
-    recent.push({ x: player.x, z: player.z })
-    if (recent.length > 30) recent.shift()
-    const wedged =
-      recent.length === 30 && Math.hypot(player.x - recent[0].x, player.z - recent[0].z) < 0.15
-
-    held.delete('left')
-    held.delete('right')
-    if (wedged) {
-      if (circleFor <= 0) {
-        circling = circling === 'left' ? 'right' : 'left'
-        circleFor = 60
-      }
-      circleFor--
-      held.add(circling)
-      held.delete('forward')
-    } else {
-      circleFor = 0
-    }
-
-    if (threat) {
-      // Face it and fire. Perfect aim, which is why the damage this bot takes
-      // is a floor on what a level costs rather than an estimate of it.
-      //
-      // The PITCH matters as much as the yaw. A Grub tops out at 1.4 world
-      // units against an eye at 2.2, and close up the angle down to it falls
-      // outside the 0.25 rad autoaim cone -- so a bot that only ever aimed
-      // level could not hit the most common creature in the game at the range
-      // it attacks from. It landed no shots at all until this was here.
-      player.yaw = facing(player.x, player.z, threat.x, threat.z)
-      const flat = Math.hypot(threat.x - player.x, threat.z - player.z) * s
-      const midY = (threat.def.height * level.wallHeight) / 2
-      player.pitch = Math.atan2(midY - space.eyeY(EYE_HEIGHT), Math.max(flat, 1e-6))
-      // A salt lick into a group or the Matriarch from far enough off, else
-      // the Sprinkler into a swarm, the Ice Melter on a bloat or a Shellback it
-      // can reach, the Grinder up close, the Shaker otherwise, each while there
-      // is salt for it. Refused while it is already up or a switch is in flight.
-      const swarm = inSight.filter((e) => e.def.id === 'grub').length >= SWARM_SEEN
-      const close = flat / s <= GRINDER_REACH
-      const loaded = (id: string) => arsenal.owned.has(id) && hasAmmoFor(arsenal, WEAPONS[id])
-      const soak = BRINE_FOR.has(threat.def.id) && flat / s <= MELTER_REACH
-      const group = inSight.some(
-        (e) => e !== threat && Math.hypot(e.x - threat.x, e.z - threat.z) <= LICK_COMPANY,
-      )
-      const blow =
-        (group || threat.def.id === 'matriarch') &&
-        flat / s > LICK_NEAREST &&
-        flat / s <= WEAPONS.saltlick.range
-      selectWeapon(
-        arsenal,
-        blow && loaded('saltlick')
-          ? 'saltlick'
-          : swarm && loaded('sprinkler')
-            ? 'sprinkler'
-            : soak && loaded('icemelter')
-              ? 'icemelter'
-              : close && loaded('grinder')
-                ? 'grinder'
-                : 'saltshaker',
-      )
-      // A player does not spray at something past where the brine lands.
-      const reaches =
-        !WEAPONS[arsenal.current].droplet || flat / s <= WEAPONS[arsenal.current].range
-      // Nor lob a block at their own feet.
-      const safe = !WEAPONS[arsenal.current].lob || flat / s > LICK_NEAREST
-      const result = reaches && safe ? fire(arsenal, rng) : { fired: false as const }
-      if (result.fired) makeNoise(live, level, player.x, player.z, result.def!.noise)
-      if (result.fired && result.def!.lob) {
-        aimLick(player, threat, level)
-        const targets = alive.map((enemy) => ({
-          target: enemy,
-          cylinder: enemyCylinder(enemy, s, level.wallHeight),
-        }))
-        const shooter = { ...player, eyeY: space.eyeY(EYE_HEIGHT) }
-        blocks.lob(result.def!, shooter, level, targets, 0.25)
-      } else if (result.fired && result.def!.droplet) {
-        const targets = alive.map((enemy) => ({
-          target: enemy,
-          cylinder: enemyCylinder(enemy, s, level.wallHeight),
-        }))
-        const shooter = { ...player, eyeY: space.eyeY(EYE_HEIGHT) }
-        for (const offset of result.angles!) {
-          droplets.launch(result.def!, shooter, offset, s, targets, 0.25)
-        }
-      } else if (result.fired) {
-        const targets = alive.map((enemy) => ({
-          target: enemy,
-          cylinder: enemyCylinder(enemy, s, level.wallHeight),
-        }))
-        const eyeY = space.eyeY(EYE_HEIGHT)
-        const totals = new Map<Enemy, { damage: number; shield: number }>()
-        for (const offset of result.angles!) {
-          const raw = aimDirection(player.yaw + offset, player.pitch)
-          const dir = verticalAutoAim(
-            player.x * s,
-            eyeY,
-            player.z * s,
-            raw.x,
-            raw.y,
-            raw.z,
-            targets,
-            result.def!.range * s,
-            0.25,
-          )
-          const hit = nearestHit(
-            player.x * s,
-            eyeY,
-            player.z * s,
-            dir.x,
-            dir.y,
-            dir.z,
-            targets,
-            result.def!.range * s,
-          )
-          if (!hit) continue
-          const shield = armourScale(hit.target, player.x, player.z)
-          const dealt = damageAtRange(result.def!, hit.distance / s) * shield
-          const seen = totals.get(hit.target)
-          if (seen) seen.damage += dealt
-          else totals.set(hit.target, { damage: dealt, shield })
-        }
-        for (const [enemy, total] of totals) {
-          hitEnemy(enemy, total.damage, result.def!.knockback, player.x, player.z, rng)
-        }
-      }
-    }
-
-    // --- steer along the path ---
-    //
-    // AFTER the shot, deliberately. Movement is relative to yaw, so a bot that
-    // aimed and then walked would walk at whatever it was shooting -- closing
-    // to melee with Shellbacks and standing inside Slimebloats, which is how
-    // it lost this level three times over. Aiming is a thing you do for the
-    // instant of the shot; where you are going is a separate question, and a
-    // player answers both at once by snapping the mouse and letting go.
-    if (leg < path.length) {
-      const target = path[leg]
-      const tx = (target % level.width) + 0.5
-      const tz = Math.floor(target / level.width) + 0.5
-      if (Math.hypot(tx - player.x, tz - player.z) < 0.35) leg++
-      else {
-        player.yaw = facing(player.x, player.z, tx, tz)
-        if (!wedged) {
-          held.add('forward')
-          // Sprint between fights, walk inside them -- which is what a person
-          // does, and both halves matter. A bot that never ran could not shed
-          // anything it had roused, because a walk is 2.6 and a Grub is 2.4:
-          // it towed a train around E1M4's ring and arrived at the last fight
-          // with eight creatures on it. A bot that always ran charged into the
-          // middle of rooms and was surrounded before it had killed anything.
-          if (!threat) held.add('run')
-        }
-      }
-    }
-
-    // --- open whatever is shut ---
-    const ahead = useTarget(level, player.x, player.z, player.yaw)
-    if (ahead) tryOpen(doors, ahead.x, ahead.z, keys)
-
-    // --- the world moves ---
-    tickDoors(doors, level, STEP)
-    const blockers: Disc[] = targetable(live).map((e) => ({ x: e.x, z: e.z, radius: e.def.radius }))
-    updatePlayer(player, level, input, STEP, blockers)
-
-    for (const item of pickupsTouching(pickups, player.x, player.z, PLAYER_RADIUS)) {
-      if (collect(item.def, { health, arsenal, keys }).taken) {
-        item.taken = true
-        session.items++
-        // A key changes what is reachable, so the plan is now stale.
-        replan = 0
-      }
-    }
-
-    for (const outcome of droplets.step(
-      level,
-      STEP,
-      targetable(live).map((enemy) => ({
-        target: enemy,
-        cylinder: enemyCylinder(enemy, s, level.wallHeight),
-      })),
-    )) {
-      if (outcome.kind !== 'hit') continue
-      brineEnemy(
-        outcome.target,
-        outcome.damage * armourScale(outcome.target, player.x, player.z),
-        player.x,
-        player.z,
-      )
-    }
-
-    const before = health.hp + health.armour
-    const thrower = { x: player.x, z: player.z, radius: PLAYER_RADIUS }
-    for (const { self } of landBlocks(blocks, WEAPONS.saltlick, level, STEP, live, thrower, rng)) {
-      damagePlayer(health, self)
-    }
-    const events = updateCreatures(
-      {
-        level,
-        enemies: live,
-        player,
-        playerRadius: PLAYER_RADIUS,
-        health,
-        globs,
-        rng,
-        ambush: { list: ambushes, keys },
-      },
-      STEP,
-    )
-    for (const event of events) {
-      if (event.kind === 'spawn') live.push(event.enemy)
-      if (event.kind === 'death' && countsAsKill(event.enemy)) session.kills++
-    }
-    if (!sealHolds(level, live, ambushes) && unseal(doors)) replan = 0
-
-    for (const outcome of globs.step(
-      level,
-      STEP,
-      player.x,
-      player.z,
-      PLAYER_RADIUS,
-      level.wallHeight,
-      space.floorY,
-      space.eyeY(EYE_HEIGHT) + 0.25,
-    )) {
-      if (outcome.kind === 'hit') damagePlayer(health, outcome.damage)
-    }
-    damageTaken += Math.max(0, before - (health.hp + health.armour))
-
-    tickArsenal(arsenal, STEP)
-    tickHealth(health, STEP)
-    tickRun(session, STEP)
-    t += STEP
-
-    if (atExit(level, player.x, player.z)) {
-      return {
-        finished: true,
-        seconds: t,
-        kills: session.kills,
-        killsTotal: session.killsTotal,
-        damageTaken,
-        died: false,
-      }
-    }
-  }
-
+  const world = createSim(parseLevel(source), seed)
+  arm(world, saltOnly)
+  const end = playOut(world, createTester('bot'), TIME_LIMIT)
   return {
-    finished: false,
-    seconds: t,
-    kills: session.kills,
-    killsTotal: session.killsTotal,
-    damageTaken,
-    died: health.dead,
+    finished: end === 'exit',
+    seconds: world.t,
+    kills: world.session.kills,
+    killsTotal: world.session.killsTotal,
+    damageTaken: world.damageTaken,
+    died: end === 'died',
   }
 }
 
@@ -643,49 +121,37 @@ function duel(
     entities: [{ type: 'player', x: 9.5, z: 15.5 }],
     ambushes: [],
   })
-  const space = worldSpace(arena)
   const s = arena.cellSize
   const rng = mulberry32(seed)
 
-  const player = createPlayer(arena)
-  const health = createHealth()
+  const foes = Array.from({ length: count }, (_, i) =>
+    spawnEnemy(creature, 9.5 + (i - (count - 1) / 2) * PACK_SPACING, 15.5 - start),
+  )
+  const world = buildSim(arena, rng, foes)
+  const { player, health, arsenal, space } = world
   health.hp = hp
-  const arsenal = createArsenal()
   for (const id of [weapon, ...carried]) {
     arsenal.owned.add(id)
     const pool = WEAPONS[id].ammo
     if (pool) arsenal.ammo[pool] = arsenal.ammoMax[pool]
   }
   arsenal.current = weapon
-
-  const foes = Array.from({ length: count }, (_, i) =>
-    spawnEnemy(creature, 9.5 + (i - (count - 1) / 2) * PACK_SPACING, 15.5 - start),
-  )
   // Looking at the player, so armour is what it is in a fight rather than a
   // back that happens to be turned.
   for (const foe of foes) foe.facing = facing(foe.x, foe.z, player.x, player.z)
-  const globs = new Globs()
-  const droplets = new Droplets()
-  const blocks = new Droplets()
-  const held = new Set<Action>()
-  const input = { isDown: (a: Action) => held.has(a), consumeLook: () => ({ yaw: 0, pitch: 0 }) }
 
-  let t = 0
+  const held = new Set<Action>()
   let sawSecondPhase = false
-  let damageTaken = 0
-  const hurt = (amount: number) => {
-    const before = health.hp + health.armour
-    damagePlayer(health, amount)
-    damageTaken += before - (health.hp + health.armour)
-  }
   const distanceTo = (foe: Enemy) => Math.hypot(foe.x - player.x, foe.z - player.z)
   const burst = (foe: Enemy) => {
     if (!foe.mind.justDied) return
-    hurt(burstDamage(foe, player.x, player.z))
+    const before = health.hp + health.armour
+    damagePlayer(health, burstDamage(foe, player.x, player.z))
+    world.damageTaken += before - (health.hp + health.armour)
     burstChain(foe, foes, rng)
   }
 
-  while (t < 180 && !health.dead && targetable(foes).length > 0) {
+  while (world.t < 180 && !health.dead && targetable(foes).length > 0) {
     const alive = targetable(foes)
     if (alive.some((foe) => activeDef(foe.mind, foe.def) !== foe.def)) sawSecondPhase = true
     const nearest = alive.reduce((a, b) => (distanceTo(a) <= distanceTo(b) ? a : b))
@@ -698,121 +164,27 @@ function duel(
       Math.max(distanceTo(nearest) * s, 1e-6),
     )
     held.clear()
-    held.add(Math.floor(t / 3) % 2 === 0 ? 'left' : 'right')
+    held.add(Math.floor(world.t / 3) % 2 === 0 ? 'left' : 'right')
     if (distanceTo(nearest) > start) held.add('forward')
 
     selectWeapon(arsenal, pick(arsenal, distanceTo(nearest)))
     const def = WEAPONS[arsenal.current]
     // A player does not spray at something past where the brine lands.
-    const reaches = !def.droplet || distanceTo(nearest) <= def.range
-    const shot = reaches ? fire(arsenal, rng) : { fired: false as const }
-    if (shot.fired) makeNoise(foes, arena, player.x, player.z, shot.def!.noise)
-    if (shot.fired && def.lob) {
-      if (behind) aimLick(player, nearest, arena)
-      const targets = alive.map((foe) => ({
-        target: foe,
-        cylinder: enemyCylinder(foe, s, arena.wallHeight),
-      }))
-      const shooter = { ...player, eyeY: space.eyeY(EYE_HEIGHT) }
-      blocks.lob(def, shooter, arena, targets, 0.25)
-    } else if (shot.fired && def.droplet) {
-      const targets = alive.map((foe) => ({
-        target: foe,
-        cylinder: enemyCylinder(foe, s, arena.wallHeight),
-      }))
-      const shooter = { ...player, eyeY: space.eyeY(EYE_HEIGHT) }
-      for (const offset of shot.angles!) {
-        droplets.launch(def, shooter, offset, s, targets, 0.25)
-      }
-    } else if (shot.fired) {
-      const targets = alive.map((foe) => ({
-        target: foe,
-        cylinder: enemyCylinder(foe, s, arena.wallHeight),
-      }))
-      const eyeY = space.eyeY(EYE_HEIGHT)
-      const totals = new Map<Enemy, number>()
-      for (const offset of shot.angles!) {
-        const raw = aimDirection(player.yaw + offset, player.pitch)
-        const hit = nearestHit(
-          player.x * s,
-          eyeY,
-          player.z * s,
-          raw.x,
-          raw.y,
-          raw.z,
-          targets,
-          shot.def!.range * s,
-        )
-        if (!hit) continue
-        const dealt =
-          damageAtRange(shot.def!, hit.distance / s) * armourScale(hit.target, player.x, player.z)
-        totals.set(hit.target, (totals.get(hit.target) ?? 0) + dealt)
-      }
-      for (const [foe, total] of totals) {
-        hitEnemy(foe, total, shot.def!.knockback, player.x, player.z, rng)
-      }
+    if (!def.droplet || distanceTo(nearest) <= def.range) {
+      shoot(world, { autoAim: false, behind: behind ? nearest : undefined })
     }
-
-    const blockers = targetable(foes).map((e) => ({ x: e.x, z: e.z, radius: e.def.radius }))
-    updatePlayer(player, arena, input, STEP, blockers)
-
-    for (const outcome of droplets.step(
-      arena,
-      STEP,
-      targetable(foes).map((foe) => ({
-        target: foe,
-        cylinder: enemyCylinder(foe, s, arena.wallHeight),
-      })),
-    )) {
-      if (outcome.kind !== 'hit') continue
-      brineEnemy(
-        outcome.target,
-        outcome.damage * armourScale(outcome.target, player.x, player.z),
-        player.x,
-        player.z,
-      )
-    }
-
-    const thrower = { x: player.x, z: player.z, radius: PLAYER_RADIUS }
-    for (const { self } of landBlocks(blocks, WEAPONS.saltlick, arena, STEP, foes, thrower, rng)) {
-      hurt(self)
-    }
-
-    // The tick damages the player itself, so its share is measured around it.
-    const before = health.hp + health.armour
-    const events = updateCreatures(
-      { level: arena, enemies: foes, player, playerRadius: PLAYER_RADIUS, health, globs, rng },
-      STEP,
-    )
     // A brood joins the fight, which is not over until it is dead too.
-    for (const event of events) if (event.kind === 'spawn') foes.push(event.enemy)
-    damageTaken += before - (health.hp + health.armour)
-    for (const outcome of globs.step(
-      arena,
-      STEP,
-      player.x,
-      player.z,
-      PLAYER_RADIUS,
-      arena.wallHeight,
-      space.floorY,
-      space.eyeY(EYE_HEIGHT) + 0.25,
-    )) {
-      if (outcome.kind === 'hit') hurt(outcome.damage)
-    }
-
-    tickArsenal(arsenal, STEP)
-    tickHealth(health, STEP)
-    t += STEP
+    advance(world, held)
   }
   // The burst lands on the tick after the kill, which the loop never reaches.
   for (const foe of foes) burst(foe)
 
   return {
-    seconds: t,
+    seconds: world.t,
     killed: targetable(foes).length === 0,
     survived: !health.dead,
     sawSecondPhase,
-    damageTaken,
+    damageTaken: world.damageTaken,
     /** Creatures that joined the fight after it began. */
     arrived: foes.length - count,
   }
