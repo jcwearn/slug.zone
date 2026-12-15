@@ -102,8 +102,12 @@ const REACHED = 3
 /** Half the camera's horizontal field of view, radians. */
 const VIEW_HALF = 0.89
 const VIEW_RANGE = 16
-/** A creature that moved this far between two looks was moving, cells. */
-const MOVED = 0.02
+/**
+ * Cells from where the player first had it in view that count as seen moving.
+ * From first sight rather than between looks: a look can be one tick after the
+ * last, which no walking pace covers any distance in.
+ */
+const MOVED = 0.1
 const LOOK_EVERY = 6
 const TRAIL_EVERY = 15
 
@@ -145,7 +149,7 @@ export function createTelemetry(world: SimWorld): Telemetry {
   const creatures: CreatureRecord[] = []
   const states = new Map<Enemy, EnemyState>()
   const everSeen = new Set<Enemy>()
-  const lastSeenAt = new Map<Enemy, { x: number; z: number }>()
+  const firstSeenAt = new Map<Enemy, { x: number; z: number }>()
   const group = new Map<Enemy, number>()
   let groups = 0
 
@@ -216,15 +220,15 @@ export function createTelemetry(world: SimWorld): Telemetry {
   function look(): void {
     for (const [enemy, record] of records) {
       if (!isAlive(enemy.mind) || !inView(enemy)) {
-        lastSeenAt.delete(enemy)
+        firstSeenAt.delete(enemy)
         continue
       }
       everSeen.add(enemy)
       if (record.hunt || !isUnaware(enemy.mind)) continue
       record.seenBefore = true
-      const last = lastSeenAt.get(enemy)
-      if (last && Math.hypot(enemy.x - last.x, enemy.z - last.z) > MOVED) record.movedBefore = true
-      lastSeenAt.set(enemy, { x: enemy.x, z: enemy.z })
+      const first = firstSeenAt.get(enemy)
+      if (!first) firstSeenAt.set(enemy, { x: enemy.x, z: enemy.z })
+      else if (Math.hypot(enemy.x - first.x, enemy.z - first.z) > MOVED) record.movedBefore = true
     }
   }
 

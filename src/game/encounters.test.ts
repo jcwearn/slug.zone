@@ -32,6 +32,20 @@ function inView(source: LevelSource, seed: number): number {
 
 const hunters = (run: Run) => run.creatures.filter((c) => !c.rooted && c.hunt)
 
+describe('the first fight of e1m1', () => {
+  // The own-business plan: "The first fight stays visible from spawn; its
+  // creatures are busy rather than staring at you." The other four levels
+  // follow when they are rebuilt.
+  it('is busy before it notices a player standing at the spawn', () => {
+    const source = LEVELS.find((l) => l.id === 'e1m1')!
+    const early = ROLLS.flatMap((seed) =>
+      hunters(runLevel(source, { player: 'still', seed, seconds: 5 })),
+    ).filter((c) => c.seenBefore)
+    expect(early.length).toBeGreaterThan(16)
+    expect(early.filter((c) => c.movedBefore).length / early.length).toBeGreaterThan(2 / 3)
+  }, 60_000)
+})
+
 describe.each(LEVELS.map((source) => [source.id, source] as const))('%s', (id, source) => {
   it('sets no more on a player standing at the spawn than it can see, and one', () => {
     for (const seed of ROLLS) {

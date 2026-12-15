@@ -78,6 +78,25 @@ export type Habit =
       escort: { of: string; within: number; stand: number }
     }
 
+/**
+ * What a placed creature does before it has noticed anything. `reach` is path
+ * cells from its post, `pace` a share of its own speed, times seconds.
+ */
+export type Routine =
+  /** The Grub: a few cells over, then head down for a while. */
+  | { kind: 'graze'; reach: number; pace: number; pause: [number, number] }
+  /**
+   * The Spitter: to the spot that sees the most, then turning `sweep` radians
+   * to each side of the way it looks out, `rate` radians of that swing a second.
+   */
+  | { kind: 'perch'; reach: number; pace: number; sweep: number; rate: number }
+  /** The Slimebloat: one slow wander after another. */
+  | { kind: 'drift'; reach: number; pace: number }
+  /** To and fro between its post and the far end, stopping at each. */
+  | { kind: 'beat' | 'pace'; reach: number; pace: number; pause: number }
+  /** The Brute: asleep, seeing only `within` cells until something stirs it. */
+  | { kind: 'sleep'; within: number }
+
 export interface EnemyDef {
   id: string
   name: string
@@ -87,6 +106,8 @@ export interface EnemyDef {
   /** Radians per second. */
   turnSpeed: number
   habit: Habit | null
+  /** Null for one that stays as it was put. */
+  routine: Routine | null
   /** Collision and hit radius, grid units. */
   radius: number
   /** Height as a fraction of the room height. */
