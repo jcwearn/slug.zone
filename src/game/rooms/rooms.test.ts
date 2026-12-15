@@ -10,6 +10,7 @@ import { parseLevel } from '../world/level.ts'
 import type { RoomPlan } from '../world/types.ts'
 import { advance, createSim, roomsContext, shoot, type SimWorld } from '../sim/world.ts'
 import { generateLevelOne } from './generate.ts'
+import { reachableAlive } from './stuck.ts'
 import {
   BUBBLE_SECONDS,
   CLEAR_OF_DOOR,
@@ -722,6 +723,75 @@ describe('a hit from outside the room', () => {
     hitEnemy(target(world, far), 1, 0, world.player.x, world.player.z, world.rng)
     tick(world, DT * 3)
     expect(rooms.state[between.id]).toBe('locked')
+  })
+
+  it('starts nothing when no open way leads to the hurt creature, and not later when a door opens', () => {
+    const { world, between } = twoAway()
+    const rooms = world.rooms!
+    standIn(world, startOf(world))
+    const e = target(world, between)
+    hitEnemy(e, 1, 0, world.player.x, world.player.z, world.rng)
+    tick(world, DT * 3)
+    expect(rooms.state[between.id]).toBe('waiting')
+    openAll(doorsOf(world, between))
+    tick(world, DT * 3)
+    expect(rooms.state[between.id], 'an old wound started the fight').toBe('waiting')
+    hitEnemy(e, 1, 0, world.player.x, world.player.z, world.rng)
+    tick(world, DT * 3)
+    expect(rooms.state[between.id]).toBe('locked')
+  })
+
+  /** The player half a cell inside `room`, by its doorway to `other`. */
+  function justInside(world: SimWorld, room: RoomPlan, other: RoomPlan): void {
+    const spec = world.level.plan!.doors.find(
+      (d) => [d.a, d.b].includes(room.id) && [d.a, d.b].includes(other.id),
+    )!
+    const at = (x: number, z: number) => world.rooms!.roomAt[z * world.level.width + x]
+    const [dx, dz] = [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ].find(([x, z]) => at(spec.x + x, spec.z + z) === room.id)!
+    world.player.x = spec.x + 0.5 + dx * 0.6
+    world.player.z = spec.z + 0.5 + dz * 0.6
+  }
+
+  it('a hit from just inside a doorway locks the room beyond it, when that door is open', () => {
+    const { world, far, between } = twoAway()
+    const start = startOf(world)
+    openAll(doorsOf(world, between))
+    justInside(world, between, start)
+    hitEnemy(target(world, far), 1, 0, world.player.x, world.player.z, world.rng)
+    tick(world, DT * 3)
+    expect(world.rooms!.state[start.id]).toBe('locked')
+  })
+
+  it('a hit from beside a shut door leaves the room behind it alone', () => {
+    const { world, far, between } = twoAway()
+    const start = startOf(world)
+    const toStart = world.level.plan!.doors.findIndex(
+      (d) => [d.a, d.b].includes(start.id) && [d.a, d.b].includes(between.id),
+    )
+    openAll(doorsOf(world, between).filter((_, k) => between.doors[k] !== toStart))
+    justInside(world, between, start)
+    hitEnemy(target(world, far), 1, 0, world.player.x, world.player.z, world.rng)
+    tick(world, DT * 3)
+    expect(world.rooms!.state[far.id]).toBe('locked')
+    expect(world.rooms!.state[start.id]).not.toBe('locked')
+  })
+
+  it('counts no creature the player cannot reach in a fight', () => {
+    const { world, far } = twoAway()
+    const rooms = world.rooms!
+    const start = startOf(world)
+    for (const r of [start, far]) {
+      rooms.state[r.id] = 'locked'
+      rooms.group[r.id] = 0
+    }
+    standIn(world, start)
+    expect(occupants(rooms, world.enemies, far.id).length).toBeGreaterThan(0)
+    expect(reachableAlive(world, 0)).toBe(0)
   })
 
   it('leaves a room alone that nothing has hurt', () => {

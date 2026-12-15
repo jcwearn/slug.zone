@@ -639,6 +639,11 @@ newcomers and the chest's picture are the caller's. A room is `waiting`,
   the way between join too, or a gate between could shut the player in with
   nothing to kill. `tickRooms` reads it off the creature's health and brine
   (`struckFromOutside`), so a new weapon needs no call.
+  Only an open way counts: a Slimebloat's burst reaches through a wall, and a
+  fight whose creatures sit behind one could never be cleared, so a hit on a
+  creature no open door leads to starts nothing, and that old wound does not start
+  it when a door opens later. Rooms behind a SHUT door beside the player stay out
+  too. `stuck.ts` counts only the creatures a player can reach.
 - Gates: a door is shut when exactly one side is in the player's locked group.
   The door between the two rooms of one fight stays open; shutting it was a
   deadlock. A gate drops only while `bodyInDoorway` is false and stops mid-fall

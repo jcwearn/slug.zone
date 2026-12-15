@@ -70,6 +70,8 @@ export interface Rooms {
    * rooms of one fight is inside it: standing there must not lift the gates.
    */
   fight: number
+  /** The health and brine each hurt creature last showed, so a hit is told from an old wound. */
+  hurt: Map<Enemy, { hp: number; brine: number }>
 }
 
 export function createRooms(level: Level): Rooms | null {
@@ -100,6 +102,7 @@ export function createRooms(level: Level): Rooms | null {
     clock: 0,
     here: -1,
     fight: -1,
+    hurt: new Map(),
   }
 }
 
@@ -275,8 +278,19 @@ function start(rooms: Rooms, ctx: RoomsContext, list: number[], events: RoomEven
   lock(rooms, ctx, list, events)
 }
 
-/** The rooms to cross from where the player stands to `target`, both ends included. */
-function roomsBetween(rooms: Rooms, ctx: RoomsContext, from: number[], target: number): number[] {
+/** Whether a shot could cross this door: it stands open, or stood open when its gate fell. */
+function crossable(rooms: Rooms, ctx: RoomsContext, d: number): boolean {
+  const door = gateOf(rooms, ctx.doors, d)
+  return !!door && (door.phase !== 'closed' || door.raise)
+}
+
+/** The rooms to cross from where the player stands to `target`, or null when no open way leads there. */
+function roomsBetween(
+  rooms: Rooms,
+  ctx: RoomsContext,
+  from: number[],
+  target: number,
+): number[] | null {
   const plan = rooms.level.plan!
   const back = new Map<number, number>(from.map((r) => [r, -1]))
   const queue = [...from]
@@ -284,13 +298,12 @@ function roomsBetween(rooms: Rooms, ctx: RoomsContext, from: number[], target: n
     for (const d of plan.rooms[queue[i]].doors) {
       const { a, b } = plan.doors[d]
       const next = a === queue[i] ? b : a
-      // A shot only crossed a door that stood open, or stood open when its gate fell.
-      const door = gateOf(rooms, ctx.doors, d)
-      if (back.has(next) || !door || (door.phase === 'closed' && !door.raise)) continue
+      if (back.has(next) || !crossable(rooms, ctx, d)) continue
       back.set(next, queue[i])
       queue.push(next)
     }
   }
+  if (!back.has(target)) return null
   const path = [target]
   for (let r = back.get(target); r !== undefined && r >= 0; r = back.get(r)) path.push(r)
   return path
@@ -302,22 +315,33 @@ function roomsBetween(rooms: Rooms, ctx: RoomsContext, from: number[], target: n
  * after the trigger. It is read off the creature's own health and brine, so no
  * weapon needs to say so. The rooms between join, or a gate between could shut
  * the player in with nothing to kill.
+ *
+ * Nothing starts when no open way leads to the creature. A Slimebloat's burst
+ * reaches through a wall, and a fight whose creatures sit behind one could never
+ * be cleared. That hurt is not counted again when a door opens later: only a
+ * fresh loss of health or gain of brine is a hit.
  */
 function struckFromOutside(rooms: Rooms, ctx: RoomsContext, events: RoomEvent[]): void {
   const plan = rooms.level.plan!
   const from = roomsAt(rooms, ctx.player.x, ctx.player.z)
   for (const e of ctx.enemies) {
     if (e.mind.hp >= e.def.hp && e.mind.brine <= 0) continue
+    const before = rooms.hurt.get(e) ?? { hp: e.def.hp, brine: 0 }
+    rooms.hurt.set(e, { hp: e.mind.hp, brine: e.mind.brine })
+    if (e.mind.hp >= before.hp && e.mind.brine <= before.brine) continue
     const target = roomsAt(rooms, e.x, e.z).find((r) => rooms.state[r] === 'waiting')
     if (target === undefined) continue
-    // Both sides of every doorway the player is in or not yet clear of join as well, or
-    // the gates would leave them out of the fight they stand beside.
-    const beside = plan.doors.flatMap((d) =>
-      Math.hypot(d.x + 0.5 - ctx.player.x, d.z + 0.5 - ctx.player.z) <= CLEAR_OF_DOOR
+    const way = roomsBetween(rooms, ctx, from, target)
+    if (!way) continue
+    // The rooms either side of every open doorway the player is in or not yet clear of join
+    // as well, or the gates would leave them out of the fight they stand beside.
+    const beside = plan.doors.flatMap((d, i) =>
+      Math.hypot(d.x + 0.5 - ctx.player.x, d.z + 0.5 - ctx.player.z) <= CLEAR_OF_DOOR &&
+      crossable(rooms, ctx, i)
         ? [d.a, d.b]
         : [],
     )
-    start(rooms, ctx, [...roomsBetween(rooms, ctx, from, target), ...from, ...beside], events)
+    start(rooms, ctx, [...way, ...from, ...beside], events)
   }
 }
 
