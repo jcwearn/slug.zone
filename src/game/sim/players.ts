@@ -140,7 +140,7 @@ function engage(world: SimWorld, held?: Set<Action>): Enemy | undefined {
  */
 function walkingAt(world: SimWorld, threat: Enemy | undefined): boolean {
   const { arsenal } = world
-  return Boolean(threat) && WEAPONS[arsenal.pending ?? arsenal.current].melee !== null
+  return Boolean(threat) && Boolean(WEAPONS[arsenal.pending ?? arsenal.current].melee)
 }
 
 /**

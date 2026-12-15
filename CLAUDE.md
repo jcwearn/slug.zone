@@ -212,6 +212,24 @@ land through `brineEnemy`, with no flash, no knockback and no pain roll. Twenty
 of those a second would leave a creature white and stuck at the muzzle. A
 droplet on a Shellback's front does count towards shutting it.
 
+**The Salt Saw cuts rather than fires, and is in every new arsenal.** `WeaponDef.melee`
+(`reach`, `arc`, `sweep`, `through`) is what marks a weapon that does, and
+`weapons/melee.ts` is its one implementation: the game, the bot and the duels all
+call `cut`, which lands each bite through `hitEnemy`. It reaches `reach` cells
+past a creature's EDGE, not its middle, within `arc` of the aim, and takes only
+the nearest unless `sweep`. `through` skips plating, open or shut, which is why a
+bite neither counts towards shutting a Shellback nor is turned away by it --
+except on the Matriarch, held by `KEEPS_PLATING`: with her shell ignored a saw
+kills her in 8.5 seconds, with it kept in 28. A bite passes `flash: false` to
+`hitEnemy` because ten white flashes a second would hold the creature solid
+white; `main.ts` throws chips instead. `fire()` still gates it (0.25 s spin-up,
+then every 0.1 s) and `makeNoise` still runs on every bite, in reach or not:
+a revving saw is loud. A cutter has to walk up to what it cuts, so a player
+needs `closeIn` in `sim/world.ts`, and `players.ts` stops steering along its path
+while it does (`walkingAt`). The Ice Melter's Shellback test leaves the saw out
+of its rivals, as the plan said: it kills a Shellback in about a third of the
+time. Its motor is one held voice, `setSawMotor` in `audio/sfx.ts`.
+
 **The Ice Melter is the one weapon that is not hitscan.** `weapons/droplets.ts`
 flies its droplets on an arc, and the game, the bot and the duels all launch and
 step that same pool. Land them BEFORE the creature loop, for the reason under
