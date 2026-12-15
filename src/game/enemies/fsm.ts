@@ -81,7 +81,10 @@ export interface EnemyMind {
   attackCooldown: number
   /** It knows where the player is on this tick. */
   contact: boolean
-  /** Set once it has searched and given up, for the rest of the level. */
+  /**
+   * Set once it gives up, after a search or on a player who left its area, for
+   * the rest of the level.
+   */
   guard: boolean
   /**
    * Set the first time it knows where the player is -- by sight, a hit or a
