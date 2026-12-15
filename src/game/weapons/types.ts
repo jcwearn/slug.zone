@@ -42,7 +42,7 @@ export interface Bloom {
 export interface WeaponDef {
   id: string
   name: string
-  /** Slot the number keys select. */
+  /** Slot the number keys select; a melee weapon has no key and keeps its slot as its cell in the status bar. */
   slot: number
   ammo: AmmoKind | null
   /** Rounds removed from the pool per shot. */

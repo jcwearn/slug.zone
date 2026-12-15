@@ -186,14 +186,21 @@ describe('weapon switching', () => {
     expect(seen).toEqual(['grinder', 'sprinkler', 'saltshaker', 'grinder'])
   })
 
-  it('does not cycle with only one gun, though the saw is owned', () => {
+  it('does not cycle with only one gun in hand, though the saw is owned', () => {
     const lone = createArsenal()
     expect(lone.owned.has('saltsaw')).toBe(true)
     expect(cycleWeapon(lone, 1)).toBe(false)
   })
 
-  // The captain: switch back and forth between guns and melee weapons with F,
-  // instead of giving the saw a number slot.
+  it('takes the wheel from the saw back to the only gun owned', () => {
+    const lone = createArsenal()
+    toggleMelee(lone)
+    advance(lone, LOWER_TIME + 1)
+    expect(lone.current).toBe('saltsaw')
+    expect(cycleWeapon(lone, 1)).toBe(true)
+    expect(lone.pending).toBe('saltshaker')
+  })
+
   it('has no number key for the saw', () => {
     expect(selectSlot(arsenal, WEAPONS.saltsaw.slot)).toBe(false)
     expect(arsenal.pending).toBeNull()

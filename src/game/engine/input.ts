@@ -198,7 +198,7 @@ export class Input {
     // Latched before the add, so `held` still lacks the action on a genuine
     // first press and already has it on every auto-repeat.
     // Volume is read on every keydown INCLUDING the OS repeats, so holding it
-    // slides. The other two latch on the press edge only.
+    // slides. The use and melee keys latch on the press edge only.
     if (action === 'louder') this.volumeDelta++
     else if (action === 'quieter') this.volumeDelta--
     else if (!this.held.has(action)) {

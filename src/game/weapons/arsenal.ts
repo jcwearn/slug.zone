@@ -119,13 +119,13 @@ export function selectSlot(arsenal: Arsenal, slot: number): boolean {
 
 /**
  * The melee key: from a gun to the melee weapon, and from it back to the gun
- * that was in hand. Judged by where the switch is going, so pressing it twice
- * quickly is refused, as any switch in flight is, and never lands on the wrong one.
+ * that was in hand. Pressing it again while a switch is in flight is refused,
+ * as any switch is.
  */
 export function toggleMelee(arsenal: Arsenal): boolean {
-  const target = WEAPONS[arsenal.pending ?? arsenal.current]
+  const target = WEAPONS[arsenal.current]
   if (target.melee) return selectWeapon(arsenal, arsenal.lastGun)
-  const melee = Object.values(WEAPONS).find((w) => w.melee && arsenal.owned.has(w.id))
+  const melee = Object.values(WEAPONS).find((w) => w.melee)
   return melee ? selectWeapon(arsenal, melee.id) : false
 }
 
@@ -137,8 +137,6 @@ export function cycleWeapon(arsenal: Arsenal, direction: 1 | -1): boolean {
   const owned = Object.values(WEAPONS)
     .filter((w) => !w.melee && arsenal.owned.has(w.id))
     .sort((a, b) => a.slot - b.slot)
-  if (owned.length < 2) return false
-
   const from = WEAPONS[arsenal.current].melee ? arsenal.lastGun : arsenal.current
   const index = owned.findIndex((w) => w.id === from)
   const next = owned[(index + direction + owned.length) % owned.length]

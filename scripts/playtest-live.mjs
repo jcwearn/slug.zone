@@ -22,7 +22,7 @@ const HELP = `npm run playtest:live -- [options]
   --out <dir>          where to write; must be outside the repo
   --render <a.svg> ... turn replays into PNGs beside them, and nothing else
 
-The game starts as it does after a death: the Salt Shaker alone.`
+The game starts as it does after a death: the Salt Shaker in hand and the salt saw on F.`
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -284,8 +284,11 @@ async function drive() {
         else await click(held)
         if (elapsed() - since >= step.fire) next()
       } else if ('weapon' in step) {
-        const slots = ['saltshaker', 'grinder', 'sprinkler', 'icemelter', 'saltlick', 'saltsaw']
-        await page.keyboard.press(`Digit${slots.indexOf(step.weapon) + 1}`)
+        // The saw has no number key; F is its only way up, and it also puts it away.
+        const slots = ['saltshaker', 'grinder', 'sprinkler', 'icemelter', 'saltlick']
+        if (step.weapon === 'saltsaw') {
+          if (now.weapon !== 'saltsaw') await page.keyboard.press('KeyF')
+        } else await page.keyboard.press(`Digit${slots.indexOf(step.weapon) + 1}`)
         next()
       } else {
         await page.keyboard.press('KeyE')
