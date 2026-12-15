@@ -23,8 +23,11 @@ const GLOW_HEIGHT = 0.55
 const MOTES = 16
 /** Across the sign, as a share of a cell. */
 const SIGN_SPAN = 0.62
-/** Height of the sign's middle, as a share of the room's. */
-const SIGN_HEIGHT = 0.72
+/**
+ * Height of the sign's middle, as a share of the room's: high enough that the
+ * crosshair is clear of the letters from where the exit is pressed.
+ */
+const SIGN_HEIGHT = 0.82
 /** How far the sign floats off its wall, so it never z-fights with it. */
 const INSET = 0.04
 /** Clear of the floor for the same reason. */
