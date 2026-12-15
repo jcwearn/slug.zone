@@ -67,10 +67,15 @@ const LABEL = css(RAMPS.salt[4])
 
 const CROSS = ['..###..', '..###..', '#######', '#######', '#######', '..###..', '..###..']
 const SHIELD = ['#######', '#######', '#######', '#######', '.#####.', '..###..', '...#...']
-const AMMO_ICONS: Record<AmmoKind | 'none', { rows: string[]; colour: number }> = {
+const AMMO_ICONS: Record<AmmoKind | 'none' | 'saw', { rows: string[]; colour: number }> = {
   // The Salt Shaker itself, which spends nothing.
   none: {
     rows: ['.#.#.#.', '.#####.', '.......', '.#####.', '.#####.', '.#####.', '.#####.'],
+    colour: RAMPS.salt[5],
+  },
+  // A chain loop: the saw's teeth along a bar.
+  saw: {
+    rows: ['.#.#.#.', '#######', '#.....#', '#.....#', '#.....#', '#######', '.#.#.#.'],
     colour: RAMPS.salt[5],
   },
   fine: {
@@ -267,7 +272,7 @@ export class Hud {
     this.drawCaption(SEGMENTS.ammo, def.name.toUpperCase())
     const rect = this.drawWell(SEGMENTS.ammo)
 
-    const icon = AMMO_ICONS[def.ammo ?? 'none']
+    const icon = AMMO_ICONS[def.ammo ?? (def.melee ? 'saw' : 'none')]
     sprite(ctx, icon.rows, rect.x + ICON_X, WELL_Y + 7, css(icon.colour))
 
     const count = def.ammo === null ? null : arsenal.ammo[def.ammo]

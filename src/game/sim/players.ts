@@ -49,12 +49,6 @@ const NEST_REACH = 5
 /** What the bot reaches for the Ice Melter against, and from how near. */
 const BRINE_FOR = new Set(['slimebloat', 'shellback'])
 const MELTER_REACH = 5.5
-/**
- * How far the bot walks up to a Shellback to cut it, edge to edge, cells. None:
- * it cuts one that comes to it. Walking up to them cost it Salt Shaker starts on
- * E1M3 once creatures kept to their own posts, where it died among the others.
- */
-const SAW_APPROACH = 0
 /** Past this far a creature in the open is left alone, cells. */
 const ENGAGE_RANGE = 12
 /** Ticks between plans. */
@@ -93,7 +87,8 @@ function engage(world: SimWorld, held?: Set<Action>): Enemy | undefined {
   const distance = aimAt(world, threat)
   // A salt lick into a group or the Matriarch from far enough off, else the
   // Sprinkler into a swarm, the Ice Melter on a bloat or a Shellback it can
-  // reach, the Grinder up close, the Shaker otherwise, each while there is salt
+  // reach, the Grinder up close, the saw on a Shellback that has come to it, the
+  // Shaker otherwise, each while there is salt
   // for it.
   const swarm = seen.filter((e) => e.def.id === 'grub').length >= SWARM_SEEN
   const close = distance <= GRINDER_REACH
@@ -107,12 +102,13 @@ function engage(world: SimWorld, held?: Set<Action>): Enemy | undefined {
     distance > LICK_NEAREST &&
     distance <= WEAPONS.saltlick.range
   // The saw goes through a shell, open or shut, so it is what a player who can
-  // walk up to a Shellback reaches for. A player held where it stands only cuts
-  // what comes to it.
+  // walk up to a Shellback reaches for. The bot cuts only one that has come
+  // within a spin-up's walk of it: going out to them cost it Salt Shaker starts
+  // on E1M3 once creatures kept to their own posts.
   const sawable =
     arsenal.owned.has('saltsaw') &&
     threat.def.id === 'shellback' &&
-    gapTo(world.player, threat) <= (held ? SAW_APPROACH : SPIN_LEAD)
+    gapTo(world.player, threat) <= SPIN_LEAD
   selectWeapon(
     arsenal,
     blow && loaded('saltlick')

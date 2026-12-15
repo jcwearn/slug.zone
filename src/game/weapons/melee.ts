@@ -78,7 +78,7 @@ export function cut(
     const shield = through ? 1 : armourScale(enemy, from.x, from.z)
     hitEnemy(enemy, def.damage * shield, def.knockback, from.x, from.z, rng, {
       through,
-      // Chips instead of the white flash: see `WeaponDef.flash`.
+      // Chips instead of the white flash: see the saw's `flash` in definitions.ts.
       flash: false,
     })
     return { enemy, killed: !isAlive(enemy.mind), turned: shield < 1 }

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 
 /**
- * The five weapons as painted models, without a hand.
+ * The six weapons as painted models, without a hand.
  *
  * The held weapon and the pickup lying on the floor are built from the same
  * functions, so what you walk onto is what you end up holding. They differ only

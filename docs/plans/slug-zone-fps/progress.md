@@ -17,7 +17,7 @@
 | G6. Content (E1M2–E1M5)       | Complete    | 2026-08-27 | Registry, progression, E1M1 reworked, E1M2–E1M5 shipped. Five levels, 89 creatures                              |
 | G7. Boss                      | Complete    | 2026-08-27 | The Matriarch: two phases, new silhouette, in E1M5's nest                                                       |
 | G8. Music                     | Complete    | 2026-12-14 | Tone.js chip voices; a song per level; M mutes, `[` `]` set volume, persisted; drums and chords join in a fight |
-| Gunplay pass                  | Complete    | 2026-12-14 | Weapon feel and jobs, the Sprinkler, the Ice Melter and the Salt Lick                                           |
+| Gunplay pass                  | Complete    | 2026-12-14 | Weapon feel and jobs, the Sprinkler, the Ice Melter, the Salt Lick and the Salt Saw                             |
 | World repaint                 | Complete    | 2026-12-14 | Palette textures, per-level themes, baked lamp light, banded fog, palette pass, props                           |
 | New creatures                 | Complete    | 2026-12-14 | Six slug and snail models, painted skins, attack tells, salt-crusted deaths                                     |
 | Item repaint                  | Complete    | 2026-12-14 | Painted pickups over floor glows, keycards in shafts of light, painted weapons in a bare hand                   |
@@ -31,14 +31,14 @@
 
 **Everything through G8 is merged.** After it, the first piece of a gunplay pass
 gave the Salt Shaker and the Grinder their own feel and job, the second added
-the Sprinkler, the third the Ice Melter and the last the Salt Lick. The art pass has begun: the world is repainted with a locked
+the Sprinkler, the third the Ice Melter, the fourth the Salt Lick and the last the Salt Saw. The art pass has begun: the world is repainted with a locked
 125-colour palette, a look per level, wall lamps over a low ambient light, and
 props nothing collides with. The six creatures are now slugs and snails with a
 body of their own each, in place of stacked spheres and boxes and the googly
 eyes: a leopard slug, a nudibranch, a sea hare, a reared banana slug, a whelk and
 a frilled Matriarch who loses her spined shell when enraged. The items followed:
 every pickup is a painted model of its own over a glow in its kind's colour,
-keycards face you in a shaft of theirs, and the five held weapons are painted and
+keycards face you in a shaft of theirs, and the six held weapons are painted and
 held in a bare hand. No person has played them yet.
 Levels then got an objective: salt every egg clutch or the exit stays sealed.
 Creature spots are rolled on each attempt, and taking a card can let creatures
@@ -112,6 +112,14 @@ kills it quicker than the Ice Melter. **Only E1M4 places the weapon**, so a play
 who dies on E1M5 restarts without it and the two blocks there go unused. No
 person has played it.
 
+The Salt Saw is in slot 6 and in every new arsenal: it needs no ammo. Hold fire
+and after a quarter second it bites one creature every tenth of a second for 7,
+up to a cell past the creature's edge, straight through a Shellback's shell open
+or shut but not the Matriarch's. It is drawn as a chainsaw seen from behind with a
+chain that runs round its bar, sprays salt chips and red gore, and has a held
+engine sound that nobody has heard yet. The route bot saws a Shellback only once it
+has come to it. No person has played it.
+
 The shared brain makes the fights harder again, by choice: it left creature
 health and damage unchanged, and the bot pays more on most levels. Calls and hearing join
 rooms, so E1M3 gained a second yellow door. No person
@@ -133,8 +141,8 @@ Nobody has played it.
 
 ## Next up, in the order I would do it
 
-1. **Play the new weapons.** The Sprinkler, the Ice Melter and the Salt Lick
-   have only been held to duels and a bot.
+1. **Play the new weapons.** The Sprinkler, the Ice Melter, the Salt Lick and
+   the Salt Saw (and listen to its engine) have only been held to duels and a bot.
 2. **Play it again, now that it is whole.** Specifically the Matriarch, the
    level transitions, and the ending — none of those existed when it was last
    played. The transitions and `advance()` are still verified by reading only:

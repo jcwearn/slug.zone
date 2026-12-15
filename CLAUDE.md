@@ -227,14 +227,14 @@ then every 0.1 s) and `makeNoise` still runs on every bite, in reach or not:
 a revving saw is loud. A cutter has to walk up to what it cuts, so a player
 needs `closeIn` in `sim/world.ts`, and `players.ts` stops steering along its path
 while it does (`walkingAt`). The route bot does not go looking for a
-Shellback to cut (`SAW_APPROACH` is 0): walking up to them cost it Salt Shaker
-starts on E1M3. It cuts one that comes to it; the duels close in. The Ice Melter's Shellback test leaves the saw out
+Shellback to cut: walking up to them cost it Salt Shaker starts on E1M3, so it
+saws one only once it is within `SPIN_LEAD` of its edge; the duels close in. The Ice Melter's Shellback test leaves the saw out
 of its rivals, as the plan said: it kills a Shellback in about a third of the
 time. Its motor is one held voice, `setSawMotor` in `audio/sfx.ts`. Each bite also
 throws red gore (`Tracers.emitGore`, how many from `goreCount` in `melee.ts`),
 picture only, beside the salt chips.
 
-**The Ice Melter is the one weapon that is not hitscan.** `weapons/droplets.ts`
+**The Ice Melter is the one gun that is not hitscan.** `weapons/droplets.ts`
 flies its droplets on an arc, and the game, the bot and the duels all launch and
 step that same pool. Land them BEFORE the creature loop, for the reason under
 `justDied` below. `clear()` the pool wherever a level is rebuilt.

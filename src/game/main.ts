@@ -627,26 +627,16 @@ function bite(weapon: WeaponDef): void {
   if (cuts.length > 0) sawLoad = LOAD_HOLD
   for (const { enemy, killed, turned } of cuts) {
     const away = Math.hypot(player.x - enemy.x, player.z - enemy.z) || 1
-    // Chips, not the white flash: see `WeaponDef.flash`.
-    tracers.emitImpact(
-      enemy.x * world.s,
-      world.space.eyeY(enemy.def.height * 0.5),
-      enemy.z * world.s,
-      (player.x - enemy.x) / away,
-      (player.z - enemy.z) / away,
-      rng,
-      weapon.grain,
-      turned ? 3 : 6,
-    )
-    tracers.emitGore(
-      enemy.x * world.s,
-      world.space.eyeY(enemy.def.height * 0.5),
-      enemy.z * world.s,
-      (player.x - enemy.x) / away,
-      (player.z - enemy.z) / away,
-      rng,
-      goreCount(killed, turned),
-    )
+    // From the body's near edge, as a bullet's chips are: from its middle they
+    // die before they get out of it.
+    const nx = (player.x - enemy.x) / away
+    const nz = (player.z - enemy.z) / away
+    const edgeX = (enemy.x + nx * enemy.def.radius) * world.s
+    const edgeZ = (enemy.z + nz * enemy.def.radius) * world.s
+    const midY = world.space.eyeY(enemy.def.height * 0.5)
+    // Chips, not the white flash: the saw's `flash` is size 0.
+    tracers.emitImpact(edgeX, midY, edgeZ, nx, nz, rng, weapon.grain, turned ? 3 : 6)
+    tracers.emitGore(edgeX, midY, edgeZ, nx, nz, rng, goreCount(killed, turned))
     if (killed) {
       if (enemy.mind.gibbed) playGib()
       else playSquelch(rng())
@@ -771,6 +761,15 @@ if (import.meta.env.DEV && playtest) {
     engaged: input.isEngaged,
   }))
 }
+
+// The loop below stops in a hidden tab, so it cannot be what silences a held
+// engine there.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) setSawMotor(null)
+})
+document.addEventListener('pointerlockchange', () => {
+  if (!document.pointerLockElement) setSawMotor(null)
+})
 
 new Loop({
   update(dt) {

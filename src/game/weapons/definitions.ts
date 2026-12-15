@@ -220,8 +220,8 @@ export const WEAPONS: Record<string, WeaponDef> = {
     id: 'saltsaw',
     name: 'Salt Saw',
     slot: 6,
-    // Cuts with the teeth and a shaker on the motor; nothing to run out of,
-    // so it cannot be starved of the one thing it is for.
+    // Cuts with its chain of teeth; nothing to run out of, so it cannot be
+    // starved of the one thing it is for.
     ammo: null,
     ammoPerShot: 0,
     // Six ticks: seven damage a bite, seventy a second to one creature.

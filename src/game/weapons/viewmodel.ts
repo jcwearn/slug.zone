@@ -103,7 +103,7 @@ export class Viewmodel {
       if (ids[i] === 'saltsaw') {
         // The same hand mirrored about the handle's own axis, so it is a left
         // hand whose forearm comes in from the other side.
-        const top = GRIPS.saltsawTop
+        const top = GRIPS.saltsawLeft
         const left = buildHand(top, skin)
         left.scale.x = -1
         left.position.x = 2 * top.x
@@ -179,7 +179,7 @@ export class Viewmodel {
     }
     this.head.rotation.y += this.headSpeed * dt
 
-    // The chain idles at a crawl, comes up with the trigger and coasts down.
+    // The chain idles at a crawl, comes up with the trigger and drops back to the crawl when it is let go.
     if (arsenal.current === 'saltsaw') {
       const revs = arsenal.spin > 0 ? Math.min(1, arsenal.spin / WEAPONS.saltsaw.spinUp) : 0
       this.chainSpeed = CHAIN_IDLE + (CHAIN_SPEED - CHAIN_IDLE) * revs
@@ -301,5 +301,5 @@ export const GRIPS: Record<string, Grip> = {
   saltlick: { x: 0, y: -0.12, z: 0.062, radius: 0.028 },
   saltsaw: { x: 0.13, y: -0.07, z: 0.17, radius: 0.028 },
   /** The saw's left grip, held by the left hand. */
-  saltsawTop: { x: -0.13, y: -0.07, z: 0.17, radius: 0.028 },
+  saltsawLeft: { x: -0.13, y: -0.07, z: 0.17, radius: 0.028 },
 }
