@@ -132,10 +132,11 @@ export function buildLobber(skin: Skin): { group: THREE.Group; block: THREE.Mesh
 export const TOOTH_PITCH = 0.075
 
 /**
- * The salt saw, seen from behind as a chainsaw is in the reference pictures: a
- * black, flat-topped arch stands across the near end for both hands, the motor
- * hides low behind it, and a long dark blade on its edge rises from behind the
- * arch's right side with a run of chrome teeth pointing out of its right edge.
+ * The salt saw, seen from behind as a chainsaw is held in the reference photo:
+ * an orange motor housing across the middle, a black top handle round the blade's
+ * root that the left hand holds, a black rear handle below for the right hand,
+ * and a long dark steel blade rising from the housing with a run of chrome teeth
+ * pointing out of its right edge.
  *
  * `chain` is that run. `Viewmodel` slides it by up to one pitch, so the teeth
  * are seen to travel along the bar; they are the same every pitch, so the wrap
@@ -146,40 +147,39 @@ export function buildSaw(skin: Skin): {
   chain: THREE.Group
 } {
   const group = new THREE.Group()
-  // The handle and motor are plain black; the shared iron skin is mottled grey.
-  // The blade is steel grey, darker than the chrome teeth, so it still shows
-  // against a dark corridor.
+  // Handles are plain black, the blade steel grey and darker than the chrome
+  // teeth so it still shows against a dark corridor; the housing is orange.
   const black = new THREE.MeshLambertMaterial({ color: 0x0a0a0c })
-  const edge = new THREE.MeshLambertMaterial({ color: 0x3a3e44 })
+  const housing = new THREE.MeshLambertMaterial({ color: 0xd2561a })
   const steel = new THREE.MeshLambertMaterial({ color: 0x474f5f })
-  // Motor, low behind the arch so an opening shows under its top bar.
-  add(group, box(0.1, 0.05, 0.1), black, 0.04, -0.3, 0.06)
 
-  // Handle: sides gripped by the hands, a flat top, round corners.
-  const half = 0.17
-  const top = -0.1
+  // Housing, with the raised plate every such saw has on its back.
+  add(group, box(0.22, 0.13, 0.26), housing, 0, -0.2, 0.04)
+  add(group, box(0.07, 0.03, 0.07), housing, 0, -0.125, 0.06)
+  // Rear handle, below and behind the housing, for the right hand.
+  add(group, tube(0.026, 0.026, 0.16, 10), black, 0.1, -0.3, 0.2)
+  add(group, box(0.1, 0.03, 0.03), black, 0.06, -0.24, 0.18)
+
+  // Top handle: a loop standing at the housing's front with the blade through
+  // it. The left hand holds its left post.
+  const post = 0.085
   for (const side of [-1, 1]) {
-    add(group, tube(0.024, 0.024, 0.3, 10), black, side * half, top - 0.15, 0.17)
-    add(group, new THREE.SphereGeometry(0.024, 10, 8), black, side * half, top, 0.17)
+    add(group, tube(0.024, 0.024, 0.15, 10), black, side * post, -0.1, -0.05)
+    add(group, new THREE.SphereGeometry(0.024, 10, 8), black, side * post, -0.025, -0.05)
   }
-  add(group, box(2 * half, 0.03, 0.04), black, 0, top + 0.016, 0.17)
-  // The photos show a thin grey top edge and a small plate in the bar's middle.
-  add(group, box(2 * half, 0.006, 0.01), edge, 0, top + 0.034, 0.186)
-  add(group, box(0.05, 0.024, 0.006), edge, 0, top + 0.016, 0.192)
+  add(group, box(2 * post, 0.03, 0.04), black, 0, -0.022, -0.05)
 
-  // The bar runs away from the eye on its edge, from behind the arch's right
-  // side: a thin dark strip.
-  const bx = 0.15
-  add(group, box(0.016, 0.1, 0.42), steel, bx, -0.1, -0.06)
-  add(group, tube(0.05, 0.05, 0.016, 12), steel, bx, -0.1, -0.27).rotation.z = Math.PI / 2
+  // The bar runs away from the eye on its edge, out of the housing's front.
+  add(group, box(0.016, 0.1, 0.45), steel, 0, -0.1, -0.3)
+  add(group, tube(0.05, 0.05, 0.016, 12), steel, 0, -0.1, -0.77).rotation.z = Math.PI / 2
 
   // One run of three-sided cones turned to point right, along the blade's
   // right edge, so each shows beside the next instead of hiding it. The run
-  // ends before the rounded nose, at z -0.3.
+  // ends at the rounded nose.
   const chain = new THREE.Group()
   const tooth = new THREE.ConeGeometry(0.025, 0.035, 3)
-  for (let n = 0; n < 6; n++) {
-    const t = add(chain, tooth, skin('chrome'), bx + 0.0255, -0.065, 0.075 - n * TOOTH_PITCH)
+  for (let n = 0; n < 9; n++) {
+    const t = add(chain, tooth, skin('chrome'), 0.0255, -0.065, -0.07 - n * TOOTH_PITCH)
     t.rotation.z = -Math.PI / 2
   }
   group.add(chain)

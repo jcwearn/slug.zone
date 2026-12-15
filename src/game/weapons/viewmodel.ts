@@ -86,11 +86,11 @@ export class Viewmodel {
     const weapons = [this.shaker, this.grinder, this.sprinkler, this.melter, this.lobber, this.saw]
     // How far each is tipped, and lifted where its grip would sit under the bar
     // or its head would show edge-on.
-    const tilts = [-0.35, -0.35, 0.55, 0.3, 0.12, 0.24]
-    const lifts = [0, 0, -0.02, -0.012, 0.05, 0.065]
+    const tilts = [-0.35, -0.35, 0.55, 0.3, 0.12, 0.8]
+    const lifts = [0, 0, -0.02, -0.012, 0.05, 0.0]
     // The saw is turned so its bar leans in towards the middle, as a chainsaw
     // held low is seen from behind; every gun is turned the other way by the root.
-    const yaws = [0, 0, 0, 0, 0, 0.12]
+    const yaws = [0, 0, 0, 0, 0, 0]
     const ids = ['saltshaker', 'grinder', 'sprinkler', 'icemelter', 'saltlick', 'saltsaw']
     weapons.forEach((weapon, i) => {
       weapon.rotation.x = tilts[i]
@@ -295,7 +295,8 @@ export const GRIPS: Record<string, Grip> = {
   sprinkler: { x: 0, y: -0.06, z: 0, radius: 0.022 },
   icemelter: { x: 0, y: -0.07, z: 0.01, radius: 0.062 },
   saltlick: { x: 0, y: -0.12, z: 0.062, radius: 0.028 },
-  saltsaw: { x: 0.17, y: -0.15, z: 0.17, radius: 0.026 },
-  /** The saw's left grip, held by the left hand. */
-  saltsawLeft: { x: -0.17, y: -0.15, z: 0.17, radius: 0.026 },
+  /** The saw's rear handle, held by the right hand. */
+  saltsaw: { x: 0.1, y: -0.3, z: 0.2, radius: 0.026 },
+  /** The saw's top handle, held by the left hand. */
+  saltsawLeft: { x: -0.085, y: -0.1, z: -0.05, radius: 0.024 },
 }
