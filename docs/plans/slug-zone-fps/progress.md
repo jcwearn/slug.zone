@@ -117,7 +117,7 @@ and after a quarter second it bites one creature every tenth of a second for 7,
 up to a cell past the creature's edge, straight through a Shellback's shell open
 or shut but not the Matriarch's. It is drawn as a chainsaw seen from behind with a
 chain that runs round its bar, sprays salt chips and red gore, and has a held
-engine sound that nobody has heard yet. The route bot saws a Shellback only once it
+engine sound that this version has not had judged yet. The route bot saws a Shellback only once it
 has come to it. No person has played it.
 
 The shared brain makes the fights harder again, by choice: it left creature

@@ -85,6 +85,17 @@ export function cut(
   })
 }
 
+/**
+ * How far below the eye gore and chips start. A creature's middle is under the
+ * picture up close, where the status bar and the hands cover the floor; this
+ * puts the spray where a level view sees it at touching distance.
+ */
+export const CUT_BELOW_EYE = 0.2
+
+export function cutHeight(eyeY: number): number {
+  return eyeY - CUT_BELOW_EYE
+}
+
 /** Gore thrown by one bite: a small spray, a token one through plating, a burst on the kill. */
 export function goreCount(killed: boolean, turned: boolean): number {
   if (killed) return 32

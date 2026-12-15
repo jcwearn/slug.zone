@@ -224,14 +224,14 @@ kills her in 8.5 seconds, with it kept in 28. A bite passes `flash: false` to
 `hitEnemy` because ten white flashes a second would hold the creature solid
 white; `main.ts` throws chips instead. `fire()` still gates it (0.25 s spin-up,
 then every 0.1 s) and `makeNoise` still runs on every bite, in reach or not:
-a revving saw is loud. A cutter has to walk up to what it cuts, so a player
-needs `closeIn` in `sim/world.ts`, and `players.ts` stops steering along its path
-while it does (`walkingAt`). The route bot does not go looking for a
-Shellback to cut: walking up to them cost it Salt Shaker starts on E1M3, so it
-saws one only once it is within `SPIN_LEAD` of its edge; the duels close in. The Ice Melter's Shellback test leaves the saw out
+a revving saw is loud. A cutter has to be within reach of what it cuts, so the
+duels' players walk up with `closeIn` in `sim/world.ts`. The route bot does not
+go looking for a Shellback to cut: walking up to them cost it Salt Shaker starts
+on E1M3, so it stands still and saws one that has come within `SPIN_LEAD` of its
+edge (`walkingAt` stops it steering along its path meanwhile). The Ice Melter's Shellback test leaves the saw out
 of its rivals, as the plan said: it kills a Shellback in about a third of the
 time. Its motor is one held voice, `setSawMotor` in `audio/sfx.ts`. Each bite also
-throws red gore (`Tracers.emitGore`, how many from `goreCount` in `melee.ts`),
+throws red gore (`Tracers.emitGore`, from `cutHeight`, just below the eye, since a creature's middle is under the status bar up close; how many from `goreCount` in `melee.ts`),
 picture only, beside the salt chips.
 
 **The Ice Melter is the one gun that is not hitscan.** `weapons/droplets.ts`

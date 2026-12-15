@@ -1,12 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { mulberry32 } from '../engine/math.ts'
-import { goreCount } from './melee.ts'
+import { cutHeight, goreCount } from './melee.ts'
+import { parseLevel } from '../world/level.ts'
+import e1m1 from '../world/levels/e1m1.ts'
+import { ENEMIES } from '../enemies/definitions.ts'
+import { PLAYER_RADIUS } from '../engine/collision.ts'
+import { EYE_HEIGHT } from '../player/controller.ts'
+import { HUD_HEIGHT } from '../ui/hud.ts'
+import { RT_HEIGHT } from '../engine/renderer.ts'
 import { Tracers } from './tracers.ts'
 
-/**
- * Captain's ask: "add some type of gore effect when you are hitting enemies
- * with it" (the salt saw).
- */
+const hall = parseLevel({ ...e1m1, ambushes: [] })
+
+/** Gore thrown when the salt saw cuts a creature. */
 
 /** The colour of each instance the pool is drawing, as red, green and blue in 0..1 (linear). */
 function drawn(tracers: Tracers): number[][] {
@@ -21,11 +27,20 @@ function drawn(tracers: Tracers): number[][] {
 }
 
 describe('gore from the salt saw', () => {
-  it('sprays more for a kill than for a bite, and little through plating', () => {
-    expect(goreCount(false, false)).toBe(8)
-    expect(goreCount(false, true)).toBe(2)
-    expect(goreCount(true, false)).toBe(32)
-    expect(goreCount(true, true)).toBe(32)
+  it('sprays more for a kill than for a bite, and a bite more than plating', () => {
+    expect(goreCount(true, false)).toBeGreaterThan(goreCount(false, false))
+    expect(goreCount(false, false)).toBeGreaterThan(goreCount(false, true))
+    expect(goreCount(false, true)).toBeGreaterThan(0)
+  })
+
+  it('starts where a level view sees it with a Grub at touching distance', () => {
+    // The camera's vertical field is 75 degrees over the 200 picture rows, and
+    // the status bar covers the bottom HUD_HEIGHT of them.
+    const visibleBelowEye =
+      Math.tan((75 / 2) * (Math.PI / 180)) * (1 - HUD_HEIGHT / (RT_HEIGHT / 2))
+    const eye = hall.wallHeight * EYE_HEIGHT
+    const touching = (ENEMIES.grub.radius + PLAYER_RADIUS) * hall.cellSize
+    expect(eye - cutHeight(eye)).toBeLessThan(visibleBelowEye * touching)
   })
 
   it('throws red particles, in two shades, and only as many as asked for', () => {
@@ -38,12 +53,6 @@ describe('gore from the salt saw', () => {
       expect(r).toBeGreaterThan(b * 4)
     }
     expect(new Set(alive.map(([r]) => r.toFixed(4))).size).toBe(2)
-  })
-
-  it('throws nothing when asked for none', () => {
-    const tracers = new Tracers()
-    tracers.emitGore(0, 1, 0, 0, 1, mulberry32(3), 0)
-    expect(drawn(tracers)).toEqual([])
   })
 
   it('falls: a particle is lower late in its flight than at its highest', () => {

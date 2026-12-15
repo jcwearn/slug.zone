@@ -73,9 +73,9 @@ const AMMO_ICONS: Record<AmmoKind | 'none' | 'saw', { rows: string[]; colour: nu
     rows: ['.#.#.#.', '.#####.', '.......', '.#####.', '.#####.', '.#####.', '.#####.'],
     colour: RAMPS.salt[5],
   },
-  // A chain loop: the saw's teeth along a bar.
+  // A saw seen from the side: handle and body, with a toothed bar sticking out.
   saw: {
-    rows: ['.#.#.#.', '#######', '#.....#', '#.....#', '#.....#', '#######', '.#.#.#.'],
+    rows: ['.###...', '#...#..', '#.#####', '#######', '#.#.#.#', '.......', '.......'],
     colour: RAMPS.salt[5],
   },
   fine: {

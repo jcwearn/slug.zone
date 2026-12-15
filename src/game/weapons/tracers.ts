@@ -187,8 +187,8 @@ export class Tracers {
 
   /**
    * Gore thrown off a creature being cut: it goes back towards the player, the
-   * way the chips do, but flies slower and further up and falls harder, so it
-   * reads as flesh and not as salt.
+   * way the chips do, but is thrown higher and falls harder, so it reads as
+   * flesh and not as salt.
    */
   emitGore(
     x: number,

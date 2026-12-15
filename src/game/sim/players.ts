@@ -77,7 +77,7 @@ function aimAt(world: SimWorld, target: Enemy): number {
  * Face the nearest creature in sight and fire at it. Perfect aim, which is why
  * the damage a player here takes is a floor on what a level costs.
  */
-function engage(world: SimWorld, held?: Set<Action>): Enemy | undefined {
+function engage(world: SimWorld): Enemy | undefined {
   const seen = inSight(world)
   const threat = seen[0]
   if (!threat) return undefined
@@ -129,14 +129,15 @@ function engage(world: SimWorld, held?: Set<Action>): Enemy | undefined {
   const reaches = !weapon.droplet || distance <= weapon.range
   const safe = !weapon.lob || distance > LICK_NEAREST
   // A cutter shoots only once close, but starts the chain a step early.
-  const cutting = weapon.melee ? closeIn(world, threat, held).cutting : true
+  const cutting = weapon.melee ? closeIn(world, threat).cutting : true
   if (reaches && safe && cutting) shoot(world, { autoAim: true, behind: threat })
   return threat
 }
 
 /**
- * Whether a cutter has its hands on a creature, and so is walking at it rather
- * than along its path: a switch to the saw counts from the moment it begins.
+ * Whether a cutter has its hands on a creature, and so stands where it is
+ * rather than walking its path: a switch to the saw counts from the moment it
+ * begins.
  */
 function walkingAt(world: SimWorld, threat: Enemy | undefined): boolean {
   const { arsenal } = world
@@ -274,7 +275,7 @@ function bot(): Tester {
       }
       replan--
       walk.unstick(world, held)
-      const threat = engage(world, held)
+      const threat = engage(world)
       if (!walkingAt(world, threat)) walk.steer(world, held, Boolean(threat))
       openAhead(world)
       return held
@@ -354,7 +355,7 @@ function explore(): Tester {
       }
       replan--
       walk.unstick(world, held)
-      const threat = engage(world, held)
+      const threat = engage(world)
       if (!walkingAt(world, threat)) walk.steer(world, held, Boolean(threat))
       openAhead(world)
       return held
@@ -454,7 +455,7 @@ function script(steps: ScriptStep[]): Tester {
         }
         if (spent > STEP_LIMIT) return fail('did not get there')
         walk.unstick(world, held)
-        const threat = step.fight ? engage(world, held) : undefined
+        const threat = step.fight ? engage(world) : undefined
         if (!walkingAt(world, threat)) walk.steer(world, held, Boolean(threat))
         openAhead(world)
       } else if ('face' in step) {

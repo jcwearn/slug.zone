@@ -134,7 +134,7 @@ export const TOOTH_PITCH = 0.05
 /**
  * The salt saw: a chainsaw seen from behind. A ring handle across the near end
  * takes both hands, a motor sits ahead of it, and a flat guide bar runs away
- * with a loop of rock-salt teeth round its edge.
+ * with a loop of chrome teeth round its edge.
  *
  * `top` and `bottom` are the two runs of the loop. `Viewmodel` slides them in
  * opposite directions by up to one pitch, so the chain is seen to travel round
@@ -151,21 +151,18 @@ export function buildSaw(skin: Skin): {
   add(group, box(0.05, 0.006, 0.035), skin('brass'), 0, 0.012, 0.03)
   add(group, tube(0.02, 0.02, 0.05, 10), skin('chrome'), 0.08, -0.01, 0.0).rotation.z = Math.PI / 2
 
-  // Handle: a wide flat ring behind the motor, with a grip on each side.
-  const ring = new THREE.TorusGeometry(0.13, 0.02, 8, 28)
-  const loop = add(group, ring, skin('iron'), 0, -0.04, 0.17)
-  loop.rotation.x = Math.PI / 2
-  loop.scale.set(1.05, 0.85, 1)
-  for (const side of [-1, 1]) {
-    add(group, tube(0.024, 0.024, 0.1, 10), skin('iron'), side * 0.13, -0.07, 0.17)
-  }
+  // Handle: a black arch standing upright across the near end, facing the eye,
+  // its sides gripped by the two hands and its lower half behind the status bar.
+  const ring = new THREE.TorusGeometry(0.13, 0.022, 8, 28)
+  const loop = add(group, ring, skin('iron'), 0, -0.2, 0.17)
+  loop.scale.set(1.15, 1, 1)
   add(group, box(0.16, 0.025, 0.04), skin('iron'), 0, -0.03, 0.08)
 
-  // The bar points away from the eye: a broad dark blade with the chain's two
-  // runs of pale teeth along its edges.
-  add(group, box(0.1, 0.014, 0.5), skin('iron'), 0, 0.005, -0.31)
-  add(group, tube(0.05, 0.05, 0.014, 12), skin('iron'), 0, 0.005, -0.56)
-  add(group, box(0.15, 0.03, 0.02), skin('iron'), 0, 0.0, -0.075)
+  // The bar points away from the eye, on its edge: a thin dark strip seen from
+  // behind, with the chain's teeth along its top edge.
+  add(group, box(0.016, 0.1, 0.8), skin('iron'), 0, 0.005, -0.46)
+  add(group, tube(0.05, 0.016, 0.05, 12), skin('iron'), 0, 0.005, -0.86).rotation.x = Math.PI / 2
+  add(group, box(0.03, 0.15, 0.02), skin('iron'), 0, 0.0, -0.075)
 
   const runs = [new THREE.Group(), new THREE.Group()]
   // A three-sided cone lying on its side points a tooth out from the edge, and
@@ -173,9 +170,10 @@ export function buildSaw(skin: Skin): {
   const tooth = new THREE.ConeGeometry(0.03, 0.05, 3)
   for (const [i, run] of runs.entries()) {
     const side = i === 0 ? 1 : -1
-    for (let n = -1; n < 10; n++) {
-      const t = add(run, tooth, skin('chrome'), side * 0.065, 0.005, -0.1 - n * TOOTH_PITCH)
-      t.rotation.z = -side * (Math.PI / 2)
+    for (let n = -1; n < 16; n++) {
+      // The cone points up from the top edge, or down from the bottom one.
+      const t = add(run, tooth, skin('chrome'), 0, 0.005 + side * 0.065, -0.1 - n * TOOTH_PITCH)
+      if (side < 0) t.rotation.x = Math.PI
     }
     group.add(run)
   }
