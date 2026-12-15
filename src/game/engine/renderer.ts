@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { WEAPON_PALETTE } from '../data/palette.ts'
 import { makeQuantizer, type Quantizer } from './quantize.ts'
+import { MOST_FADES, toward, type Fade } from '../ui/faint.ts'
 
 /**
  * The hybrid look: real 3D geometry, rendered at 320x200, then blitted to the
@@ -38,6 +39,8 @@ export class RetroRenderer {
   /** The held weapon alone, with alpha, before its own palette pass. */
   private readonly weaponTarget: THREE.WebGLRenderTarget
   private readonly weaponQuantizer: Quantizer
+  /** The fades both palette passes read. */
+  private readonly hurt = { value: Array.from({ length: MOST_FADES }, () => new THREE.Vector3()) }
   private readonly depthOnly = new THREE.MeshBasicMaterial({ colorWrite: false })
   private readonly target: THREE.WebGLRenderTarget
   private readonly blitScene = new THREE.Scene()
@@ -56,7 +59,7 @@ export class RetroRenderer {
       type: THREE.HalfFloatType,
       depthBuffer: true,
     })
-    this.quantizer = makeQuantizer(this.worldTarget.texture)
+    this.quantizer = makeQuantizer(this.worldTarget.texture, { hurt: this.hurt })
 
     this.weaponTarget = this.worldTarget.clone()
     // Less dither than the world: it is close to the eye, and the hand's eight
@@ -65,6 +68,7 @@ export class RetroRenderer {
       colours: WEAPON_PALETTE,
       dither: 1 / 16,
       cutout: true,
+      hurt: this.hurt,
     })
 
     // 8-bit on purpose: the weapon and HUD blend into this one, and their
@@ -88,6 +92,14 @@ export class RetroRenderer {
 
     this.resize()
     window.addEventListener('resize', this.resize)
+  }
+
+  /** Set the fades for the next frame, against where the player now faces. */
+  setHurt(fades: readonly Fade[], yaw: number): void {
+    this.hurt.value.forEach((v, i) => {
+      if (i < fades.length) v.set(...toward(fades[i], yaw))
+      else v.set(0, 0, 0)
+    })
   }
 
   resize = () => {

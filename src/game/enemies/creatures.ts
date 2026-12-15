@@ -55,7 +55,8 @@ export type CreatureEvent =
   | { kind: 'tell'; tell: Tell; enemy: Enemy; told?: Enemy[] }
   /** Brine has just finished it. */
   | { kind: 'shrivel'; enemy: Enemy }
-  | { kind: 'hurt'; died: boolean }
+  /** What cost the player health, and where from: the creature's own spot. */
+  | { kind: 'hurt'; died: boolean; amount: number; x: number; z: number }
   /** A newcomer, for the caller to add to `enemies` before the next tick. */
   | { kind: 'spawn'; enemy: Enemy }
 
@@ -64,9 +65,11 @@ export function updateCreatures(world: CreatureWorld, dt: number): CreatureEvent
   const space = worldSpace(level)
   const events: CreatureEvent[] = []
 
-  const hurt = (amount: number) => {
+  const hurt = (amount: number, from: Enemy) => {
     const result = damagePlayer(health, amount)
-    if (result.died || result.applied) events.push({ kind: 'hurt', died: result.died })
+    if (result.died || result.applied) {
+      events.push({ kind: 'hurt', died: result.died, amount, x: from.x, z: from.z })
+    }
   }
 
   orderGroups(level, enemies, player.x, player.z, dt)
@@ -87,7 +90,7 @@ export function updateCreatures(world: CreatureWorld, dt: number): CreatureEvent
       // Checked here rather than at the shot, because a slug can also be killed
       // by another slug's burst, and a chain reaction is the point of them.
       const blast = burstDamage(enemy, player.x, player.z)
-      if (blast > 0) hurt(blast)
+      if (blast > 0) hurt(blast, enemy)
       burstChain(enemy, enemies, rng)
     }
 
@@ -128,7 +131,7 @@ export function updateCreatures(world: CreatureWorld, dt: number): CreatureEvent
     // A charge lands where it ran into you, not at the end of any wind-up.
     const habit = phase.habit
     if (enemy.gored && habit?.kind === 'bull') {
-      hurt(habit.damage)
+      hurt(habit.damage, enemy)
       pushPlayer(player, enemy.lungeX! * habit.push, enemy.lungeZ! * habit.push)
     }
 
@@ -167,7 +170,7 @@ export function updateCreatures(world: CreatureWorld, dt: number): CreatureEvent
           events.push({ kind: 'spit', enemy })
         }
       } else {
-        hurt(def.damage)
+        hurt(def.damage, enemy)
         if (habit?.kind === 'wall') {
           const dx = player.x - enemy.x
           const dz = player.z - enemy.z

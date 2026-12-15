@@ -14,10 +14,24 @@ export interface Feel {
   shakeLeft: number
   /** Ticks since the shot, which picks the shake's direction. */
   tick: number
+  /** Radians the view is rolled and pitched by the last hit, at its start. */
+  hitRoll: number
+  hitPitch: number
+  /** Seconds the hit's kick has left. */
+  hitLeft: number
 }
 
 export function createFeel(): Feel {
-  return { climb: 0, recover: 0, shakePixels: 0, shakeLeft: 0, tick: 0 }
+  return {
+    climb: 0,
+    recover: 0,
+    shakePixels: 0,
+    shakeLeft: 0,
+    tick: 0,
+    hitRoll: 0,
+    hitPitch: 0,
+    hitLeft: 0,
+  }
 }
 
 export function kickFeel(feel: Feel, def: WeaponDef): void {
@@ -31,6 +45,7 @@ export function kickFeel(feel: Feel, def: WeaponDef): void {
 export function tickFeel(feel: Feel, dt: number): void {
   feel.climb *= Math.exp(-feel.recover * dt)
   feel.shakeLeft = Math.max(0, feel.shakeLeft - dt)
+  feel.hitLeft = Math.max(0, feel.hitLeft - dt)
   feel.tick++
 }
 
@@ -64,4 +79,41 @@ export function shakeFeel(feel: Feel, near: number): void {
   feel.shakePixels = pixels
   feel.shakeLeft = BLAST_SHAKE
   feel.tick = 0
+}
+
+/** Seconds a hit's kick takes to die away. */
+export const HIT_KICK_SECONDS = 0.35
+/** Degrees the view tips for a hit of 6 health, the smallest there is. */
+export const HIT_KICK_BASE = 2.5
+/** Degrees more for each point of health above 6, up to the most. */
+export const HIT_KICK_PER_POINT = 0.19
+export const HIT_KICK_MOST = 7
+
+/** Degrees the view tips away from a hit that cost `health`. */
+export function hitKickDegrees(health: number): number {
+  return Math.min(HIT_KICK_MOST, HIT_KICK_BASE + Math.max(0, health - 6) * HIT_KICK_PER_POINT)
+}
+
+/**
+ * Tip the drawn view away from a blow: pitched up for one from ahead, down for
+ * one from behind, and rolled to the side opposite one from the side. `rel` is
+ * where the blow came from against where the player faces, 0 ahead and
+ * positive to the right.
+ *
+ * A picture offset like the shake: the aim, the crosshair and the status bar
+ * never move, and nothing here takes a random draw.
+ */
+export function hitKick(feel: Feel, rel: number, health: number): void {
+  const radians = (hitKickDegrees(health) * Math.PI) / 180
+  feel.hitRoll = Math.sin(rel) * radians
+  feel.hitPitch = Math.cos(rel) * radians
+  feel.hitLeft = HIT_KICK_SECONDS
+}
+
+/** The roll and pitch added to the drawn camera this tick, in radians. */
+export function hitKickAngles(feel: Feel): { roll: number; pitch: number } {
+  const left = feel.hitLeft / HIT_KICK_SECONDS
+  // Squared, so it snaps away at the start and settles gently.
+  const ease = left * left
+  return { roll: feel.hitRoll * ease, pitch: feel.hitPitch * ease }
 }

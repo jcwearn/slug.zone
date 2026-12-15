@@ -1,5 +1,16 @@
 import * as THREE from 'three'
 import { PALETTE } from '../data/palette.ts'
+import {
+  MOST_FADES,
+  MOST_SHUT,
+  PLAY_CENTRE,
+  PLAY_HALF,
+  RING_FROM,
+  RING_TO,
+  RING_WEIGHT,
+  SIDE_FROM,
+  SIDE_TO,
+} from '../ui/faint.ts'
 
 /**
  * The palette lock: pixels snapped to a palette, with a 4x4 ordered dither so
@@ -68,6 +79,11 @@ export interface QuantizeOptions {
   dither?: number
   /** Leave what the source never drew, by its alpha, showing through. */
   cutout?: boolean
+  /**
+   * The fades to draw, as `toward` in ui/faint.ts reports them. Shared by the
+   * world and the weapon, so the hand loses colour with the room round it.
+   */
+  hurt?: { value: THREE.Vector3[] }
 }
 
 export interface Quantizer {
@@ -78,7 +94,12 @@ export interface Quantizer {
 
 export function makeQuantizer(
   source: THREE.Texture,
-  { colours = PALETTE, dither = 1 / 9, cutout = false }: QuantizeOptions = {},
+  {
+    colours = PALETTE,
+    dither = 1 / 9,
+    cutout = false,
+    hurt = { value: Array.from({ length: MOST_FADES }, () => new THREE.Vector3()) },
+  }: QuantizeOptions = {},
 ): Quantizer {
   const lut = new THREE.DataTexture(
     buildLut(colours),
@@ -96,6 +117,7 @@ export function makeQuantizer(
       tLut: { value: lut },
       strength: { value: dither },
       cutout: { value: cutout },
+      hurt,
     },
     depthTest: false,
     depthWrite: false,
@@ -108,6 +130,7 @@ export function makeQuantizer(
       uniform sampler2D tLut;
       uniform float strength;
       uniform bool cutout;
+      uniform vec3 hurt[${MOST_FADES}];
       varying vec2 vUv;
       float bayer4(vec2 p) {
         vec2 q = mod(floor(p), 4.0);
@@ -125,10 +148,29 @@ export function makeQuantizer(
         vec4 source = texture2D(tSource, vUv);
         if (cutout && source.a < 0.5) discard;
         vec3 s = toSRGB(clamp(source.rgb, 0.0, 1.0));
+        // The red fade, laid over the play view only: the bar is drawn over
+        // the rows under it. It mirrors shutAt in ui/faint.ts.
+        vec2 p = vec2(vUv.x * 2.0 - 1.0, (vUv.y - ${PLAY_CENTRE}) / ${PLAY_HALF});
+        float ring = ${RING_WEIGHT} * smoothstep(${RING_FROM}, ${RING_TO}, length(p));
+        float shut = 0.0;
+        for (int h = 0; h < ${MOST_FADES}; h++) {
+          float edge = smoothstep(${SIDE_FROM}, ${SIDE_TO}, dot(p, hurt[h].xy)) + ring;
+          shut = max(shut, hurt[h].z * min(${MOST_SHUT}, edge));
+        }
+        s = mix(s, vec3(dot(s, vec3(0.3, 0.59, 0.11))), shut * 0.8);
         s = clamp(s + (bayer4(gl_FragCoord.xy) - 0.5) * strength, 0.0, 1.0);
         vec3 i = floor(s * ${LUT_STEPS - 1}.0 + 0.5);
         vec2 at = vec2((i.b * ${LUT_STEPS}.0 + i.r + 0.5) / ${LUT_STEPS * LUT_STEPS}.0, (i.g + 0.5) / ${LUT_STEPS}.0);
-        gl_FragColor = vec4(toLinear(texture2D(tLut, at).rgb), 1.0);
+        vec3 c = toLinear(texture2D(tLut, at).rgb);
+        if (shut > 0.0) {
+          // Ten dithered bands, so the fade is a gradient in this palette's
+          // own grain; then the world is darkened to red and given a glow.
+          shut = min(1.0, floor(shut * 10.0 + bayer4(gl_FragCoord.xy)) / 10.0);
+          c = c * mix(vec3(1.0), vec3(0.30, 0.02, 0.015), shut)
+            + vec3(0.075, 0.001, 0.001) * shut * shut
+            + vec3(0.125, 0.030, 0.012) * pow(shut, 4.0);
+        }
+        gl_FragColor = vec4(c, 1.0);
       }
     `,
   })

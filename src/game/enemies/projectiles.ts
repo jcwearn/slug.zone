@@ -36,7 +36,8 @@ export interface Glob {
 export type GlobOutcome =
   | { kind: 'none' }
   | { kind: 'wall'; x: number; z: number; worldY: number }
-  | { kind: 'hit'; damage: number; x: number; z: number; worldY: number }
+  /** `vx`, `vz` is the line it flew in on, in grid units a second. */
+  | { kind: 'hit'; damage: number; x: number; z: number; worldY: number; vx: number; vz: number }
   | { kind: 'expired'; x: number; z: number; worldY: number }
 
 const MAX_GLOBS = 48
@@ -155,6 +156,8 @@ export class Globs {
           x: glob.x,
           z: glob.z,
           worldY: glob.worldY,
+          vx: glob.vx,
+          vz: glob.vz,
         })
         continue
       }

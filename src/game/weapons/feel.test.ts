@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createFeel, kickFeel, shakeOffset, tickFeel } from './feel.ts'
+import { createFeel, hitKick, hitKickAngles, kickFeel, shakeOffset, tickFeel } from './feel.ts'
 import { WEAPONS } from './definitions.ts'
 
 /**
@@ -36,5 +36,49 @@ describe('a shot', () => {
     const light = afterShot('saltshaker')
     expect(heavy[0].climb).toBeGreaterThan(light[0].climb * 3)
     expect(heavy[59].climb).toBeLessThan(heavy[0].climb * 0.05)
+  })
+})
+
+describe('a hit on the player', () => {
+  const kick = (health: number, rel: number) => {
+    const feel = createFeel()
+    hitKick(feel, rel, health)
+    return feel
+  }
+  const total = (feel: ReturnType<typeof createFeel>) => {
+    const { roll, pitch } = hitKickAngles(feel)
+    return (Math.hypot(roll, pitch) * 180) / Math.PI
+  }
+
+  it('tips the view 2.5 degrees at 6 damage, 0.19 more for each point above, and 7 at most', () => {
+    expect(total(kick(6, 0))).toBeCloseTo(2.5, 6)
+    expect(total(kick(22, 0))).toBeCloseTo(2.5 + 16 * 0.19, 6)
+    expect(total(kick(200, 0))).toBeCloseTo(7, 6)
+  })
+
+  it('tips away from the attacker: up for ahead, down for behind, left for the right', () => {
+    expect(hitKickAngles(kick(6, 0)).pitch).toBeGreaterThan(0)
+    expect(hitKickAngles(kick(6, Math.PI)).pitch).toBeLessThan(0)
+    expect(hitKickAngles(kick(6, Math.PI / 2)).roll).toBeGreaterThan(0)
+    expect(hitKickAngles(kick(6, -Math.PI / 2)).roll).toBeLessThan(0)
+  })
+
+  it('is gone in 0.35 s and no sooner', () => {
+    const feel = kick(22, 1)
+    for (let i = 0; i < 20; i++) tickFeel(feel, STEP)
+    expect(total(feel)).toBeGreaterThan(0)
+    for (let i = 0; i < 2; i++) tickFeel(feel, STEP)
+    expect(hitKickAngles(feel)).toEqual({ roll: 0, pitch: 0 })
+  })
+
+  it('is cleared by a fresh feel, as a death, restart or level does', () => {
+    const feel = kick(22, 1)
+    Object.assign(feel, createFeel())
+    expect(hitKickAngles(feel)).toEqual({ roll: 0, pitch: 0 })
+  })
+
+  it('leaves the shot recoil and shake alone', () => {
+    const feel = kick(22, 1)
+    expect(feel).toMatchObject({ climb: 0, shakePixels: 0, shakeLeft: 0 })
   })
 })
