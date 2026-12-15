@@ -164,6 +164,16 @@ function free(group: THREE.Object3D): void {
 /** Seconds a bubble takes to rise and burst. */
 const BUBBLE_RISE = 0.6
 const BUBBLES = 4
+/**
+ * A bubble's radius in world units. Sized so the smallest one a drain shows is
+ * a few pixels across at the 320x200 picture from `WAVE_DISTANCE`, where a wave
+ * is made to climb out: the first sphere, 0.08, was a speck there.
+ */
+export const BUBBLE_RADIUS = 0.35
+/** A bubble shrinks to this share of its size as it rises. */
+export const BUBBLE_SMALLEST = 0.7
+/** The glow over a boiling grate, in world units across. */
+const GLOW_WIDTH = 1.6
 
 /**
  * Bubbles over the drains a wave is about to climb out of, which `decor.ts`
@@ -172,8 +182,22 @@ const BUBBLES = 4
  */
 export class DrainViews {
   readonly group = new THREE.Group()
-  private readonly drains: { room: number; x: number; z: number; bubbles: THREE.Mesh[] }[] = []
-  private readonly geometry = new THREE.SphereGeometry(0.08, 6, 5)
+  private readonly drains: {
+    room: number
+    x: number
+    z: number
+    bubbles: THREE.Mesh[]
+    glow: THREE.Mesh
+  }[] = []
+  private readonly geometry = new THREE.SphereGeometry(BUBBLE_RADIUS, 6, 5)
+  private readonly glowGeometry = new THREE.CircleGeometry(GLOW_WIDTH / 2, 16).rotateX(-Math.PI / 2)
+  private readonly glowMaterial = new THREE.MeshBasicMaterial({
+    color: 0x7fd8a0,
+    fog: false,
+    transparent: true,
+    opacity: 0.55,
+    depthWrite: false,
+  })
   private readonly material = new THREE.MeshBasicMaterial({ color: 0x7fd8a0, fog: false })
 
   constructor(level: Level) {
@@ -186,7 +210,11 @@ export class DrainViews {
           this.group.add(bubble)
           return bubble
         })
-        this.drains.push({ room: room.id, x: (at.x + 0.5) * s, z: (at.z + 0.5) * s, bubbles })
+        const glow = new THREE.Mesh(this.glowGeometry, this.glowMaterial)
+        glow.visible = false
+        glow.position.set((at.x + 0.5) * s, 0.05, (at.z + 0.5) * s)
+        this.group.add(glow)
+        this.drains.push({ room: room.id, x: (at.x + 0.5) * s, z: (at.z + 0.5) * s, bubbles, glow })
       }
     }
   }
@@ -201,17 +229,18 @@ export class DrainViews {
             (b.x + 0.5) * rooms.level.cellSize === d.x &&
             (b.z + 0.5) * rooms.level.cellSize === d.z,
         )
+      d.glow.visible = boiling
       d.bubbles.forEach((bubble, k) => {
         bubble.visible = boiling
         if (!boiling) return
         const phase = (clock / BUBBLE_RISE + k / BUBBLES) % 1
         const angle = k * 2.4
         bubble.position.set(
-          d.x + Math.cos(angle) * 0.22 * (1 - phase),
-          0.06 + phase * 0.9,
-          d.z + Math.sin(angle) * 0.22 * (1 - phase),
+          d.x + Math.cos(angle) * 0.5 * (1 - phase),
+          BUBBLE_RADIUS + phase * 0.9,
+          d.z + Math.sin(angle) * 0.5 * (1 - phase),
         )
-        bubble.scale.setScalar(1 - phase * 0.5)
+        bubble.scale.setScalar(1 - phase * (1 - BUBBLE_SMALLEST))
       })
     }
   }
@@ -219,6 +248,8 @@ export class DrainViews {
   dispose(): void {
     this.geometry.dispose()
     this.material.dispose()
+    this.glowGeometry.dispose()
+    this.glowMaterial.dispose()
   }
 }
 

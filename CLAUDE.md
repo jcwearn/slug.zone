@@ -201,6 +201,8 @@ level put it on for a reason, `holds` on the entity keeps it there, as E1M5's
 antechamber Shellback is kept off the corridor line. A creature spawned without
 a level, or arriving mid-level, has no routine.
 
+**A drain's boil has to be seen from where the wave is made to climb out.** `DrainViews` draws four bubbles and a glow over each drain a wave is about to use, and `WAVE_DISTANCE` puts the wave at least 3.5 cells from the player. Bubbles of radius 0.08 were one or two pixels at that range in the 320x200 picture and the warning went unseen; `views.test.ts` holds the smallest bubble at four rows from `WAVE_DISTANCE`, worked out from the camera's field of view rather than read from the drawing code.
+
 **Every shot that lands goes through `hitEnemy`.** It applies the damage, starts
 the white flash and pushes the creature by `WeaponDef.knockback` per point of
 damage, divided by its radius squared; `updateEnemy` plays the push out as a
