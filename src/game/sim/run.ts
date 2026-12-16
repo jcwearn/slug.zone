@@ -110,6 +110,8 @@ export interface RunOptions {
   script?: ScriptStep[]
   saltOnly?: boolean
   seconds?: number
+  /** False plays the floor leaving every perk chest's choice untaken. */
+  perks?: boolean
 }
 
 export interface Run extends Omit<Telemetry, 'sample'> {
@@ -123,6 +125,8 @@ export interface Run extends Omit<Telemetry, 'sample'> {
   kills: number
   killsTotal: number
   damageTaken: number
+  /** Perks held at the end. */
+  perks: string[]
   problem: string | null
   /** What the rooms of a generated floor did, or null on a hand-built level. */
   floor: FloorRecord | null
@@ -144,6 +148,7 @@ export function runLevel(source: LevelSource, options: RunOptions): Run {
   const seconds =
     options.seconds ?? (player === 'still' || player === 'hold' ? STATIONARY_LIMIT : TIME_LIMIT)
   const world = createSim(parseLevel(source), seed)
+  world.takesPerks = options.perks !== false
   arm(world, saltOnly)
   if (options.doorway && !standInFirstDoorway(world)) {
     throw new Error(`${source.id} has no doorway to stand in`)
@@ -180,6 +185,7 @@ export function runLevel(source: LevelSource, options: RunOptions): Run {
     kills: world.session.kills,
     killsTotal: world.session.killsTotal,
     damageTaken: world.damageTaken,
+    perks: [...world.arsenal.perks],
     problem: tester.problem ?? null,
     floor,
   }

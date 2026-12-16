@@ -99,7 +99,50 @@ export interface WeaponDef {
    * the arc rather than the nearest, and `through` whether it ignores plating.
    */
   melee: Melee | null
+  /** What a perk can switch on; every field is off on a weapon as defined. */
+  mods: Mods
 }
+
+/**
+ * The behaviours a perk adds that no other field of a weapon can say. Each
+ * reads off the weapon the player holds, through `weaponFor`, so the game, the
+ * bot and the duels all give the same weapon the same behaviour.
+ */
+export interface Mods {
+  /** A grain that misses and meets a wall bounces off it once. */
+  bounce: boolean
+  /** Extra damage a creature takes when its knockback ends against a wall. 0 for none. */
+  slam: number
+  /** Radians between the streams of a fan, which fires three flat streams. 0 for one cone. */
+  fan: number
+  /** Rounds of its own ammo a kill gives back. */
+  refund: number
+  /** Seconds a puddle of brine lies where a droplet landed on the floor. 0 for none. */
+  puddle: number
+  /** Cells round a dying brined creature in which it passes its brine on. 0 for none. */
+  rot: number
+  /** Small blocks a block breaks into where it lands. 0 for none. */
+  crumble: number
+  /** The player's own blast throws them and does them no harm. */
+  jump: boolean
+  /** A kill drops ammo for a gun the player holds. */
+  spill: boolean
+  /** Seconds what is cut is left burning. 0 for none. */
+  chilli: number
+}
+
+export const NO_MODS: Readonly<Mods> = Object.freeze({
+  bounce: false,
+  slam: 0,
+  fan: 0,
+  refund: 0,
+  puddle: 0,
+  rot: 0,
+  crumble: 0,
+  jump: false,
+  spill: false,
+  chilli: 0,
+})
 
 export interface Melee {
   reach: number

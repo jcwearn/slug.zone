@@ -2,7 +2,7 @@ import { hasLineOfSight } from '../engine/collision.ts'
 import type { Action } from '../engine/input.ts'
 import { cellAt } from '../world/level.ts'
 import { EYE_HEIGHT } from '../player/controller.ts'
-import { hasAmmoFor, selectWeapon } from '../weapons/arsenal.ts'
+import { definition, hasAmmoFor, selectWeapon, weaponOf } from '../weapons/arsenal.ts'
 import { WEAPONS } from '../weapons/definitions.ts'
 import { targetable, type Enemy } from '../enemies/enemy.ts'
 import { isAlive } from '../enemies/fsm.ts'
@@ -93,7 +93,7 @@ function engage(world: SimWorld): Enemy | undefined {
   // for it.
   const swarm = seen.filter((e) => e.def.id === 'grub').length >= SWARM_SEEN
   const close = distance <= GRINDER_REACH
-  const loaded = (id: string) => arsenal.owned.has(id) && hasAmmoFor(arsenal, WEAPONS[id])
+  const loaded = (id: string) => arsenal.owned.has(id) && hasAmmoFor(arsenal, weaponOf(arsenal, id))
   const soak = BRINE_FOR.has(threat.def.id) && distance <= MELTER_REACH
   const group = seen.some(
     (e) => e !== threat && Math.hypot(e.x - threat.x, e.z - threat.z) <= LICK_COMPANY,
@@ -101,7 +101,7 @@ function engage(world: SimWorld): Enemy | undefined {
   const blow =
     (group || threat.def.id === 'matriarch') &&
     distance > LICK_NEAREST &&
-    distance <= WEAPONS.saltlick.range
+    distance <= weaponOf(arsenal, 'saltlick').range
   // The saw goes through a shell, open or shut, so it is what a player who can
   // walk up to a Shellback reaches for. The bot cuts only one that has come
   // within a spin-up's walk of it: going out to them cost it Salt Shaker starts
@@ -126,7 +126,7 @@ function engage(world: SimWorld): Enemy | undefined {
   )
   // A player does not spray at something past where the brine lands, nor lob a
   // block at their own feet.
-  const weapon = WEAPONS[arsenal.current]
+  const weapon = definition(arsenal)
   const reaches = !weapon.droplet || distance <= weapon.range
   const safe = !weapon.lob || distance > LICK_NEAREST
   // A cutter shoots only once close, but starts the chain a step early.
@@ -142,7 +142,7 @@ function engage(world: SimWorld): Enemy | undefined {
  */
 function walkingAt(world: SimWorld, threat: Enemy | undefined): boolean {
   const { arsenal } = world
-  return Boolean(threat) && Boolean(WEAPONS[arsenal.pending ?? arsenal.current].melee)
+  return Boolean(threat) && Boolean(weaponOf(arsenal, arsenal.pending ?? arsenal.current).melee)
 }
 
 /**
@@ -532,8 +532,7 @@ function script(steps: ScriptStep[]): Tester {
         if (target) aimAt(world, target)
         // A cutter walks up to what it was told to fire at, and holds the
         // trigger only once the chain can reach it.
-        const closed =
-          target && WEAPONS[arsenal.current].melee ? closeIn(world, target, held) : null
+        const closed = target && definition(arsenal).melee ? closeIn(world, target, held) : null
         if (step.at !== 'nearest' || (target && closed?.cutting !== false)) {
           shoot(world, { autoAim: true })
         }

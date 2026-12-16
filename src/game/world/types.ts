@@ -57,8 +57,12 @@ export interface EntitySpec {
   room?: number
 }
 
-/** What a chest pays. A perk room pays a weapon or supplies until perks exist. */
-export type Reward = 'ammo' | 'health' | 'armour' | 'weapon'
+/**
+ * What a chest pays. A perk chest offers a choice of three perks, and pays what a
+ * weapon chest does when the player holds every perk on offer. Nothing on a door
+ * or the map says which a room holds.
+ */
+export type Reward = 'ammo' | 'health' | 'armour' | 'weapon' | 'perk'
 
 export interface PlannedCreature {
   type: string
@@ -76,8 +80,6 @@ export interface RoomPlan {
   onPath: boolean
   /** Doors from the start. */
   hops: number
-  /** Where a perk will go once perks exist: it pays a weapon or supplies until then. */
-  perkMeant: boolean
   /** Walkable cell indices, row-major in the level's grid. */
   cells: number[]
   /** Indices into `FloorPlan.doors`. */

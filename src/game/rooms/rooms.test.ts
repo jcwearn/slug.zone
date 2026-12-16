@@ -6,6 +6,7 @@ import { WEAPONS } from '../weapons/definitions.ts'
 import { isUnaware } from '../enemies/fsm.ts'
 import { createHealth } from '../player/health.ts'
 import { createArsenal } from '../weapons/arsenal.ts'
+import { PERK_BY_ID, PERKS } from '../weapons/perks.ts'
 import { tickDoors, type Door } from '../world/doors.ts'
 import { parseLevel } from '../world/level.ts'
 import type { RoomPlan } from '../world/types.ts'
@@ -754,6 +755,48 @@ describe('where an opened chest holds its items', () => {
         expect(item.z).toBeCloseTo(target.chest!.z + 0.5 + spots[k].z)
       })
     }
+  })
+})
+
+describe('a perk chest', () => {
+  /** Clear the first room of seed 7 that pays a perk, with the player beside the chest. */
+  function open(configure: (world: SimWorld) => void = () => {}): RoomEvent[] {
+    const world = floor(7)
+    const target = world.level.plan!.rooms.find(
+      (r) => r.reward === 'perk' && r.chest && r.role === 'fight',
+    )!
+    configure(world)
+    openAll(doorsOf(world, target))
+    standIn(world, target)
+    tick(world, 3)
+    world.player.x = target.chest!.x + 0.5
+    world.player.z = target.chest!.z + 1.5
+    empty(world, target.id)
+    return tick(world, 3)
+  }
+
+  it('offers three perks to pick from and drops no item', () => {
+    const events = open()
+    const event = events.find((e) => e.kind === 'perk')
+    if (event?.kind !== 'perk') throw new Error('the room offered no perk')
+    expect(event.choices).toHaveLength(3)
+    expect(new Set(event.choices).size).toBe(3)
+    expect(events.some((e) => e.kind === 'chest')).toBe(false)
+  })
+
+  it('offers a perk only for a weapon the player holds', () => {
+    const event = open().find((e) => e.kind === 'perk')
+    if (event?.kind !== 'perk') throw new Error('the room offered no perk')
+    for (const id of event.choices)
+      expect(['saltshaker', 'saltsaw']).toContain(PERK_BY_ID.get(id)!.weapon)
+  })
+
+  it('pays an ordinary chest when every perk on offer is already held', () => {
+    const events = open((world) => {
+      for (const perk of PERKS) world.arsenal.perks.add(perk.id)
+    })
+    expect(events.some((e) => e.kind === 'perk')).toBe(false)
+    expect(events.some((e) => e.kind === 'chest')).toBe(true)
   })
 })
 

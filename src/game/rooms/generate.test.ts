@@ -103,10 +103,10 @@ describe('the generated level one', () => {
   it('sends the farthest side room and the last room to the perk', () => {
     for (const { seed, plan } of floors) {
       const sides = sideRooms(plan.rooms)
-      const meant = sides.filter((r) => r.perkMeant)
+      const meant = sides.filter((r) => r.reward === 'perk')
       expect(meant.length, `seed ${seed}`).toBe(1)
       expect(meant[0].hops, `seed ${seed}`).toBe(Math.max(...sides.map((r) => r.hops)))
-      expect(plan.rooms[plan.exit].perkMeant, `seed ${seed}`).toBe(true)
+      expect(plan.rooms[plan.exit].reward, `seed ${seed}`).toBe('perk')
     }
   })
 

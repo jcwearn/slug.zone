@@ -21,6 +21,8 @@ export interface Pickup {
   taken: boolean
   /** The room whose chest it came out of. */
   chest?: number
+  /** Dropped by a kill with Salt spill, so it is no part of what the level held. */
+  spill?: boolean
 }
 
 /**

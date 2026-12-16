@@ -7,6 +7,7 @@ import { KEY_COLOURS, RAMPS } from '../data/palette.ts'
 import { faceBucket, type PlayerHealth } from '../player/health.ts'
 import { definition, type Arsenal } from '../weapons/arsenal.ts'
 import { WEAPONS } from '../weapons/definitions.ts'
+import { heldPerks } from '../weapons/perks.ts'
 import type { AmmoKind } from '../weapons/types.ts'
 
 /**
@@ -98,6 +99,16 @@ const AMMO_ICONS: Record<AmmoKind | 'none' | 'saw', { rows: string[]; colour: nu
   },
 }
 
+/**
+ * The one-letter marks of the perks on the weapon in hand, for the three small
+ * places the keycards use. A weapon has at most three perks, one to a place.
+ */
+export function perkMarks(arsenal: Arsenal): string[] {
+  return heldPerks(arsenal.perks)
+    .filter((p) => p.weapon === arsenal.current)
+    .map((p) => p.mark)
+}
+
 export class Hud {
   readonly mesh: THREE.Mesh
   private readonly quad: CanvasQuad
@@ -137,6 +148,7 @@ export class Hud {
       faceBucket(health),
       expression,
       [...keys].sort().join(''),
+      perkMarks(arsenal).join(''),
       clutches,
       label,
     ].join('|')
@@ -170,7 +182,7 @@ export class Hud {
       armoured ? LIT : DIM,
     )
 
-    this.drawKeys(keys)
+    this.drawKeys(keys, perkMarks(arsenal))
     this.drawFace(faceBucket(health), expression)
     this.drawArms(arsenal, clutches, label)
     this.drawAmmo(arsenal)
@@ -230,8 +242,11 @@ export class Hud {
     drawBig(ctx, text, rect.x + rect.w - FIGURE_RIGHT - measureBig(text), FIGURE_Y, colour)
   }
 
-  /** Three slots; a card sits in each one you hold. */
-  private drawKeys(keys: Set<string>): void {
+  /**
+   * Three slots. A card sits in each one you hold; on a generated floor, where
+   * there are none, each shows a perk of the weapon in hand.
+   */
+  private drawKeys(keys: Set<string>, marks: string[]): void {
     const ctx = this.quad.ctx
     // Colours come from the shared table rather than being written out here,
     // so the card here and the one lying on the cellar floor cannot drift apart.
@@ -239,7 +254,13 @@ export class Hud {
       const slot = { x: SEGMENTS.keys.x + 2, y: 5 + i * 13, w: 12, h: 10 }
       fill(ctx, slot, css(RAMPS.murk[1]))
       bevel(ctx, slot, css(RAMPS.steel[0]), css(RAMPS.steel[5]))
-      if (!keys.has(name)) return
+      if (!keys.has(name)) {
+        const mark = marks[i]
+        if (!mark) return
+        fill(ctx, { x: slot.x + 1, y: slot.y + 1, w: 10, h: 8 }, css(RAMPS.lime[2]))
+        drawText(ctx, mark, slot.x + 4, slot.y + 2, LIT)
+        return
+      }
       fill(ctx, { x: slot.x + 1, y: slot.y + 1, w: 10, h: 8 }, css(colour))
       fill(ctx, { x: slot.x + 2, y: slot.y + 3, w: 8, h: 2 }, BONE)
       fill(ctx, { x: slot.x + 2, y: slot.y + 6, w: 4, h: 1 }, '#080a08')
