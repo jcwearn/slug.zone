@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { moveVector, type Action } from './input.ts'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Input, moveVector, type Action } from './input.ts'
 
 const holding =
   (...down: Action[]) =>
@@ -37,5 +37,74 @@ describe('moveVector', () => {
       const v = moveVector(holding(...held))
       expect(Math.hypot(v.x, v.z)).toBeLessThanOrEqual(1 + 1e-9)
     }
+  })
+})
+
+describe('the keys on a menu and the perk cards', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  const keyboard = () => {
+    const window = new EventTarget()
+    vi.stubGlobal('window', window)
+    vi.stubGlobal('document', new EventTarget())
+    const input = new Input({} as HTMLCanvasElement)
+    const send = (type: string, code: string, repeat = false) =>
+      window.dispatchEvent(Object.assign(new Event(type), { code, repeat }))
+    return {
+      input,
+      down: (code: string) => send('keydown', code),
+      repeat: (code: string) => send('keydown', code, true),
+      up: (code: string) => send('keyup', code),
+    }
+  }
+
+  it.each([
+    ['KeyW', 'ArrowUp', 0, -1],
+    ['KeyS', 'ArrowDown', 0, 1],
+    ['KeyA', 'ArrowLeft', -1, 0],
+    ['KeyD', 'ArrowRight', 1, 0],
+  ])('steps the same way for %s and %s', (letter, arrow, across, down) => {
+    for (const code of [letter, arrow]) {
+      const keys = keyboard()
+      keys.down(code)
+      expect(keys.input.consumeSteps(), code).toEqual({ across, down })
+      expect(keys.input.consumeSteps(), 'once taken').toEqual({ across: 0, down: 0 })
+    }
+  })
+
+  it('slides while a key is held', () => {
+    const { input, down, repeat } = keyboard()
+    down('KeyS')
+    repeat('KeyS')
+    repeat('KeyS')
+    expect(input.consumeSteps().down).toBe(3)
+  })
+
+  it('ignores a key already held when the steps were cleared, until it is pressed again', () => {
+    const { input, down, up, repeat } = keyboard()
+    down('KeyS')
+    input.clearSteps()
+    repeat('KeyS')
+    expect(input.consumeSteps().down).toBe(0)
+    up('KeyS')
+    down('KeyS')
+    expect(input.consumeSteps().down).toBe(1)
+  })
+
+  it('leaves the left and right arrows doing nothing in play', () => {
+    const { input, down } = keyboard()
+    down('ArrowLeft')
+    down('ArrowRight')
+    expect(input.isDown('left')).toBe(false)
+    expect(input.isDown('right')).toBe(false)
+  })
+
+  it('confirms once for each press of Enter, however long it is held', () => {
+    const { input, down, repeat } = keyboard()
+    down('Enter')
+    repeat('Enter')
+    expect(input.consumeConfirm()).toBe(true)
+    repeat('Enter')
+    expect(input.consumeConfirm()).toBe(false)
   })
 })

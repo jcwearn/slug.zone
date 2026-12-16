@@ -18,6 +18,7 @@ import {
   CARD_WIDTH,
   cardX,
   PERK_HINT,
+  PERK_PROMPT,
   TEXT_PITCH,
   wrap,
 } from './perkscreen.ts'
@@ -104,7 +105,10 @@ describe('the choice screen’s words', () => {
       expect(words(perk.mark.toUpperCase()), perk.id).toBe(true)
       for (const line of perk.text) expect(words(line), `${perk.id}: ${line}`).toBe(true)
     }
-    expect(words(PERK_HINT)).toBe(true)
+    for (const line of [PERK_HINT, PERK_PROMPT]) {
+      expect(words(line), line).toBe(true)
+      expect(measureText(line), line).toBeLessThanOrEqual(304)
+    }
   })
 
   it('fit inside a card, and the cards inside the picture', () => {

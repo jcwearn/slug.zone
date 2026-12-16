@@ -12,8 +12,9 @@ const WIDTH = 320
 const HEIGHT = 200
 
 export const DEV_TITLE = 'DEVELOPER MODE'
-export const DEV_HINTS = ['WHEEL OR MOUSE', 'CLICK TAKES', 'TAB CLOSES']
-const HINT_Y = 152
+export const DEV_HINTS = ['WASD OR ARROWS', 'WHEEL OR MOUSE', 'ENTER OR CLICK TAKES', 'TAB CLOSES']
+export const HINT_Y = 163
+export const HINT_PITCH = 9
 
 const LIME = css(RAMPS.lime[5])
 const DIM = css(RAMPS.lime[3])
@@ -29,14 +30,21 @@ const RIGHT = { x: 146, w: 166 }
 /** From a row's left edge to its text, past the mark that says it is held. */
 export const TEXT_INSET = 8
 
-const LEVEL_COUNT = DEV_ROWS.filter((r) => r.kind === 'level').length
-/** The blank line and the heading between the levels and the weapons. */
-const WEAPONS_DOWN = ROW_PITCH * 2 + 1
+/** The left-hand column's parts, in order, each under its own heading. */
+const PARTS = [
+  { heading: 'LEVELS', from: 0 },
+  { heading: 'WEAPONS', from: DEV_ROWS.findIndex((r) => r.kind === 'weapon') },
+  { heading: 'CHEATS', from: DEV_ROWS.findIndex((r) => r.kind === 'god') },
+]
+/** The blank line and the heading between one part and the next. */
+const PART_GAP = ROW_PITCH * 2 + 1
+const HEADING_UP = FIRST_ROW_Y - HEADING_Y
 
 /** Where a row is drawn: its text's top, and the column it fills. */
 export function rowBox(i: number): { x: number; y: number; w: number } {
   if (i >= RIGHT_COLUMN) return { ...RIGHT, y: FIRST_ROW_Y + (i - RIGHT_COLUMN) * ROW_PITCH }
-  return { ...LEFT, y: FIRST_ROW_Y + i * ROW_PITCH + (i >= LEVEL_COUNT ? WEAPONS_DOWN : 0) }
+  const gaps = PARTS.filter((part) => part.from > 0 && i >= part.from).length
+  return { ...LEFT, y: FIRST_ROW_Y + i * ROW_PITCH + gaps * PART_GAP }
 }
 
 /** A row's lettering: its name, and what stands at the right of it. */
@@ -60,11 +68,12 @@ export class DevScreen {
   }
 
   /** `level` is the position of the level being played. */
-  show(menu: DevMenu | null, arsenal: Arsenal, level: number): void {
+  show(menu: DevMenu | null, arsenal: Arsenal, god: boolean, level: number): void {
     this.mesh.visible = menu !== null
     if (!menu) return
     const held = DEV_ROWS.map((row) => {
       if (row.kind === 'level') return row.index === level
+      if (row.kind === 'god') return god
       return (row.kind === 'weapon' ? arsenal.owned : arsenal.perks).has(row.id)
     })
     const signature = `${menu.lit}|${held.join()}`
@@ -77,10 +86,10 @@ export class DevScreen {
     ctx.fillStyle = 'rgba(0, 0, 0, 0.93)'
     ctx.fillRect(0, 0, WIDTH, HEIGHT)
     centred(ctx, DEV_TITLE, WIDTH / 2, 6, LIME)
-    drawText(ctx, 'LEVELS', LEFT.x, HEADING_Y, DIM)
-    drawText(ctx, 'WEAPONS', LEFT.x, rowBox(LEVEL_COUNT).y - ROW_PITCH - 2, DIM)
+    for (const { heading, from } of PARTS)
+      drawText(ctx, heading, LEFT.x, rowBox(from).y - HEADING_UP, DIM)
     drawText(ctx, 'PERKS', RIGHT.x, HEADING_Y, DIM)
-    DEV_HINTS.forEach((hint, i) => drawText(ctx, hint, LEFT.x, HINT_Y + i * 11, MUTED))
+    DEV_HINTS.forEach((hint, i) => drawText(ctx, hint, LEFT.x, HINT_Y + i * HINT_PITCH, MUTED))
 
     DEV_ROWS.forEach((row, i) => {
       const { x, y, w } = rowBox(i)

@@ -19,7 +19,7 @@ const HELP = `npm run playtest:live -- [options]
   --script <file>      the same JSON steps the headless script player takes
   --doorway            on a generated floor, first walk into the first fight's doorway, open it and face in
   --chest              after the doorway, walk to the first perk chest, fighting on the way
-  --perks <ways>       how to take each perk choice that comes up: key or click, comma separated
+  --perks <ways>       how to take each perk choice that comes up: key, click or enter, comma separated
   --seconds <n>        how long to watch (default 12)
   --every <n>          seconds between frames (default 2)
   --out <dir>          where to write; must be outside the repo
@@ -249,9 +249,12 @@ async function drive() {
       await page.screenshot({ path: framePath() })
       await page.waitForTimeout(600)
       const way = ways[taken.length]
-      // A key takes the second card, so it differs from the lit first one a click takes.
+      // A key takes the second card, as does the arrow before Enter, so it differs from the lit first one a click takes.
       if (way === 'key') await page.keyboard.press('Digit2')
-      else await click(80)
+      else if (way === 'enter') {
+        await page.keyboard.press('ArrowRight')
+        await page.keyboard.press('Enter')
+      } else await click(80)
       await page.waitForFunction(() => window.slugPlaytest.state().choice === null, null, {
         timeout: 5_000,
       })

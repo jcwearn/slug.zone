@@ -25,6 +25,7 @@ export type Action =
   | 'quieter'
   | 'developer'
   | 'menu'
+  | 'confirm'
   | 'screenshot'
 
 /**
@@ -58,9 +59,31 @@ const BINDINGS: Record<string, Action> = {
   Minus: 'quieter',
   Backquote: 'developer',
   Tab: 'menu',
+  Enter: 'confirm',
+  NumpadEnter: 'confirm',
   KeyP: 'screenshot',
   ShiftLeft: 'run',
   ShiftRight: 'run',
+}
+
+const UP = { across: 0, down: -1 }
+const DOWN = { across: 0, down: 1 }
+const LEFT = { across: -1, down: 0 }
+const RIGHT = { across: 1, down: 0 }
+
+/**
+ * Where a key moves the light on a menu or the perk cards. By key rather than
+ * by action, because the left and right arrows do nothing in play.
+ */
+const STEPS: Record<string, { across: number; down: number }> = {
+  KeyW: UP,
+  ArrowUp: UP,
+  KeyS: DOWN,
+  ArrowDown: DOWN,
+  KeyA: LEFT,
+  ArrowLeft: LEFT,
+  KeyD: RIGHT,
+  ArrowRight: RIGHT,
 }
 
 export class Input {
@@ -86,6 +109,11 @@ export class Input {
   /** Same, for the developer mode keys. */
   private developerPressed = false
   private menuPressed = false
+  private confirmPressed = false
+  /** Net presses of the `STEPS` keys since the last consume. */
+  private steps = { across: 0, down: 0 }
+  /** The one whose repeats count: the last pressed since `clearSteps`. */
+  private stepping: string | null = null
   private screenshotPressed = false
   /** Net volume notches since the last consume. */
   private volumeDelta = 0
@@ -187,6 +215,29 @@ export class Input {
     return out
   }
 
+  /** True once per physical press of Enter. */
+  consumeConfirm(): boolean {
+    const out = this.confirmPressed
+    this.confirmPressed = false
+    return out
+  }
+
+  /** Net WASD and arrow presses since the last call. Repeats count, so holding a key slides. */
+  consumeSteps(): { across: number; down: number } {
+    const out = this.steps
+    this.steps = { across: 0, down: 0 }
+    return out
+  }
+
+  /**
+   * Drop any steps waiting, and the repeats of a key already down: one held to
+   * walk as a menu or the perk cards open must not go on to move the light.
+   */
+  clearSteps(): void {
+    this.steps = { across: 0, down: 0 }
+    this.stepping = null
+  }
+
   /** True once per physical press of the screenshot key. */
   consumeScreenshot(): boolean {
     const out = this.screenshotPressed
@@ -222,6 +273,16 @@ export class Input {
       return
     }
 
+    const step = STEPS[e.code]
+    if (step) {
+      e.preventDefault()
+      if (!e.repeat) this.stepping = e.code
+      if (this.stepping === e.code) {
+        this.steps.across += step.across
+        this.steps.down += step.down
+      }
+    }
+
     const action = BINDINGS[e.code]
     if (!action) return
     // Space and the arrows scroll the page otherwise, which fights the canvas.
@@ -238,6 +299,7 @@ export class Input {
       if (action === 'mute') this.mutePressed = true
       if (action === 'developer') this.developerPressed = true
       if (action === 'menu') this.menuPressed = true
+      if (action === 'confirm') this.confirmPressed = true
       if (action === 'screenshot') this.screenshotPressed = true
     }
     this.held.add(action)
@@ -262,6 +324,8 @@ export class Input {
     this.mutePressed = false
     this.developerPressed = false
     this.menuPressed = false
+    this.confirmPressed = false
+    this.clearSteps()
     this.screenshotPressed = false
     this.volumeDelta = 0
   }
@@ -302,6 +366,8 @@ export class Input {
       this.mutePressed = false
       this.developerPressed = false
       this.menuPressed = false
+      this.confirmPressed = false
+      this.clearSteps()
       this.screenshotPressed = false
       this.volumeDelta = 0
     }

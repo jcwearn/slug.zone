@@ -20,6 +20,8 @@ export interface PlayerHealth {
   dead: boolean
   /** Rises on damage, decays over time. Drives the red screen flash. */
   painFlash: number
+  /** Developer mode's god mode: hits land and show, and cost nothing. */
+  god: boolean
 }
 
 /**
@@ -51,11 +53,12 @@ export function createHealth(): PlayerHealth {
     justDied: false,
     dead: false,
     painFlash: 0,
+    god: false,
   }
 }
 
 export interface DamageResult {
-  /** False if the hit was ignored -- immunity, or already dead. */
+  /** False if the hit was ignored -- immunity, or already dead. True under god mode. */
   applied: boolean
   /** Health actually lost, after armour. */
   hpLost: number
@@ -66,6 +69,11 @@ export interface DamageResult {
 export function damagePlayer(health: PlayerHealth, amount: number): DamageResult {
   if (health.dead || health.immunity > 0 || amount <= 0) {
     return { applied: false, hpLost: 0, armourLost: 0, died: false }
+  }
+
+  if (health.god) {
+    health.immunity = IMMUNITY_TIME
+    return { applied: true, hpLost: 0, armourLost: 0, died: false }
   }
 
   let toHp = amount

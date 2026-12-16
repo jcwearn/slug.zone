@@ -52,8 +52,10 @@ import {
   createDevMenu,
   grantWeapon,
   litRow,
+  moveColumn,
   moveRow,
   steerMenu,
+  toggleGod,
   togglePerk,
   type DevMenu,
   type DevRow,
@@ -425,6 +427,8 @@ function putChoice(): void {
   input.consumeSlots()
   input.consumeWheel()
   input.consumeLook()
+  input.consumeConfirm()
+  input.clearSteps()
 }
 
 /** Put the developer menu up or away. Anything pressed or moved before belongs to the other side. */
@@ -436,7 +440,9 @@ function setDevMenu(menu: DevMenu | null): void {
   input.consumeSlots()
   input.consumeWheel()
   input.consumeLook()
-  screen.showDeveloper(devMenu, arsenal, levelIndex(world.level.id))
+  input.consumeConfirm()
+  input.clearSteps()
+  screen.showDeveloper(devMenu, arsenal, health.god, levelIndex(world.level.id))
 }
 
 /** Do what the lit row of the developer menu says. */
@@ -447,7 +453,8 @@ function takeDevRow(row: DevRow): void {
     playDoor()
     return
   }
-  if (row.kind === 'weapon') grantWeapon(arsenal, row.id)
+  if (row.kind === 'god') toggleGod(health)
+  else if (row.kind === 'weapon') grantWeapon(arsenal, row.id)
   else togglePerk(arsenal, row.id)
   playPickup()
 }
@@ -459,7 +466,10 @@ function developerKeys(): void {
   if (input.consumeDeveloper()) {
     settings.developer = !settings.developer
     saveSettings(store, settings)
-    if (!settings.developer && devMenu) setDevMenu(null)
+    if (!settings.developer) {
+      health.god = false
+      if (devMenu) setDevMenu(null)
+    }
     say(settings.developer ? 'DEVELOPER MODE ON' : 'DEVELOPER MODE OFF', 'pickup')
   } else if (shot && settings.developer) {
     saveScreenshot(view.canvas, (saved) =>
@@ -571,7 +581,8 @@ function newRun(): void {
   run = createRun(run.number + 1, runSeed())
   won = false
   choice = null
-  Object.assign(health, createHealth())
+  // God mode is the developer's switch, not the run's.
+  Object.assign(health, createHealth(), { god: health.god })
   Object.assign(arsenal, createArsenal())
   keys.clear()
   loadLevel(levelFor(run, 0))
@@ -1107,8 +1118,12 @@ new Loop({
       if (choice) {
         const wheel = input.consumeWheel()
         if (wheel !== 0) moveLight(choice, wheel > 0 ? 1 : -1)
+        const { across } = input.consumeSteps()
+        if (across !== 0) moveLight(choice, across)
         steer(choice, input.consumeLook().yaw)
-        if (choice.armed && input.isDown('fire')) {
+        // Read on every tick, so an Enter inside the reading beat is not kept.
+        const entered = input.consumeConfirm() && readable(choice)
+        if (entered || (choice.armed && input.isDown('fire'))) {
           input.releaseFire()
           takePerk(litId(choice))
         }
@@ -1176,14 +1191,17 @@ new Loop({
     if (devMenu) {
       const wheel = input.consumeWheel()
       if (wheel !== 0) moveRow(devMenu, wheel)
+      const { across, down } = input.consumeSteps()
+      if (across !== 0) moveColumn(devMenu, across)
+      if (down !== 0) moveRow(devMenu, down)
       const look = input.consumeLook()
       steerMenu(devMenu, look.yaw, look.pitch)
       input.consumeSlots()
-      if (input.isDown('fire')) {
+      if (input.consumeConfirm() || input.isDown('fire')) {
         input.releaseFire()
         takeDevRow(litRow(devMenu))
       }
-      screen.showDeveloper(devMenu, arsenal, levelIndex(world.level.id))
+      screen.showDeveloper(devMenu, arsenal, health.god, levelIndex(world.level.id))
       return
     }
 

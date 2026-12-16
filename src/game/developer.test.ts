@@ -5,14 +5,26 @@ import {
   DEV_ROWS,
   grantWeapon,
   litRow,
+  moveColumn,
   moveRow,
   RIGHT_COLUMN,
   ROW_STEP,
   steerMenu,
+  toggleGod,
   togglePerk,
 } from './developer.ts'
-import { DEV_HINTS, DEV_TITLE, ROW_PITCH, rowBox, rowText, TEXT_INSET } from './ui/devscreen.ts'
+import {
+  DEV_HINTS,
+  DEV_TITLE,
+  HINT_PITCH,
+  HINT_Y,
+  ROW_PITCH,
+  rowBox,
+  rowText,
+  TEXT_INSET,
+} from './ui/devscreen.ts'
 import { glyphHeight, hasGlyph, measureText } from './ui/font.ts'
+import { createHealth, damagePlayer } from './player/health.ts'
 import { createArsenal, tickArsenal, weaponOf } from './weapons/arsenal.ts'
 import { WEAPONS } from './weapons/definitions.ts'
 import { PERKS } from './weapons/perks.ts'
@@ -23,7 +35,7 @@ const found = Object.keys(WEAPONS).filter((id) => !createArsenal().owned.has(id)
 describe('the developer menu', () => {
   it('lists every level, every weapon a run does not start with, and every perk', () => {
     const ids = (kind: string) =>
-      DEV_ROWS.flatMap((r) => (r.kind === kind && r.kind !== 'level' ? [r.id] : []))
+      DEV_ROWS.flatMap((r) => (r.kind === kind && 'id' in r ? [r.id] : []))
     expect(DEV_ROWS.flatMap((r) => (r.kind === 'level' ? [r.index] : []))).toEqual(
       LEVELS.map((_, i) => i),
     )
@@ -64,6 +76,32 @@ describe('the developer menu', () => {
       expect(litRow(menu), `from row ${i}`).toBeDefined()
       expect(menu.lit >= RIGHT_COLUMN).toBe(!right)
     }
+  })
+})
+
+describe('the menu by key', () => {
+  it('crosses to the other column and back, and stays put past either side', () => {
+    const menu = { ...createDevMenu(), lit: 2 }
+    moveColumn(menu, -1)
+    expect(menu.lit).toBe(2)
+    moveColumn(menu, 1)
+    expect(menu.lit).toBe(RIGHT_COLUMN + 2)
+    moveColumn(menu, 1)
+    expect(menu.lit).toBe(RIGHT_COLUMN + 2)
+    moveColumn(menu, -1)
+    expect(menu.lit).toBe(2)
+  })
+})
+
+describe('god mode', () => {
+  it('fills health when switched on, and lets hits cost again when switched off', () => {
+    const health = createHealth()
+    health.hp = 3
+    toggleGod(health)
+    expect(health).toMatchObject({ god: true, hp: health.hpMax })
+    toggleGod(health)
+    damagePlayer(health, 10)
+    expect(health.hp).toBe(health.hpMax - 10)
   })
 })
 
@@ -114,6 +152,13 @@ describe('the menu screen', () => {
   it('can letter everything on it', () => {
     const all = [DEV_TITLE, ...DEV_HINTS, ...DEV_ROWS.flatMap((r) => Object.values(rowText(r)))]
     expect(all.filter((text) => [...text].some((ch) => !hasGlyph(ch)))).toEqual([])
+  })
+
+  it('fits the hints under the weapons, inside the left column', () => {
+    expect(HINT_Y).toBeGreaterThan(rowBox(RIGHT_COLUMN - 1).y + glyphHeight(1))
+    expect(HINT_Y + (DEV_HINTS.length - 1) * HINT_PITCH + glyphHeight(1)).toBeLessThan(200)
+    const { x, w } = rowBox(0)
+    for (const hint of DEV_HINTS) expect(x + measureText(hint), hint).toBeLessThanOrEqual(x + w)
   })
 
   it('keeps every row on the picture, inside its column and clear of the next', () => {

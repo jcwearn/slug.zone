@@ -150,8 +150,8 @@ export class ScreenLayer {
   }
 
   /** The developer menu over everything but the title, or null for none. */
-  showDeveloper(menu: DevMenu | null, arsenal: Arsenal, level: number): void {
-    this.developer.show(menu, arsenal, level)
+  showDeveloper(menu: DevMenu | null, arsenal: Arsenal, god: boolean, level: number): void {
+    this.developer.show(menu, arsenal, god, level)
     this.cover()
   }
 

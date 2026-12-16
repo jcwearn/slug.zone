@@ -287,7 +287,10 @@ taken, however often the player leaves and returns. Picking it up (`collect` set
 `perk`) draws `offer` (weapons held, perks not held, Three-hole lid and Loose lid
 excluding each other); with nothing on offer by then it is a salt plate. The door
 and the map look the same whatever a room pays. The choice stops the game (the module-level `choice` in main.ts, which the update loop checks; it also silences the saw's motor and hides the held weapon): 1-3 take one,
-the wheel or the mouse sideways moves the light, the click takes the lit one. The
+the wheel, the mouse sideways, A and D or the arrows move the light, and Enter or
+the click takes the lit one. Both this and the developer menu read those keys through
+`consumeSteps`, and opening either calls `clearSteps`, or a key held to walk in goes
+on to move the light. The
 cards take no key and no click for `READ_BEAT` seconds, and a click is `armed` only
 once the button has then been up, so a shot still being fired takes no perk unseen.
 One medal exists per perk chest and each chest has its own room, so two choices never
@@ -811,14 +814,17 @@ the production build must not carry it.
 ## Developer mode
 
 Backquote switches it, in every build including the live site, and
-`settings.developer` is the flag. Tab opens its menu (any level, weapon or perk)
-and P saves a screenshot. It is not `import.meta.env.DEV`: that is for the
-playtest hooks, which must stay out of the production build. A new developer
-feature checks the flag, adds its key to `DEVELOPER_KEYS` in `ui/gate.ts`, and
-reads its press whether or not the mode is on, or a press made while it is off
-goes off later. The menu's rows come from `LEVELS`, `WEAPONS` and `PERKS`, so a
-new one of those needs nothing here except room: `developer.test.ts` fails when
-a row runs off the picture.
+`settings.developer` is the flag. Tab opens its menu (any level, weapon or
+perk, and god mode) and P saves a screenshot. God mode is `health.god`, read
+only by `damagePlayer`: a hit still lands, shows and sounds, and costs nothing.
+It outlasts a level and a run, and goes off with developer mode or a reload.
+Developer mode is not `import.meta.env.DEV`: that is for the playtest hooks,
+which must stay out of the production build. A new developer feature checks the
+flag, adds its key to `DEVELOPER_KEYS` in `ui/gate.ts`, and reads its press
+whether or not the mode is on, or a press made while it is off goes off later.
+The menu's rows come from `LEVELS`, `WEAPONS` and `PERKS`, so a new one of
+those needs nothing here except room: `developer.test.ts` fails when a row runs
+off the picture.
 
 **A screenshot is taken in `render()`, straight after the draw.** The browser
 clears a WebGL canvas once it has shown it, so a later capture is black.
