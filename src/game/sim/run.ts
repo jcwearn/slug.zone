@@ -3,7 +3,7 @@ import type { LevelSource } from '../world/types.ts'
 import { LEVELS } from '../world/levels/index.ts'
 import { createTester, type PlayerName, type ScriptStep, type Tester } from './players.ts'
 import { createTelemetry, type Telemetry } from './telemetry.ts'
-import { advance, createSim, type SimWorld } from './world.ts'
+import { STEP, advance, createSim, openAhead, type SimWorld } from './world.ts'
 
 /** A whole level, one player, one seed. */
 
@@ -71,9 +71,10 @@ export function play(
 
 /**
  * Stand the player in the doorway of the first fight on a generated floor,
- * with the door open and the player looking in. False on a hand-built level.
+ * looking in, and press use after `wait` seconds spent standing there with the door shut.
+ * False on a hand-built level.
  */
-export function standInFirstDoorway(world: SimWorld): boolean {
+export function standInFirstDoorway(world: SimWorld, wait = 0): boolean {
   const plan = world.level.plan
   if (!plan) return false
   const start = plan.rooms[plan.start]
@@ -84,9 +85,6 @@ export function standInFirstDoorway(world: SimWorld): boolean {
   })
   if (index === undefined) return false
   const spec = plan.doors[index]
-  const door = world.doors.find((d) => d.x === spec.x && d.z === spec.z)!
-  door.phase = 'open'
-  door.openness = 1
   const beyond = plan.rooms[spec.a === plan.start ? spec.b : spec.a]
   const inside = beyond.cells
     .map((c) => ({ x: (c % world.level.width) + 0.5, z: Math.floor(c / world.level.width) + 0.5 }))
@@ -99,6 +97,8 @@ export function standInFirstDoorway(world: SimWorld): boolean {
   world.player.x = spec.x + 0.5
   world.player.z = spec.z + 0.5
   world.player.yaw = Math.atan2(-(inside.x - world.player.x), -(inside.z - world.player.z))
+  for (let t = 0; t < wait; t += STEP) advance(world, new Set())
+  if (!openAhead(world)) throw new Error('the first doorway did not open')
   return true
 }
 
@@ -107,6 +107,8 @@ export interface RunOptions {
   seed: number
   /** Start in the first fight's doorway rather than at the spawn. */
   doorway?: boolean
+  /** Seconds to wait in that doorway, door shut, before opening it. */
+  wait?: number
   script?: ScriptStep[]
   saltOnly?: boolean
   seconds?: number
@@ -145,7 +147,7 @@ export function runLevel(source: LevelSource, options: RunOptions): Run {
     options.seconds ?? (player === 'still' || player === 'hold' ? STATIONARY_LIMIT : TIME_LIMIT)
   const world = createSim(parseLevel(source), seed)
   arm(world, saltOnly)
-  if (options.doorway && !standInFirstDoorway(world)) {
+  if (options.doorway && !standInFirstDoorway(world, options.wait)) {
     throw new Error(`${source.id} has no doorway to stand in`)
   }
   const tester = createTester(player, script)

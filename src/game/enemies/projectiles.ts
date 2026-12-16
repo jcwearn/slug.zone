@@ -1,4 +1,5 @@
-import { isSolid, type Level } from '../world/level.ts'
+import type { Level } from '../world/level.ts'
+import { raycast, solidAt } from '../engine/collision.ts'
 
 /**
  * Acid globs, thrown by ranged enemies.
@@ -128,6 +129,8 @@ export class Globs {
 
       glob.age += dt
       glob.vWorldY -= GRAVITY * dt
+      const fromX = glob.x
+      const fromZ = glob.z
       glob.x += glob.vx * dt
       glob.z += glob.vz * dt
       glob.worldY += glob.vWorldY * dt
@@ -162,12 +165,23 @@ export class Globs {
         continue
       }
 
-      if (
-        isSolid(level, Math.floor(glob.x), Math.floor(glob.z)) ||
-        glob.worldY <= 0 ||
-        glob.worldY >= roomHeight
-      ) {
+      // Swept: a bar is thinner than one tick of travel.
+      const wall = raycast(
+        level,
+        fromX,
+        fromZ,
+        glob.x - fromX,
+        glob.z - fromZ,
+        Math.hypot(glob.x - fromX, glob.z - fromZ),
+      )
+      if (wall || solidAt(level, glob.x, glob.z) || glob.worldY <= 0 || glob.worldY >= roomHeight) {
         glob.active = false
+        if (wall) {
+          const part = Math.hypot(glob.x - fromX, glob.z - fromZ) || 1
+          const k = (wall.distance / part) * 0.99
+          glob.x = fromX + (glob.x - fromX) * k
+          glob.z = fromZ + (glob.z - fromZ) * k
+        }
         outcomes.push({ kind: 'wall', x: glob.x, z: glob.z, worldY: glob.worldY })
         continue
       }

@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { SECRET, texture } from '../engine/textures.ts'
 import { KEY_COLOURS } from '../data/palette.ts'
+import { GATE, LEAF } from '../engine/collision.ts'
 import type { Door } from './doors.ts'
 import type { Level } from './level.ts'
 import { lightMaterial } from './lighting.ts'
@@ -38,8 +39,6 @@ export class DoorViews {
   private readonly meshes: THREE.Mesh[] = []
   /** The iron bars of a room's gate, for the doors of a generated floor; null on the rest. */
   private readonly bars: (THREE.Group | null)[] = []
-  /** The bars are up from the moment the gate drops until it has finished rising. */
-  private readonly barred: boolean[] = []
   private iron: THREE.Material | null = null
   private readonly barGeometry: THREE.BufferGeometry[] = []
   private readonly geometry: THREE.BoxGeometry
@@ -56,8 +55,7 @@ export class DoorViews {
       mesh.position.set((door.x + 0.5) * s, level.wallHeight / 2, (door.z + 0.5) * s)
       this.group.add(mesh)
       this.meshes.push(mesh)
-      this.barred.push(false)
-      this.bars.push(level.plan ? this.gateFor(door, level) : null)
+      this.bars.push(level.plan && !door.seal ? this.gateFor(door, level) : null)
     }
   }
 
@@ -126,12 +124,24 @@ export class DoorViews {
       const lift = door.openness * (h + CLEARANCE)
       this.meshes[i].position.y = h / 2 + lift
       const bars = this.bars[i]
-      if (!bars) continue
-      // A gate keeps its bars while it rises, and the leaf comes back once they are gone.
-      this.barred[i] = door.gate || (this.barred[i] && door.phase === 'opening')
-      bars.visible = this.barred[i]
-      this.meshes[i].visible = !this.barred[i]
-      bars.position.y = h / 2 + lift
+      const hall = level.cells[door.z * level.width + door.x].hall
+      if (hall) {
+        // A hallway: the door is a thin leaf at the far end and the bars stand at the near one.
+        const s = level.cellSize
+        const turn = hall.dx !== 0 ? Math.PI / 2 : 0
+        const mesh = this.meshes[i]
+        mesh.scale.z = LEAF
+        mesh.rotation.y = turn
+        mesh.position.x = (door.x + 0.5 + hall.dx * (0.5 - LEAF / 2)) * s
+        mesh.position.z = (door.z + 0.5 + hall.dz * (0.5 - LEAF / 2)) * s
+        if (bars) {
+          bars.rotation.y = turn
+          bars.position.x = (door.x + 0.5 - hall.dx * (0.5 - GATE / 2)) * s
+          bars.position.z = (door.z + 0.5 - hall.dz * (0.5 - GATE / 2)) * s
+          bars.position.y = h / 2 + (1 - door.bars) * (h + CLEARANCE)
+          bars.visible = door.bars > 0
+        }
+      }
     }
   }
 

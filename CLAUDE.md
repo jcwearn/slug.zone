@@ -367,8 +367,9 @@ does not. A new weapon needs a `noise`, and a new creature type needs a call in
 **Door state lives on the `Cell`, not on `cell.door`.** `parseLevel` copies the
 legend spec shallowly, so every `D` cell would otherwise share one object -- the
 one the level module exports, and the one every other parse gets. `world/doors.ts`
-is the only module that writes `cell.open`; everything that collides, raycasts or
-checks line of sight reads it through `isSolid`, which is why it is there rather
+writes `cell.open`, `leafShut` and `gateShut` every tick (`rooms.ts` sets them once, as it
+gives a doorway its hallway); whole-cell doors are read through `isSolid` and a hallway's thin door and bars through
+`solidAt`, `strips` and `edgeShut`, which is why the state is on the cell rather
 than threaded through ten signatures.
 
 **`geometry.ts` culls faces against `opaque`, never `isSolid`.** A door is solid
@@ -460,7 +461,7 @@ them.
 
 **A placed creature keeps to an area round its post**: `EnemyDef.area` path
 cells, or its room for the Matriarch and for the creatures of a generated room
-(`Posting.area` is the room's own cells there, and a shot from a doorway or any hit from outside clears it).
+(`Posting.area` is the room's own cells there, and waking the room clears it).
 At the edge it stops, watches and attacks
 if it can reach; three seconds after losing you out there it goes home on guard.
 Backing off, running and ducking may carry it out, and it walks back after; all
@@ -683,44 +684,62 @@ newcomers and the chest's picture are the caller's. A room is `waiting`,
 - A creature counts for the room it STANDS in, a doorway counting for both sides.
   A hatchling that wandered out of its clutch's room once left that room unable
   to clear; the first version counted the room a creature was born in.
-- Locking: the player is inside a waiting room and further than `CLEAR_OF_DOOR`
-  from every doorway. A shot fired from a doorway locks BOTH rooms as one fight
-  (`group`) and sets the shot-at room's creatures free of their area. So does
-  ANY hit on a creature in a waiting room, from wherever the player stands --
-  bullet, droplet or block, landing ticks after the trigger -- and the rooms on
-  the way between join too, or a gate between could shut the player in with
-  nothing to kill. `tickRooms` reads it off the creature's health and brine
-  (`struckFromOutside`), so a new weapon needs no call.
-  Only an open way counts: a Slimebloat's burst reaches through a wall, and a
-  fight whose creatures sit behind one could never be cleared, so a hit on a
-  creature no open door leads to starts nothing, and that old wound does not start
-  it when a door opens later. Rooms behind a SHUT door beside the player stay out
-  too. `stuck.ts` counts only the creatures a player can reach.
-- Gates: a door is shut when exactly one side is in the player's locked group.
-  The door between the two rooms of one fight stays open; shutting it was a
-  deadlock. A gate drops only while `bodyInDoorway` is false and stops mid-fall
-  when something steps in (`blockedBy` into `tickDoors`). `Door.gate` and
-  `Door.raise` are written only through `dropGate`/`liftGate` in `doors.ts`; the
-  seal door is not a gate and unseals only once the exit room is cleared.
+- **A doorway between rooms is a hallway, and the room is opened from inside
+  it.** The cell is still one square. A door an eighth of a cell deep (`LEAF`)
+  stands at the far end and iron bars (`GATE`) at the near, the end of the room
+  the player reaches first: `Cell.hall` is the step from bars to door,
+  `Cell.leafShut` and `gateShut` say what is solid, and `engine/collision.ts`'s
+  `strips` is the one place that knows where. Everything that moves, flies or
+  looks (`moveWithCollision`, `raycast`, `hasLineOfSight`, `solidAt` for globs
+  and droplets, `edgeShut` for the path maps, and so hearing) goes through it;
+  `isSolid` alone would see a whole solid cell or none. `orient` in `rooms.ts`
+  gives a room's doorways their ends, once: the start room's at creation, another's
+  as `enterRoom` opens it, so whichever room is reached first has the bars; a doorway
+  that has a hallway keeps it. `hang` does the seal, which gets the thin door and no
+  bars and counts for the exit room (`roomAt`), so a body in it is in that room. Levels two to five and the hand-built first level
+  have no `plan`, so no `hall`, and keep their full-cell doors.
+- Opening: use does nothing to a door of an uncleared room until the player's
+  whole body is inside its hallway (`inHallway`, `roomDoor` answers 'step' and the
+  prompt reads STEP INTO THE DOORWAY). Inside, `enterRoom` locks THAT room alone,
+  alone because only one room is ever locked: the bars are solid at once
+  (`Door.gate`), fall in `GATE_TIME`, and only then does the leaf lift over
+  `OPEN_TIME`, so bars and door are never both open on an uncleared room and
+  nothing outside can reach it. The bars land behind a body that is already
+  past them; nothing can be under them. The door stays up: the hallway is a
+  place to fall back to and is inside the room.
+- Waking: the locked room's creatures keep to their routines (`unaware`) until
+  the player steps clear of the doorways, fires, one is hurt or one notices
+  (`mind.noticed`); then `wake` sets all of them hunting. The second wave, the
+  told rule and a clutch's hatching wait for it. A creature of a room not yet
+  opened stands still (`mind.unopened`, from `tickRooms`, read in `routineMove`):
+  one that wandered while the door was shut was met in the doorway by whoever
+  opened it. Do not reintroduce a rule that a hit from outside starts a fight:
+  no hit from outside can happen, and the one that does (a Slimebloat's burst
+  through a wall) must not.
+- Gates: every other doorway of the locked room gets bars the same way, each
+  only while `bodyInDoorway` is false. They lift when the room clears; the door
+  the player came in by is left open, and doors between cleared rooms open from
+  either side with no bars. `Door.gate` is the bars, written by `enterRoom` and
+  `settleGates` alone; a door that is lifting answers a second use with nothing.
+  Brine, blocks and globs are swept against the level each tick (`raycast`), since
+  a block moves further in a tick than a door is deep.
 - A room of five or more holds back its second wave. It starts when one creature
-  is left in the whole fight (both rooms of a shot-in fight count together,
-  `fightRooms`), bubbles for `BUBBLE_SECONDS` while its grates boil
+  is left in the room, bubbles for `BUBBLE_SECONDS` while its grates boil
   (`DrainViews`), and climbs out at least `WAVE_DISTANCE` from the player or at
   the farthest drain. The room is not clear until it has come and been killed.
   With two or fewer left for `TOLD_AFTER` seconds the rest are told where the
   player is and set hunting (`hunt`: `tell` plus `rouse`; `tell` alone moves a
   goal an idle, asleep or searching creature ignores).
-- The gates dropping, a shot from a doorway, or a hit from outside, sets every creature of the
-  room hunting at once, whatever it was doing: the plan's "the gate's clang ends
-  them". The bar's count is the creatures left in that fight and its wave, and
+- Waking sets every creature of the room hunting at once, whatever it was doing.
+  The bar's count is the creatures left in that fight and its wave, and
   nothing outside one. A dropped gate is drawn as iron bars (`DoorViews`).
 - `EnemyMind.penned` is set each tick on a creature standing in a locked room: a
   search that comes to nothing begins again, and a chase never gives up, because
   nowhere in a locked room is home.
 - The clutch and the weapon chest are drawn only from rooms the exit cannot be
   reached without (`must`), because the spare link can make the rest optional.
-- A clutch hatches only for a player in its own room, or in the doorway between
-  the rooms of its fight (`hatchesHere`, passed to `updateCreatures` as `hatching`).
+- A clutch hatches only for a player in the awake room it is in, or its hallway
+  (`hatchesHere`, passed to `updateCreatures` as `hatching`).
 - `payout` never gives ammo the player cannot carry: it falls through to the next
   useful thing and ends at an armour shard. Chest items are ordinary pickups with
   `chest` set, counted once each in the level's item tally by `countsItem`.
@@ -731,15 +750,19 @@ seen from, with the door the player comes in by counting double. A mean of the
 doors points sideways at one of them, inside a Grub's cone, and a creature that
 sees the player on the first tick has not done anything the player could watch.
 `rooms/doorway.test.ts` holds that of the creatures that come for a player
-standing still in the first doorway within five seconds, more than two thirds were
-seen moving first. Changing the weight, a creature's cone or the routines moves it.
+standing still in the first doorway within five seconds of the door opening, which is
+after 0 and after 8 seconds in the hallway, more than two thirds were seen moving first. Changing the weight, a creature's cone or the routines moves it.
 
 **The bot and the sims play rooms.** `toFight` heads for the creatures of the
 locked fight, `toLoot` for a chest's items, `toDoorstep` for the seal when the
 exit is shut. `rooms/nolock.*.test.ts` watch every tick for a player locked in
 with nothing left to kill. `hold` and `still` stay in the start room, which is
 cleared, so they never lock anything; `runLevel`'s `doorway` option (and
-`--doorway` on the playtest) starts them in the first fight's doorway.
+`--doorway` on the playtest) starts them in the first fight's hallway and presses use.
+`rooms/audit.ts` plays floors and counts what the hallways must never allow;
+`hallway.outside.*.test.ts` and `hallway.mash.*.test.ts` hold it. The sim's pellets
+stop at walls as main.ts's do, or that count is of the sim's bug rather than the
+doors.
 
 **Creature spots are rolled per attempt.** A creature with `or` spots stands on
 one of them: `rollEntities(level, seed)` picks through `mulberry32`, and the

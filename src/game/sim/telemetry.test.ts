@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { generateLevelOne } from '../rooms/generate.ts'
 import e1m5 from '../world/levels/e1m5.ts'
 import { parseLevel } from '../world/level.ts'
 import { runLevel } from './run.ts'
@@ -22,6 +23,22 @@ describe('what woke each creature', () => {
       ['called', 'grub'],
       ['called', 'grub'],
     ])
+  })
+})
+
+describe('what woke the creatures of a room that was opened', () => {
+  // Opening a room wakes all of it once one creature notices. The creature that noticed saw the
+  // player; the others were woken by the room. On floor 11, a player standing still in the first
+  // doorway is noticed by one creature and the room wakes two more.
+  it('names the one that saw the player and the two the room woke', () => {
+    const run = runLevel(generateLevelOne(11).source, {
+      player: 'still',
+      seed: 11,
+      doorway: true,
+      seconds: 25,
+    })
+    const causes = run.creatures.flatMap((c) => (c.hunt ? [c.hunt.cause] : [])).sort()
+    expect(causes).toEqual(['room', 'room', 'saw'])
   })
 })
 

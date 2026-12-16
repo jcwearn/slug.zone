@@ -1,16 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { brineEnemy, hitEnemy, spawnEnemy, type Enemy } from '../enemies/enemy.ts'
-import { explode } from '../weapons/blast.ts'
-import { cut } from '../weapons/melee.ts'
-import { WEAPONS } from '../weapons/definitions.ts'
+import { hitEnemy, spawnEnemy, type Enemy } from '../enemies/enemy.ts'
 import { isUnaware } from '../enemies/fsm.ts'
 import { createHealth } from '../player/health.ts'
 import { createArsenal } from '../weapons/arsenal.ts'
 import { PERKS } from '../weapons/perks.ts'
-import { tickDoors, type Door } from '../world/doors.ts'
+import { tickDoors, tryOpen, type Door } from '../world/doors.ts'
+import { GATE, PLAYER_RADIUS } from '../engine/collision.ts'
 import { parseLevel } from '../world/level.ts'
 import type { RoomPlan } from '../world/types.ts'
-import { advance, createSim, roomsContext, shoot, type SimWorld } from '../sim/world.ts'
+import { advance, createSim, roomsContext, type SimWorld } from '../sim/world.ts'
 import type { Action } from '../engine/input.ts'
 
 const NONE = new Set<Action>()
@@ -23,9 +21,9 @@ import { ChestViews } from './views.ts'
 import { reachableAlive } from './stuck.ts'
 import {
   BUBBLE_SECONDS,
-  CLEAR_OF_DOOR,
   WAVE_DISTANCE,
-  blockedBy,
+  enterRoom,
+  roomDoor,
   chestFacing,
   chestSpots,
   creaturesLeft,
@@ -64,7 +62,7 @@ function tick(world: SimWorld, seconds: number): RoomEvent[] {
   const events: RoomEvent[] = []
   for (let t = 0; t < seconds; t += DT) {
     events.push(...tickRooms(world.rooms!, roomsContext(world), DT))
-    tickDoors(world.doors, world.level, DT, blockedBy(world.enemies, world.player))
+    tickDoors(world.doors, world.level, DT)
   }
   return events
 }
@@ -74,13 +72,6 @@ const doorsOf = (world: SimWorld, room: RoomPlan): Door[] =>
     const at = world.level.plan!.doors[i]
     return world.doors.find((d) => d.x === at.x && d.z === at.z)!
   })
-
-const openAll = (doors: Door[]) => {
-  for (const door of doors) {
-    door.phase = 'open'
-    door.openness = 1
-  }
-}
 
 /** The floor cell of a room farthest from any of its doorways, as a point to stand on. */
 function middleOf(world: SimWorld, room: RoomPlan): { x: number; z: number } {
@@ -112,101 +103,183 @@ function empty(world: SimWorld, room: number): void {
   for (const e of occupants(world.rooms!, world.enemies, room)) e.mind.state = 'dead'
 }
 
-describe('a room locks when the player is clear of its doorways', () => {
-  it('shuts every door of it, and only then', () => {
+/**
+ * Opens a door of `room` the way the player does: standing inside its hallway, from the
+ * cleared room beside it, pressing use. Returns the plan door's index and its leaf.
+ */
+function enter(world: SimWorld, room: RoomPlan): { index: number; door: Door } {
+  const plan = world.level.plan!
+  const rooms = world.rooms!
+  const beside = (i: number) =>
+    plan.rooms[plan.doors[i].a === room.id ? plan.doors[i].b : plan.doors[i].a]
+  // From the start room where it borders, else from a neighbour taken to have been cleared.
+  const index = room.doors.find((i) => beside(i).role === 'start') ?? room.doors[0]
+  const spec = plan.doors[index]
+  if (rooms.state[beside(index).id] === 'waiting') rooms.state[beside(index).id] = 'cleared'
+  world.player.x = spec.x + 0.5
+  world.player.z = spec.z + 0.5
+  const events = enterRoom(rooms, roomsContext(world), spec)
+  expect(events).toEqual([{ kind: 'lock', room: room.id }])
+  return { index, door: world.doors.find((d) => d.x === spec.x && d.z === spec.z)! }
+}
+
+/** A room next to the start room, with creatures that move. */
+const nextToStart = (world: SimWorld) =>
+  world.level.plan!.rooms.find(
+    (r) =>
+      r.role === 'fight' &&
+      r.doors.some((i) => {
+        const spec = world.level.plan!.doors[i]
+        return world.level.plan!.rooms[spec.a === r.id ? spec.b : spec.a].role === 'start'
+      }),
+  )!
+
+const cellOfDoor = (world: SimWorld, door: Door) =>
+  world.level.cells[door.z * world.level.width + door.x]
+
+describe('a room is opened from inside its hallway', () => {
+  it('does nothing short of the hallway and opens it once the whole body is inside', () => {
     const world = floor(7)
-    const room = firstFight(world)
-    const doors = doorsOf(world, room)
-    openAll(doors)
-
-    // Just inside a doorway: nothing happens.
-    const door = world.level.plan!.doors[room.doors[0]]
-    const inside = middleOf(world, room)
-    const toward = { x: door.x + 0.5 - inside.x, z: door.z + 0.5 - inside.z }
-    const length = Math.hypot(toward.x, toward.z)
-    world.player.x = door.x + 0.5 - (toward.x / length) * (CLEAR_OF_DOOR - 0.1)
-    world.player.z = door.z + 0.5 - (toward.z / length) * (CLEAR_OF_DOOR - 0.1)
-    tick(world, 1)
-    expect(world.rooms!.state[room.id]).toBe('waiting')
-    expect(doors.every((d) => d.openness === 1)).toBe(true)
-
-    standIn(world, room)
-    tick(world, 3)
-    expect(world.rooms!.state[room.id]).toBe('locked')
-    expect(doors.every((d) => d.gate && d.phase === 'closed')).toBe(true)
+    const room = nextToStart(world)
+    const rooms = world.rooms!
+    const plan = world.level.plan!
+    const index = room.doors.find((i) => {
+      const spec = plan.doors[i]
+      return plan.rooms[spec.a === room.id ? spec.b : spec.a].role === 'start'
+    })!
+    const spec = plan.doors[index]
+    const hall = cellOfDoor(world, { x: spec.x, z: spec.z } as Door).hall!
+    // Walked back from the middle of the doorway toward the barred end, the way the player comes.
+    const at = (inside: number) => ({
+      x: spec.x + 0.5 - hall.dx * (0.5 - inside),
+      z: spec.z + 0.5 - hall.dz * (0.5 - inside),
+    })
+    expect(roomDoor(rooms, spec, at(0.1))).toBe('step')
+    expect(roomDoor(rooms, spec, at(GATE + PLAYER_RADIUS - 0.01))).toBe('step')
+    expect(roomDoor(rooms, spec, at(GATE + PLAYER_RADIUS + 0.01))).toBe('enter')
+    expect(roomDoor(rooms, spec, at(-0.2)), 'outside the doorway').toBe('step')
   })
-})
 
-describe('a gate never shuts on a body', () => {
-  it('waits for a creature standing in the doorway, then shuts once it has gone', () => {
+  it('shuts its bars at once, drops them in a quarter second, and only then lifts the door', () => {
     const world = floor(7)
-    const room = firstFight(world)
-    const doors = doorsOf(world, room)
-    openAll(doors)
-    const spec = world.level.plan!.doors[room.doors[0]]
+    const room = nextToStart(world)
+    const { door } = enter(world, room)
+    const cell = cellOfDoor(world, door)
+    let barsDownAt = -1
+    let doorUpAt = -1
+    for (let t = 0; t < 2; t += DT) {
+      tick(world, DT)
+      // Never both open on a room that is not cleared.
+      expect(cell.gateShut || cell.leafShut, `both open at ${t.toFixed(2)} s`).toBe(true)
+      if (t === 0) expect(cell.gateShut, 'bars not solid at once').toBe(true)
+      if (barsDownAt < 0 && door.bars >= 1) barsDownAt = t
+      if (doorUpAt < 0 && door.phase === 'open') doorUpAt = t
+      if (door.bars < 1) expect(door.openness, 'the door lifted before the bars were down').toBe(0)
+    }
+    expect(barsDownAt).toBeCloseTo(0.25, 1)
+    expect(doorUpAt).toBeCloseTo(0.25 + 1.1, 1)
+    expect(door.gate).toBe(true)
+  })
+
+  it('locks that room alone, and its creatures keep to their routines', () => {
+    const world = floor(7)
+    const room = nextToStart(world)
+    const rooms = world.rooms!
+    enter(world, room)
+    tick(world, 2)
+    expect(rooms.state[room.id]).toBe('locked')
+    expect(rooms.state.filter((s) => s === 'locked')).toHaveLength(1)
+    const inside = occupants(rooms, world.enemies, room.id).filter((e) => !e.def.rooted)
+    expect(inside.length).toBeGreaterThan(0)
+    for (const e of inside) expect(hunting(e), `${e.def.id} in ${e.mind.state}`).toBe(false)
+    expect(rooms.unaware[room.id]).toBe(true)
+  })
+
+  it('bars every other doorway of the room, each only once nothing stands in it', () => {
+    const world = floor(7)
+    const room = nextToStart(world)
+    const { door } = enter(world, room)
+    const others = doorsOf(world, room).filter((d) => d !== door)
+    expect(others.length).toBeGreaterThan(0)
+    const spec =
+      world.level.plan!.doors[
+        room.doors.find((i) => {
+          const at = world.level.plan!.doors[i]
+          return at.x === others[0].x && at.z === others[0].z
+        })!
+      ]
     const guest = world.enemies.find((e) => e.def.id === 'grub') ?? world.enemies[0]
     guest.x = spec.x + 0.5
     guest.z = spec.z + 0.5
     standIn(world, room)
 
-    tick(world, 4)
-    expect(world.rooms!.state[room.id]).toBe('locked')
-    expect(doors[0].openness, 'the leaf came down on the creature').toBe(1)
+    tick(world, 1)
+    expect(others[0].gate, 'bars came down on a creature').toBe(false)
+    expect(others.slice(1).every((d) => d.gate)).toBe(true)
 
     guest.x = middleOf(world, room).x
     guest.z = middleOf(world, room).z
-    tick(world, 3)
-    expect(doors[0].openness).toBe(0)
+    tick(world, 1)
+    expect(others.every((d) => d.gate && d.openness === 0)).toBe(true)
   })
 
-  it('stops a falling gate when something steps into the doorway', () => {
+  it('never lands bars on the player, who has stepped into the doorway of a barred room', () => {
     const world = floor(7)
-    const room = firstFight(world)
-    const doors = doorsOf(world, room)
-    openAll(doors)
-    standIn(world, room)
-    tick(world, 0.3)
-    const mid = doors[0].openness
-    expect(mid, 'the gate should be on its way down').toBeLessThan(1)
-    expect(mid).toBeGreaterThan(0)
-
-    const spec = world.level.plan!.doors[room.doors[0]]
-    const guest = world.enemies[0]
-    guest.x = spec.x + 0.5
-    guest.z = spec.z + 0.5
+    const room = nextToStart(world)
+    const { door } = enter(world, room)
+    const other = doorsOf(world, room).find((d) => d !== door)!
+    world.player.x = other.x + 0.5
+    world.player.z = other.z + 0.5
     tick(world, 2)
-    expect(doors[0].openness).toBe(mid)
+    expect(other.gate).toBe(false)
+    standIn(world, room)
+    tick(world, 0.2)
+    expect(other.gate).toBe(true)
   })
 
-  it('lifts its gates when the player is back in a room that is cleared, the fight still on', () => {
+  it('lifts every bar when the room is cleared, and the door it was opened by stays open', () => {
     const world = floor(7)
-    const room = firstFight(world)
+    const room = nextToStart(world)
+    const { door } = enter(world, room)
     const doors = doorsOf(world, room)
-    openAll(doors)
     standIn(world, room)
     tick(world, 3)
     expect(doors.every((d) => d.gate)).toBe(true)
-
-    const start = world.level.plan!.rooms.find((r) => r.role === 'start')!
-    standIn(world, start)
-    tick(world, 3)
-    expect(world.rooms!.state[room.id]).toBe('locked')
-    expect(doors.every((d) => !d.gate && d.phase === 'open')).toBe(true)
-  })
-
-  it('lifts its gates when the room is cleared', () => {
-    const world = floor(7)
-    const room = firstFight(world)
-    const doors = doorsOf(world, room)
-    openAll(doors)
-    standIn(world, room)
-    tick(world, 3)
-    expect(doors.every((d) => d.gate)).toBe(true)
+    expect(door.phase).toBe('open')
 
     empty(world, room.id)
     tick(world, 3)
     expect(world.rooms!.state[room.id]).toBe('cleared')
-    expect(doors.every((d) => !d.gate && d.phase === 'open')).toBe(true)
+    expect(doors.every((d) => !d.gate && d.bars === 0)).toBe(true)
+    expect(door.phase, 'the opened door shut again').toBe('open')
+    for (const d of doors) expect(cellOfDoor(world, d).gateShut).toBe(false)
+  })
+
+  it('opens a door between two cleared rooms from either side, with no bars', () => {
+    const world = floor(7)
+    const room = nextToStart(world)
+    const rooms = world.rooms!
+    const { door } = enter(world, room)
+    standIn(world, room)
+    empty(world, room.id)
+    tick(world, 3)
+    const cell = cellOfDoor(world, door)
+    // Shut it again by hand, as a restart would have, and use it from each side.
+    door.phase = 'closed'
+    door.openness = 0
+    tick(world, DT)
+    const spec = world.level.plan!.doors.find((d) => d.x === door.x && d.z === door.z)!
+    for (const side of [-1, 1]) {
+      door.phase = 'closed'
+      door.openness = 0
+      world.player.x = spec.x + 0.5 + cell.hall!.dx * side * 0.5
+      world.player.z = spec.z + 0.5 + cell.hall!.dz * side * 0.5
+      expect(roomDoor(rooms, spec, world.player)).toBeNull()
+      expect(tryOpen(world.doors, door.x, door.z, world.keys).outcome).toBe('opened')
+      tick(world, 2)
+      expect(door.gate).toBe(false)
+      expect(door.phase).toBe('open')
+    }
   })
 })
 
@@ -214,7 +287,7 @@ describe('a creature counts for the room it stands in', () => {
   it('keeps a room from clearing while a hatchling of its clutch lives in it', () => {
     const world = floor(7)
     const room = firstFight(world)
-    openAll(doorsOf(world, room))
+    enter(world, room)
     standIn(world, room)
     tick(world, 1)
     empty(world, room.id)
@@ -256,36 +329,10 @@ describe('a creature counts for the room it stands in', () => {
   })
 })
 
-describe('shooting in from a doorway', () => {
-  it('brings the room out and locks both rooms as one fight, leaving the door between them open', () => {
-    const world = floor(7)
-    const room = firstFight(world)
-    const index = room.doors[0]
-    const spec = world.level.plan!.doors[index]
-    const door = world.doors.find((d) => d.x === spec.x && d.z === spec.z)!
-    openAll([door])
-    world.player.x = spec.x + 0.5
-    world.player.z = spec.z + 0.5
-
-    shotFired(world.rooms!, roomsContext(world))
-    const { state, group } = world.rooms!
-    expect(state[spec.a]).toBe('locked')
-    expect(state[spec.b]).toBe('locked')
-    expect(group[spec.a]).toBe(group[spec.b])
-    for (const e of occupants(world.rooms!, world.enemies, room.id)) expect(e.area).toBeNull()
-
-    // Back in the room, the gates round the two rooms fall, but not the door between them.
-    standIn(world, room)
-    tick(world, 3)
-    expect(door.gate).toBe(false)
-    expect(door.openness).toBe(1)
-  })
-})
-
 describe('the second wave', () => {
   it('starts when one creature is left, bubbles 1.2 s, and climbs out at least 3.5 cells away', () => {
     const { world, room } = waveFloor()
-    openAll(doorsOf(world, room))
+    enter(world, room)
     standIn(world, room)
     tick(world, 1)
     const inside = occupants(world.rooms!, world.enemies, room.id)
@@ -330,7 +377,7 @@ describe('the second wave', () => {
 
   it('keeps the room from clearing until the wave has come and been killed', () => {
     const { world, room } = waveFloor()
-    openAll(doorsOf(world, room))
+    enter(world, room)
     standIn(world, room)
     tick(world, 1)
     empty(world, room.id)
@@ -384,7 +431,7 @@ function dozing(world: SimWorld, room: number): void {
 describe('what a lock, a shot and the told rule do to the creatures', () => {
   it('sets every creature of a room hunting when its gates drop, whatever it was doing', () => {
     const { world, room } = crowdFloor()
-    openAll(doorsOf(world, room))
+    enter(world, room)
     dozing(world, room.id)
     standIn(world, room)
     tick(world, DT * 2)
@@ -398,7 +445,7 @@ describe('what a lock, a shot and the told rule do to the creatures', () => {
 
   it('does not send a creature of a locked room home', () => {
     const { world, room } = crowdFloor()
-    openAll(doorsOf(world, room))
+    enter(world, room)
     standIn(world, room)
     tick(world, DT * 2)
     const e = occupants(world.rooms!, world.enemies, room.id).find((c) => !c.def.rooted)!
@@ -409,23 +456,46 @@ describe('what a lock, a shot and the told rule do to the creatures', () => {
     }
   })
 
-  it('brings the whole room out for a shot from the doorway, however far and asleep', () => {
-    const { world, room } = crowdFloor()
-    const spec = world.level.plan!.doors[room.doors[0]]
-    const door = world.doors.find((d) => d.x === spec.x && d.z === spec.z)!
-    openAll([door])
-    dozing(world, room.id)
-    world.player.x = spec.x + 0.5
-    world.player.z = spec.z + 0.5
-    shotFired(world.rooms!, roomsContext(world))
-    const inside = occupants(world.rooms!, world.enemies, room.id).filter((e) => !e.def.rooted)
-    expect(inside.length).toBeGreaterThan(1)
-    for (const e of inside) expect(hunting(e), `${e.def.id} in ${e.mind.state}`).toBe(true)
+  it('leaves them to their routines until one of the four things wakes them, then sets all hunting', () => {
+    const wakes: [string, (world: SimWorld, room: RoomPlan) => void][] = [
+      ['the player steps clear of the hallway', (world, room) => standIn(world, room)],
+      [
+        'the player fires from the hallway',
+        (world) => shotFired(world.rooms!, roomsContext(world)),
+      ],
+      [
+        'one is hurt',
+        (world, room) => {
+          const e = occupants(world.rooms!, world.enemies, room.id).find((c) => !c.def.rooted)!
+          hitEnemy(e, 1, 0, world.player.x, world.player.z, world.rng)
+        },
+      ],
+      [
+        'one notices the player',
+        (world, room) => {
+          occupants(world.rooms!, world.enemies, room.id).find((c) => !c.def.rooted)!.mind.noticed =
+            true
+        },
+      ],
+    ]
+    for (const [cause, wake] of wakes) {
+      const { world, room } = crowdFloor()
+      enter(world, room)
+      dozing(world, room.id)
+      tick(world, 1)
+      const inside = occupants(world.rooms!, world.enemies, room.id).filter((e) => !e.def.rooted)
+      expect(inside.length).toBeGreaterThan(1)
+      for (const e of inside) expect(hunting(e), `${cause}: ${e.def.id} woke early`).toBe(false)
+      wake(world, room)
+      tick(world, DT * 2)
+      for (const e of inside)
+        expect(hunting(e), `${cause}: ${e.def.id} in ${e.mind.state}`).toBe(true)
+    }
   })
 
   it('tells the last two where the player is, so none is left to hunt for', () => {
     const { world, room } = crowdFloor()
-    openAll(doorsOf(world, room))
+    enter(world, room)
     standIn(world, room)
     tick(world, DT * 2)
     const live = occupants(world.rooms!, world.enemies, room.id).filter((e) => !e.def.rooted)
@@ -441,71 +511,6 @@ describe('what a lock, a shot and the told rule do to the creatures', () => {
   })
 })
 
-describe('a fight across two rooms', () => {
-  it('starts the second wave only when one creature is left in both rooms together', () => {
-    const { world, room } = waveFloor()
-    const index = room.doors[0]
-    const spec = world.level.plan!.doors[index]
-    const other = world.level.plan!.rooms[spec.a === room.id ? spec.b : spec.a]
-    const door = world.doors.find((d) => d.x === spec.x && d.z === spec.z)!
-    openAll([door])
-    world.player.x = spec.x + 0.5
-    world.player.z = spec.z + 0.5
-    shotFired(world.rooms!, roomsContext(world))
-    standIn(world, room)
-    tick(world, DT * 2)
-
-    const mine = occupants(world.rooms!, world.enemies, room.id)
-    const at = middleOf(world, other)
-    for (const e of mine.slice(1)) {
-      e.x = at.x
-      e.z = at.z
-    }
-    const quiet = tick(world, 1)
-    expect(occupants(world.rooms!, world.enemies, room.id).length).toBe(1)
-    expect(
-      quiet.filter((e) => e.kind === 'bubble'),
-      'a wave started with the first still alive next door',
-    ).toEqual([])
-
-    for (const e of mine.slice(1)) e.mind.state = 'dead'
-    for (const e of occupants(world.rooms!, world.enemies, other.id)) e.mind.state = 'dead'
-    const lit = tick(world, 1)
-    expect(lit.filter((e) => e.kind === 'bubble').length).toBeGreaterThan(0)
-  })
-})
-
-describe('standing in the doorway between the rooms of one fight', () => {
-  it('keeps the outer gates down, the count up and the clutch hatching', () => {
-    const { world, room } = waveFloor()
-    const spec = world.level.plan!.doors[room.doors[0]]
-    const other = world.level.plan!.rooms[spec.a === room.id ? spec.b : spec.a]
-    const between = world.doors.find((d) => d.x === spec.x && d.z === spec.z)!
-    for (const r of [room, other]) openAll(doorsOf(world, r))
-    world.player.x = spec.x + 0.5
-    world.player.z = spec.z + 0.5
-    shotFired(world.rooms!, roomsContext(world))
-    standIn(world, room)
-    tick(world, 2)
-    const outer = [...doorsOf(world, room), ...doorsOf(world, other)].filter((d) => d !== between)
-    expect(outer.some((d) => d.gate)).toBe(true)
-    const shut = outer.filter((d) => d.gate)
-
-    world.player.x = spec.x + 0.5
-    world.player.z = spec.z + 0.5
-    tick(world, 1)
-    expect(world.rooms!.here).toBe(-1)
-    for (const d of shut) expect(d.gate, 'a gate lifted with the player in the doorway').toBe(true)
-    expect(creaturesLeft(world.rooms!, world.enemies)).not.toBeNull()
-
-    const nest = spawnEnemy('clutch', 0, 0)
-    const at = middleOf(world, other)
-    nest.x = at.x
-    nest.z = at.z
-    expect(hatchesHere(world.rooms!)(nest)).toBe(true)
-  })
-})
-
 describe('the count under the arms', () => {
   it('shows nothing outside a fight and what is left, wave included, inside one', () => {
     const { world, room } = waveFloor()
@@ -514,7 +519,7 @@ describe('the count under the arms', () => {
     tick(world, DT * 2)
     expect(creaturesLeft(world.rooms!, world.enemies)).toBeNull()
 
-    openAll(doorsOf(world, room))
+    enter(world, room)
     standIn(world, room)
     tick(world, DT * 2)
     expect(creaturesLeft(world.rooms!, world.enemies)).toBe(room.first.length + room.second.length)
@@ -743,7 +748,7 @@ describe('where an opened chest holds its items', () => {
     for (const [offset, expected] of sides) {
       const world = floor(7)
       const target = world.level.plan!.rooms.find((r) => r.role === 'fight' && r.chest && r.reward)!
-      openAll(doorsOf(world, target))
+      enter(world, target)
       standIn(world, target)
       tick(world, 3)
       world.player.x = target.chest!.x + 0.5 + offset.x
@@ -770,7 +775,7 @@ describe('a perk chest', () => {
     )!
     configure(world)
     const before = world.pickups.filter((p) => p.def.id === 'perk').length
-    openAll(doorsOf(world, target))
+    enter(world, target)
     standIn(world, target)
     tick(world, 3)
     world.player.x = target.chest!.x + 0.5
@@ -824,28 +829,34 @@ describe('a perk chest', () => {
 })
 
 describe('a clutch', () => {
-  it('hatches only for a player in its own room', () => {
+  it('hatches only for a player in its own, awake, locked room', () => {
     const world = floor(7)
     const rooms = world.rooms!
+    const room = nextToStart(world)
     const nest = spawnEnemy('clutch', 0, 0)
-    const room = world.level.plan!.rooms.find((r) => r.role === 'fight')!
     const at = middleOf(world, room)
     nest.x = at.x
     nest.z = at.z
-    const other = world.level.plan!.rooms.find((r) => r.id !== room.id)!
+    expect(hatchesHere(rooms)(nest), 'hatched for a room nobody has opened').toBe(false)
 
-    rooms.here = room.id
+    enter(world, room)
+    tick(world, DT)
+    expect(hatchesHere(rooms)(nest), 'hatched before the room was awake').toBe(false)
+    standIn(world, room)
+    tick(world, DT)
     expect(hatchesHere(rooms)(nest)).toBe(true)
-    rooms.here = other.id
-    expect(hatchesHere(rooms)(nest)).toBe(false)
-    rooms.here = -1
-    expect(hatchesHere(rooms)(nest)).toBe(false)
+
+    const other = world.level.plan!.rooms.find((r) => r.id !== room.id && r.role === 'fight')!
+    const elsewhere = middleOf(world, other)
+    nest.x = elsewhere.x
+    nest.z = elsewhere.z
+    expect(hatchesHere(rooms)(nest), 'hatched in another room').toBe(false)
   })
 })
 
-describe('a hit from outside the room', () => {
-  /** A floor with a creature-holding room two doors from the start, and the room between. */
-  function twoAway(): { world: SimWorld; far: RoomPlan; between: RoomPlan } {
+describe('a room the player has not opened', () => {
+  /** A floor with a creature-holding room two doors from the start. */
+  function twoAway(): { world: SimWorld; far: RoomPlan } {
     for (let seed = 1; seed < 200; seed++) {
       const world = floor(seed)
       const plan = world.level.plan!
@@ -862,7 +873,7 @@ describe('a hit from outside the room', () => {
             far.role === 'fight' &&
             occupants(world.rooms!, world.enemies, f).length > 0
           ) {
-            return { world, far, between: plan.rooms[m] }
+            return { world, far }
           }
         }
       }
@@ -871,212 +882,6 @@ describe('a hit from outside the room', () => {
   }
 
   const startOf = (world: SimWorld) => world.level.plan!.rooms.find((r) => r.role === 'start')!
-  const target = (world: SimWorld, room: RoomPlan) =>
-    occupants(world.rooms!, world.enemies, room.id).find((e) => !e.def.rooted)!
-  const hurt = {
-    bullet: (e: Enemy, w: SimWorld) => hitEnemy(e, 1, 0, w.player.x, w.player.z, w.rng),
-    droplet: (e: Enemy, w: SimWorld) => brineEnemy(e, 1, w.player.x, w.player.z),
-    block: (e: Enemy, w: SimWorld) => explode(WEAPONS.saltlick, w.level, e.x, e.z, [e], w.rng),
-  }
-
-  for (const [kind, hit] of Object.entries(hurt)) {
-    it(`a ${kind} from the room next door starts the fight and locks both rooms`, () => {
-      const { world, far, between } = twoAway()
-      const rooms = world.rooms!
-      standIn(world, between)
-      openAll(doorsOf(world, between))
-      openAll(doorsOf(world, far))
-      dozing(world, far.id)
-      const e = target(world, far)
-      hit(e, world)
-      tick(world, DT * 3)
-      expect(rooms.state[far.id]).toBe('locked')
-      expect(rooms.state[between.id]).toBe('locked')
-      expect(rooms.group[far.id]).toBe(rooms.group[between.id])
-      for (const o of occupants(rooms, world.enemies, far.id).filter((x) => !x.def.rooted)) {
-        expect(hunting(o), `${o.def.id} in ${o.mind.state}`).toBe(true)
-      }
-    })
-  }
-
-  it('a hit from two rooms away locks the room between too, so no gate shuts the player in with nothing to kill', () => {
-    const { world, far, between } = twoAway()
-    const rooms = world.rooms!
-    standIn(world, startOf(world))
-    openAll(doorsOf(world, between))
-    openAll(doorsOf(world, far))
-    hitEnemy(target(world, far), 1, 0, world.player.x, world.player.z, world.rng)
-    tick(world, DT * 3)
-    expect(rooms.state[between.id]).toBe('locked')
-    expect(rooms.state[far.id]).toBe('locked')
-    expect(rooms.group[startOf(world).id]).toBe(rooms.group[far.id])
-  })
-
-  /** Put a creature of `far` just inside its door and the player facing it from `outside`'s side. */
-  function faceAcross(world: SimWorld, far: RoomPlan, outside: RoomPlan): Enemy {
-    const plan = world.level.plan!
-    const spec = plan.doors.find(
-      (d) => [d.a, d.b].includes(far.id) && [d.a, d.b].includes(outside.id),
-    )!
-    const at = (x: number, z: number) => world.rooms!.roomAt[z * world.level.width + x]
-    const [dx, dz] = [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ].find(([x, z]) => at(spec.x + x, spec.z + z) === far.id)!
-    const e = target(world, far)
-    e.x = spec.x + dx + 0.5
-    e.z = spec.z + dz + 0.5
-    world.player.x = spec.x - dx + 0.5
-    world.player.z = spec.z - dz + 0.5
-    world.player.yaw = Math.atan2(-dx, -dz)
-    world.player.pitch = 0
-    return e
-  }
-
-  it('a salt saw cut on a creature in a room not yet entered starts its fight, like any other hit', () => {
-    const { world, far, between } = twoAway()
-    faceAcross(world, far, between)
-    openAll(doorsOf(world, between))
-    openAll(doorsOf(world, far))
-    const prey = target(world, far)
-    const { player } = world
-    // Doors open the grid's cells on a tick, and a cut needs a clear line through them.
-    tick(world, DT)
-    // Arm's length: the saw reaches one cell past the creature's own edge.
-    player.x = prey.x - Math.sin(player.yaw) * -0.9
-    player.z = prey.z - Math.cos(player.yaw) * -0.9
-    const cuts = cut(
-      WEAPONS.saltsaw,
-      world.level,
-      { x: player.x, z: player.z, yaw: player.yaw },
-      world.enemies,
-      world.rng,
-    )
-    expect(cuts.map((c) => c.enemy)).toContain(prey)
-    tick(world, DT * 3)
-    expect(world.rooms!.state[far.id]).toBe('locked')
-  })
-
-  it('a real droplet that lands ticks after it was thrown starts the fight in the headless tick', () => {
-    const { world, far, between } = twoAway()
-    faceAcross(world, far, between)
-    openAll(doorsOf(world, between))
-    openAll(doorsOf(world, far))
-    world.arsenal.owned.add('icemelter')
-    world.arsenal.ammo.brine = 100
-    world.arsenal.current = 'icemelter'
-    expect(shoot(world, { autoAim: true })).toBe(true)
-    expect(world.rooms!.state[far.id]).toBe('waiting')
-    for (let i = 0; i < 120 && world.rooms!.state[far.id] === 'waiting'; i++) advance(world, none)
-    expect(world.rooms!.state[far.id]).toBe('locked')
-  })
-
-  it('a hit from a doorway between two cleared rooms locks both sides, so the outer gates drop and the count holds', () => {
-    const { world, far, between } = twoAway()
-    const rooms = world.rooms!
-    const start = startOf(world)
-    rooms.state[between.id] = 'cleared'
-    const spec = world.level.plan!.doors.find(
-      (d) => [d.a, d.b].includes(start.id) && [d.a, d.b].includes(between.id),
-    )!
-    openAll(doorsOf(world, start))
-    openAll(doorsOf(world, between))
-    openAll(doorsOf(world, far))
-    world.player.x = spec.x + 0.5
-    world.player.z = spec.z + 0.5
-    hitEnemy(target(world, far), 1, 0, world.player.x, world.player.z, world.rng)
-    tick(world, DT * 3)
-    for (const r of [start.id, between.id, far.id]) expect(rooms.state[r]).toBe('locked')
-    standIn(world, start)
-    tick(world, 1)
-    expect(rooms.fight).toBe(rooms.group[far.id])
-    expect(creaturesLeft(rooms, world.enemies)).toBeGreaterThan(0)
-    const shut = world.doors.filter((d) => d.gate)
-    expect(shut.length).toBeGreaterThan(0)
-  })
-
-  it('does not follow a door that is shut, so a loop never wakes a room the shot did not cross', () => {
-    const { world, far, between } = twoAway()
-    const rooms = world.rooms!
-    const start = startOf(world)
-    const plan = world.level.plan!
-    // Join the start straight to `far` through a door that stays shut.
-    plan.doors.push({ ...plan.doors[0], a: start.id, b: far.id, x: -5, z: -5 })
-    start.doors.push(plan.doors.length - 1)
-    far.doors.push(plan.doors.length - 1)
-    world.doors.push({
-      ...world.doors[0],
-      x: -5,
-      z: -5,
-      phase: 'closed',
-      raise: false,
-      gate: false,
-    })
-    standIn(world, start)
-    openAll(doorsOf(world, between))
-    openAll(doorsOf(world, far).filter((d) => d.x !== -5))
-    hitEnemy(target(world, far), 1, 0, world.player.x, world.player.z, world.rng)
-    tick(world, DT * 3)
-    expect(rooms.state[between.id]).toBe('locked')
-  })
-
-  it('starts nothing when no open way leads to the hurt creature, and not later when a door opens', () => {
-    const { world, between } = twoAway()
-    const rooms = world.rooms!
-    standIn(world, startOf(world))
-    const e = target(world, between)
-    hitEnemy(e, 1, 0, world.player.x, world.player.z, world.rng)
-    tick(world, DT * 3)
-    expect(rooms.state[between.id]).toBe('waiting')
-    openAll(doorsOf(world, between))
-    tick(world, DT * 3)
-    expect(rooms.state[between.id], 'an old wound started the fight').toBe('waiting')
-    hitEnemy(e, 1, 0, world.player.x, world.player.z, world.rng)
-    tick(world, DT * 3)
-    expect(rooms.state[between.id]).toBe('locked')
-  })
-
-  /** The player half a cell inside `room`, by its doorway to `other`. */
-  function justInside(world: SimWorld, room: RoomPlan, other: RoomPlan): void {
-    const spec = world.level.plan!.doors.find(
-      (d) => [d.a, d.b].includes(room.id) && [d.a, d.b].includes(other.id),
-    )!
-    const at = (x: number, z: number) => world.rooms!.roomAt[z * world.level.width + x]
-    const [dx, dz] = [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ].find(([x, z]) => at(spec.x + x, spec.z + z) === room.id)!
-    world.player.x = spec.x + 0.5 + dx * 0.6
-    world.player.z = spec.z + 0.5 + dz * 0.6
-  }
-
-  it('a hit from just inside a doorway locks the room beyond it, when that door is open', () => {
-    const { world, far, between } = twoAway()
-    const start = startOf(world)
-    openAll(doorsOf(world, between))
-    justInside(world, between, start)
-    hitEnemy(target(world, far), 1, 0, world.player.x, world.player.z, world.rng)
-    tick(world, DT * 3)
-    expect(world.rooms!.state[start.id]).toBe('locked')
-  })
-
-  it('a hit from beside a shut door leaves the room behind it alone', () => {
-    const { world, far, between } = twoAway()
-    const start = startOf(world)
-    const toStart = world.level.plan!.doors.findIndex(
-      (d) => [d.a, d.b].includes(start.id) && [d.a, d.b].includes(between.id),
-    )
-    openAll(doorsOf(world, between).filter((_, k) => between.doors[k] !== toStart))
-    justInside(world, between, start)
-    hitEnemy(target(world, far), 1, 0, world.player.x, world.player.z, world.rng)
-    tick(world, DT * 3)
-    expect(world.rooms!.state[far.id]).toBe('locked')
-    expect(world.rooms!.state[start.id]).not.toBe('locked')
-  })
 
   it('counts no creature the player cannot reach in a fight', () => {
     const { world, far } = twoAway()
@@ -1096,5 +901,15 @@ describe('a hit from outside the room', () => {
     standIn(world, startOf(world))
     tick(world, DT * 3)
     expect(world.rooms!.state[far.id]).toBe('waiting')
+  })
+})
+
+describe('the exit seal hallway', () => {
+  it('counts for the exit room, so a creature standing in it keeps that room from clearing', () => {
+    const world = floor(7)
+    const seal = world.level.cells.find((c) => c.door?.seal)!
+    const grub = spawnEnemy('grub', seal.x + 0.5, seal.z + 0.5)
+    const rooms = world.rooms!
+    expect(occupants(rooms, [grub], world.level.plan!.exit)).toEqual([grub])
   })
 })

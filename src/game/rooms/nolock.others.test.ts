@@ -11,7 +11,6 @@ it('never leaves the explorer locked in with nothing to kill', () => {
 }, 900_000)
 
 it('never leaves a player shooting from the first doorway locked in with nothing to kill', () => {
-  // Both rooms lock as one fight, so the door between them stays open.
   const problems = Array.from({ length: 150 }, (_, i) => stuck('hold', i + 1, 90, true)).filter(
     Boolean,
   )

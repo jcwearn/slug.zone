@@ -89,6 +89,8 @@ export type PlaytestState = ReturnType<typeof playtestState>
 
 export function exposePlaytest(read: () => LiveGame): void {
   Object.defineProperty(window, 'slugPlaytest', {
-    value: Object.freeze({ state: () => playtestState(read()) }),
+    value: Object.freeze({
+      state: () => playtestState(read()),
+    }),
   })
 }

@@ -1,13 +1,14 @@
 import { spawnEnemy, tell, type Enemy } from '../enemies/enemy.ts'
 import { isAlive, rouse } from '../enemies/fsm.ts'
 import { cellOf } from '../enemies/paths.ts'
+import { GATE, PLAYER_RADIUS } from '../engine/collision.ts'
 import { ITEMS } from '../pickups/definitions.ts'
 import type { Pickup } from '../pickups/pickups.ts'
 import type { PlayerHealth } from '../player/health.ts'
 import type { Arsenal } from '../weapons/arsenal.ts'
 import { available } from '../weapons/perks.ts'
-import { dropGate, liftGate, type Door } from '../world/doors.ts'
-import type { Level } from '../world/level.ts'
+import type { Door } from '../world/doors.ts'
+import type { Cell, Level } from '../world/level.ts'
 import type { Reward, Spot } from '../world/types.ts'
 
 /**
@@ -16,6 +17,13 @@ import type { Reward, Spot } from '../world/types.ts'
  * The game, the level bot and the playtest all run `tickRooms` once a tick
  * after the creatures have moved, so what is measured is what is played.
  * Sounds, bubbles and the chest's picture are the caller's, from the events.
+ *
+ * A doorway between rooms is a short hallway: iron bars at the end the player
+ * reaches first and a thin door at the far end (`Cell.hall`). A room is
+ * opened from inside its hallway, pressing use: the bars are solid at once,
+ * fall behind the player, and only then does the door lift. The room is then
+ * locked, alone, and its creatures keep to their routines until the player
+ * gives them cause (`wake`). Nothing outside a room can reach it.
  *
  * Who counts: a creature counts for the room it stands in. A creature in a
  * doorway counts for both rooms either side. The first version of this kept
@@ -46,7 +54,7 @@ export interface Rooms {
   /** Which plan door stands on each cell, or -1. */
   doorAt: Int16Array
   state: RoomState[]
-  /** Rooms locked in one fight share a number; -1 when not locked. */
+  /** The number of the fight a locked room is in, one room each; -1 when not locked. */
   group: number[]
   /** The second wave has come, or there is none. */
   released: boolean[]
@@ -66,13 +74,10 @@ export interface Rooms {
   clock: number
   /** The room the player is in: -1 in a doorway or a wall. */
   here: number
-  /**
-   * The locked fight the player is in, by group, or -1. A doorway between two
-   * rooms of one fight is inside it: standing there must not lift the gates.
-   */
+  /** The locked fight the player is in, by group, or -1. The hallway of a locked room is in it. */
   fight: number
-  /** The health and brine each hurt creature last showed, so a hit is told from an old wound. */
-  hurt: Map<Enemy, { hp: number; brine: number }>
+  /** Locked, and its creatures not yet told: they keep their routines until `wake`. */
+  unaware: boolean[]
 }
 
 export function createRooms(level: Level): Rooms | null {
@@ -85,7 +90,7 @@ export function createRooms(level: Level): Rooms | null {
     doorAt[door.z * level.width + door.x] = i
   })
   const n = plan.rooms.length
-  return {
+  const rooms: Rooms = {
     level,
     roomAt,
     doorAt,
@@ -103,8 +108,24 @@ export function createRooms(level: Level): Rooms | null {
     clock: 0,
     here: -1,
     fight: -1,
-    hurt: new Map(),
+    unaware: Array(n).fill(false),
   }
+  // The level is parsed once and may be played again: start every doorway as a fresh one.
+  for (const door of plan.doors) {
+    const cell = level.cells[door.z * level.width + door.x]
+    cell.hall = undefined
+    cell.open = undefined
+  }
+  for (const cell of level.cells) if (cell.door?.seal) cell.hall = undefined
+  orient(rooms, plan.start)
+  for (const cell of level.cells) {
+    if (!cell.door?.seal) continue
+    hang(level, roomAt, cell, (r) => r >= 0)
+    // The seal's hallway belongs to the exit room: a body standing in it is
+    // counted there, or the room could clear with a creature still alive in it.
+    roomAt[cell.z * level.width + cell.x] = plan.exit
+  }
+  return rooms
 }
 
 export type RoomEvent =
@@ -166,7 +187,7 @@ export const fightNow = (rooms: Rooms): number[] =>
     ? []
     : rooms.level.plan!.rooms.map((r) => r.id).filter((r) => rooms.group[r] === rooms.fight)
 
-/** The group of the locked fight at the player's feet: their room's, or the doorway joining two rooms of one. */
+/** The group of the locked fight at the player's feet: their room's, or the hallway of a locked room. */
 function fightAtFeet(rooms: Rooms, x: number, z: number): number {
   const cell = cellOf(rooms.level, x, z)
   const room = rooms.roomAt[cell]
@@ -174,8 +195,8 @@ function fightAtFeet(rooms: Rooms, x: number, z: number): number {
   const door = rooms.doorAt[cell]
   if (door < 0) return -1
   const { a, b } = rooms.level.plan!.doors[door]
-  const joined = rooms.state[a] === 'locked' && rooms.group[a] === rooms.group[b]
-  return joined ? rooms.group[a] : -1
+  if (rooms.state[a] === 'locked') return rooms.group[a]
+  return rooms.state[b] === 'locked' ? rooms.group[b] : -1
 }
 
 /** Creatures alive in any of these rooms, each counted once. */
@@ -230,120 +251,128 @@ export function bodyInDoorway(
   )
 }
 
-function lock(rooms: Rooms, ctx: RoomsContext, list: number[], events: RoomEvent[]): void {
-  // One fight: whatever group any of them was already in comes in too.
-  const join = new Set(list)
-  for (const [i, g] of rooms.group.entries()) {
-    if (g >= 0 && list.some((r) => rooms.group[r] === g)) join.add(i)
-  }
-  const id = rooms.nextGroup++
-  for (const room of join) {
-    const was = rooms.state[room]
-    rooms.state[room] = 'locked'
-    rooms.group[room] = id
-    if (was !== 'locked') {
-      rooms.since[room] = 0
-      events.push({ kind: 'lock', room })
-      // The gate's clang ends whatever they were doing: routines, sleep, a walk home.
-      for (const e of occupants(rooms, ctx.enemies, room)) hunt(e, ctx.player.x, ctx.player.z)
-    }
-  }
+/** A shot, hit or miss, tells the room the player has opened that they are there. */
+export function shotFired(rooms: Rooms, ctx: RoomsContext): RoomEvent[] {
+  for (const r of fightNow(rooms)) wake(rooms, ctx, r)
+  return []
 }
 
 /**
- * The player has fired. Standing in a doorway, that brings out whatever the
- * room beyond had waiting and shuts both rooms in one fight; the gates round
- * the two fall on the next tick, each one only once nothing stands in its
- * doorway.
+ * How far into a hallway, from its barred end, the player's middle must be for the bars to fall
+ * behind their whole body: the bars' depth and a body's radius.
  */
-export function shotFired(rooms: Rooms, ctx: RoomsContext): RoomEvent[] {
-  const events: RoomEvent[] = []
-  const door = rooms.doorAt[cellOf(rooms.level, ctx.player.x, ctx.player.z)]
-  if (door < 0) return events
-  const { a, b } = rooms.level.plan!.doors[door]
-  const open = gateOf(rooms, ctx.doors, door)
-  if (!open || open.phase === 'closed' || open.gate) return events
-  // Two cleared rooms have nothing to bring out.
-  if (rooms.state[a] === 'cleared' && rooms.state[b] === 'cleared') return events
-  start(rooms, ctx, [a, b], events)
-  return events
+export const INSIDE = GATE + PLAYER_RADIUS
+
+const SIDES = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+] as const
+
+/** The unit step from the neighbour of `cell` that `from` accepts, through it, to the far end of its hallway. */
+function hallFrom(
+  level: Level,
+  roomAt: Int16Array,
+  cell: Cell,
+  from: (room: number) => boolean,
+): { dx: number; dz: number } {
+  const [dx, dz] = SIDES.find(([sx, sz]) =>
+    from(roomAt[(cell.z - sz) * level.width + cell.x - sx]),
+  )!
+  return { dx, dz }
 }
 
-/** Brings out whatever waits in these rooms and locks them, with their neighbours in the fight, as one. */
-function start(rooms: Rooms, ctx: RoomsContext, list: number[], events: RoomEvent[]): void {
-  for (const room of list) {
-    if (rooms.state[room] !== 'waiting') continue
-    // They may leave their own room to reach the player; the lock below sends them.
-    for (const e of occupants(rooms, ctx.enemies, room)) e.area = null
+/** Gives a doorway its hallway, with the bars at the end of whichever room `from` accepts. */
+function hang(level: Level, roomAt: Int16Array, cell: Cell, from: (room: number) => boolean): void {
+  if (cell.hall) return
+  cell.hall = hallFrom(level, roomAt, cell, from)
+  cell.leafShut = true
+  cell.gateShut = false
+}
+
+/**
+ * Gives each of a room's doorways that has no hallway yet one, with the bars at the room's own
+ * end. A doorway that has one keeps it, so whichever room is reached first sets it. Run for the
+ * start room at creation and for a room as `enterRoom` opens it.
+ */
+function orient(rooms: Rooms, room: number): void {
+  const plan = rooms.level.plan!
+  for (const i of plan.rooms[room].doors) {
+    const door = plan.doors[i]
+    hang(
+      rooms.level,
+      rooms.roomAt,
+      rooms.level.cells[door.z * rooms.level.width + door.x],
+      (r) => r === room,
+    )
   }
-  lock(rooms, ctx, list, events)
 }
 
-/** Whether a shot could cross this door: it stands open, or stood open when its gate fell. */
-function crossable(rooms: Rooms, ctx: RoomsContext, d: number): boolean {
-  const door = gateOf(rooms, ctx.doors, d)
-  return !!door && (door.phase !== 'closed' || door.raise)
+/** Whether the player stands wholly inside this doorway, clear of where its bars fall. */
+export function inHallway(
+  level: Level,
+  door: { x: number; z: number },
+  player: { x: number; z: number },
+): boolean {
+  const hall = level.cells[door.z * level.width + door.x].hall
+  if (!hall) return true
+  const x = player.x - door.x - 0.5
+  const z = player.z - door.z - 0.5
+  if (Math.abs(x) > 0.5 || Math.abs(z) > 0.5) return false
+  return x * hall.dx + z * hall.dz + 0.5 > INSIDE
 }
 
-/** The rooms to cross from where the player stands to `target`, or null when no open way leads there. */
-function roomsBetween(
+/**
+ * What pressing use does to the door at `target`: null when the rooms have no say (neither
+ * side is waiting), 'step' when the player is not wholly inside its hallway, else 'enter'.
+ */
+export function roomDoor(
+  rooms: Rooms,
+  target: { x: number; z: number },
+  player: { x: number; z: number },
+): 'step' | 'enter' | null {
+  const i = rooms.doorAt[target.z * rooms.level.width + target.x]
+  if (i < 0) return null
+  const { a, b } = rooms.level.plan!.doors[i]
+  if (rooms.state[a] !== 'waiting' && rooms.state[b] !== 'waiting') return null
+  return inHallway(rooms.level, target, player) ? 'enter' : 'step'
+}
+
+/**
+ * The player has opened the door at `target` from inside its hallway. The bars are solid at
+ * once and the door lifts when they are down; the room beyond locks, its creatures unaware.
+ */
+export function enterRoom(
   rooms: Rooms,
   ctx: RoomsContext,
-  from: number[],
-  target: number,
-): number[] | null {
-  const plan = rooms.level.plan!
-  const back = new Map<number, number>(from.map((r) => [r, -1]))
-  const queue = [...from]
-  for (let i = 0; i < queue.length && !back.has(target); i++) {
-    for (const d of plan.rooms[queue[i]].doors) {
-      const { a, b } = plan.doors[d]
-      const next = a === queue[i] ? b : a
-      if (back.has(next) || !crossable(rooms, ctx, d)) continue
-      back.set(next, queue[i])
-      queue.push(next)
-    }
-  }
-  if (!back.has(target)) return null
-  const path = [target]
-  for (let r = back.get(target); r !== undefined && r >= 0; r = back.get(r)) path.push(r)
-  return path
+  target: { x: number; z: number },
+): RoomEvent[] {
+  const i = rooms.doorAt[target.z * rooms.level.width + target.x]
+  if (i < 0) return []
+  const { a, b } = rooms.level.plan!.doors[i]
+  const room = rooms.state[a] === 'waiting' ? a : b
+  if (rooms.state[room] !== 'waiting') return []
+  const cell = rooms.level.cells[target.z * rooms.level.width + target.x]
+  // A door reached from a room the rooms never oriented, as a test may have: bars on that side.
+  hang(rooms.level, rooms.roomAt, cell, (r) => r === (room === a ? b : a))
+  orient(rooms, room)
+  rooms.state[room] = 'locked'
+  rooms.group[room] = rooms.nextGroup++
+  rooms.since[room] = 0
+  rooms.unaware[room] = true
+  const door = gateOf(rooms, ctx.doors, i)!
+  door.gate = true
+  door.phase = 'opening'
+  return [{ kind: 'lock', room }]
 }
 
-/**
- * Anything that hurts a creature in a waiting room starts its fight, wherever
- * the player stands: a bullet, a droplet or a block that comes down seconds
- * after the trigger. It is read off the creature's own health and brine, so no
- * weapon needs to say so. The rooms between join, or a gate between could shut
- * the player in with nothing to kill.
- *
- * Nothing starts when no open way leads to the creature. A Slimebloat's burst
- * reaches through a wall, and a fight whose creatures sit behind one could never
- * be cleared. That hurt is not counted again when a door opens later: only a
- * fresh loss of health or gain of brine is a hit.
- */
-function struckFromOutside(rooms: Rooms, ctx: RoomsContext, events: RoomEvent[]): void {
-  const plan = rooms.level.plan!
-  const from = roomsAt(rooms, ctx.player.x, ctx.player.z)
-  for (const e of ctx.enemies) {
-    if (e.mind.hp >= e.def.hp && e.mind.brine <= 0) continue
-    const before = rooms.hurt.get(e) ?? { hp: e.def.hp, brine: 0 }
-    rooms.hurt.set(e, { hp: e.mind.hp, brine: e.mind.brine })
-    if (e.mind.hp >= before.hp && e.mind.brine <= before.brine) continue
-    const target = roomsAt(rooms, e.x, e.z).find((r) => rooms.state[r] === 'waiting')
-    if (target === undefined) continue
-    const way = roomsBetween(rooms, ctx, from, target)
-    if (!way) continue
-    // The rooms either side of every open doorway the player is in or not yet clear of join
-    // as well, or the gates would leave them out of the fight they stand beside.
-    const beside = plan.doors.flatMap((d, i) =>
-      Math.hypot(d.x + 0.5 - ctx.player.x, d.z + 0.5 - ctx.player.z) <= CLEAR_OF_DOOR &&
-      crossable(rooms, ctx, i)
-        ? [d.a, d.b]
-        : [],
-    )
-    start(rooms, ctx, [...way, ...from, ...beside], events)
-  }
+/** The room learns the player is there: every creature in it hunts. */
+function wake(rooms: Rooms, ctx: RoomsContext, room: number): void {
+  if (!rooms.unaware[room]) return
+  rooms.unaware[room] = false
+  rooms.since[room] = 0
+  for (const e of occupants(rooms, ctx.enemies, room)) hunt(e, ctx.player.x, ctx.player.z)
 }
 
 /** What a chest pays in, by what the player holds. The next useful thing when the asked one is not. */
@@ -490,8 +519,9 @@ function bubble(rooms: Rooms, room: number, ctx: RoomsContext, events: RoomEvent
 }
 
 /**
- * One tick of the rooms: the player locks a room by walking into it, a wave
- * climbs out, the told rule, a room clearing, and the gates following it.
+ * One tick of the rooms: a room waking, a wave climbing out, the told rule, a
+ * room clearing, and the gates following it. A room is locked by `enterRoom`,
+ * when the player opens its door from inside the hallway, not here.
  */
 export function tickRooms(rooms: Rooms, ctx: RoomsContext, dt: number): RoomEvent[] {
   const events: RoomEvent[] = []
@@ -499,20 +529,27 @@ export function tickRooms(rooms: Rooms, ctx: RoomsContext, dt: number): RoomEven
   rooms.clock += dt
   const { player, enemies } = ctx
   rooms.here = rooms.roomAt[cellOf(rooms.level, player.x, player.z)]
-  struckFromOutside(rooms, ctx, events)
 
   const here = rooms.here
-  if (here >= 0 && rooms.state[here] === 'waiting' && clearOfDoorways(rooms, here, player)) {
-    lock(rooms, ctx, [here], events)
-  }
+  // Stepping out of the hallway, one of them noticing, or one of them hurt tells the rest.
+  if (here >= 0 && rooms.unaware[here] && clearOfDoorways(rooms, here, player))
+    wake(rooms, ctx, here)
   rooms.fight = fightAtFeet(rooms, player.x, player.z)
+  for (const room of plan.rooms) {
+    if (!rooms.unaware[room.id]) continue
+    const inside = occupants(rooms, enemies, room.id)
+    if (inside.some((e) => e.mind.noticed || e.mind.hp < e.def.hp || e.mind.brine > 0)) {
+      wake(rooms, ctx, room.id)
+    }
+  }
 
   // A wave that climbs out this tick is not yet among the living: its group cannot clear on it.
   const arriving = new Set<number>()
   for (const room of plan.rooms) {
     if (rooms.state[room.id] !== 'locked') continue
-    // A fight over two rooms is one fight: who is left is who is left in both.
     const inside = livingIn(rooms, enemies, fightRooms(rooms, room.id))
+    // Until the room is awake its second wave and its telling wait.
+    if (rooms.unaware[room.id] && inside.length > 0) continue
     rooms.since[room.id] += dt
 
     if (!rooms.released[room.id] && rooms.due[room.id] < 0 && inside.length <= 1) {
@@ -558,6 +595,7 @@ export function tickRooms(rooms: Rooms, ctx: RoomsContext, dt: number): RoomEven
     for (const r of members) {
       rooms.state[r.id] = 'cleared'
       rooms.group[r.id] = -1
+      rooms.unaware[r.id] = false
       events.push({ kind: 'clear', room: r.id })
       openChest(rooms, r.id, ctx, events)
     }
@@ -569,46 +607,33 @@ export function tickRooms(rooms: Rooms, ctx: RoomsContext, dt: number): RoomEven
   for (const e of enemies) {
     const at = roomsAt(rooms, e.x, e.z)
     e.mind.penned = at.some((r) => rooms.state[r] === 'locked')
+    e.mind.unopened = at.length > 0 && at.every((r) => rooms.state[r] === 'waiting')
   }
   return events
 }
 
 /**
- * Gates shut round the fight the player is in, and only once nothing is in the
- * way. The door between the two rooms of one fight stays open: a player who
- * shot in from a doorway and stepped back has creatures to meet, not a wall.
+ * Bars fall on every doorway of a locked room, each one only once nothing stands in it, and
+ * lift when the room is cleared. The door the player came in by keeps its leaf open.
  */
 function settleGates(rooms: Rooms, ctx: RoomsContext): void {
-  const plan = rooms.level.plan!
-  const g = rooms.fight
-  plan.doors.forEach((spec, i) => {
+  rooms.level.plan!.doors.forEach((spec, i) => {
     const door = gateOf(rooms, ctx.doors, i)
     if (!door) return
-    const inA = g >= 0 && rooms.group[spec.a] === g
-    const inB = g >= 0 && rooms.group[spec.b] === g
-    const shut = inA !== inB
+    const shut = rooms.state[spec.a] === 'locked' || rooms.state[spec.b] === 'locked'
     if (!shut) {
-      if (door.gate) liftGate(door)
+      door.gate = false
     } else if (!door.gate && !bodyInDoorway(spec, ctx.enemies, ctx.player)) {
-      dropGate(door)
+      door.gate = true
     }
   })
 }
 
-/** For `tickDoors`: a gate on its way down stops while anything stands in the doorway. */
-export function blockedBy(
-  enemies: readonly Enemy[],
-  player: { x: number; z: number },
-): (door: Door) => boolean {
-  return (door) => bodyInDoorway(door, enemies, player)
-}
-
-/** A clutch hatches for a player in its own room, or in the doorway between the rooms of its fight. */
+/** A clutch hatches for a player in its own awake, locked room, or in that room's hallway. */
 export function hatchesHere(rooms: Rooms): (nest: Enemy) => boolean {
   return (nest) => {
     const at = roomsAt(rooms, nest.x, nest.z)
-    if (rooms.here >= 0) return at.includes(rooms.here)
-    return fightNow(rooms).some((r) => at.includes(r))
+    return fightNow(rooms).some((r) => !rooms.unaware[r] && at.includes(r))
   }
 }
 

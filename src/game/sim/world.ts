@@ -1,15 +1,16 @@
-import { PLAYER_RADIUS, type Disc } from '../engine/collision.ts'
+import { PLAYER_RADIUS, raycast, type Disc } from '../engine/collision.ts'
 import type { Action } from '../engine/input.ts'
 import { mulberry32 } from '../engine/math.ts'
 import type { Level } from '../world/level.ts'
 import { buildDoors, tickDoors, tryOpen, unseal, useTarget, type Door } from '../world/doors.ts'
 import { postingOf } from '../rooms/posting.ts'
 import {
-  blockedBy,
   chestsTotal,
   comingTotal,
   countsItem,
   createRooms,
+  enterRoom,
+  roomDoor,
   exitCleared,
   hatchesHere,
   shotFired,
@@ -59,7 +60,6 @@ import { activeDef, isAlive } from '../enemies/fsm.ts'
 import { nestsLeft, sealHolds } from '../enemies/objective.ts'
 import { createAmbushes, type Ambush } from '../enemies/spawner.ts'
 import { nearestHit, verticalAutoAim } from '../enemies/hitscan.ts'
-import { raycast } from '../engine/collision.ts'
 import { Globs } from '../enemies/projectiles.ts'
 import { atExit, createSession, tickRun, type Session } from '../session.ts'
 
@@ -115,8 +115,9 @@ export interface SimWorld {
   damageTaken: number
   /** What the rooms did on the last tick. */
   roomEvents: RoomEvent[]
+  entered: RoomEvent[]
   /** Told after each thing that can change a creature, for telemetry. */
-  watch?: (phase: 'struck' | 'thought', events: readonly CreatureEvent[]) => void
+  watch?: (phase: 'struck' | 'thought' | 'woken', events: readonly CreatureEvent[]) => void
 }
 
 /** A level as an attempt on it starts, with `seed` deciding who stands where. */
@@ -162,6 +163,7 @@ export function buildSim(level: Level, rng: () => number, enemies: Enemy[]): Sim
     t: 0,
     damageTaken: 0,
     roomEvents: [],
+    entered: [],
   }
 }
 
@@ -252,12 +254,14 @@ function volley(
     const dir = autoAim
       ? verticalAutoAim(x, eyeY, z, raw.x, raw.y, raw.z, targets, range, AUTOAIM_CONE)
       : raw
-    // Only a grain that can bounce is stopped by the wall it would miss on:
-    // the rest are held to the range, as they always were here.
-    const wall = weapon.mods.bounce ? wallAlong(world, dir, range) : null
+    // A grain that can bounce is stopped by the wall it would miss on, and on a generated floor
+    // every grain is, as in main.ts: it never reaches the next room. The hand-built levels'
+    // encounter counts were set with pellets that pass through walls, and are left as they are
+    // until that is settled for them.
+    const wall = weapon.mods.bounce || world.level.plan ? wallAlong(world, dir, range) : null
     const hit = nearestHit(x, eyeY, z, dir.x, dir.y, dir.z, targets, wall ? wall.along : range)
     let landed: { target: Enemy; distance: number } | null = hit
-    if (!hit && wall) {
+    if (!hit && wall && weapon.mods.bounce) {
       const second = bounce(
         world.level,
         weapon,
@@ -351,7 +355,13 @@ export function roomsContext(world: SimWorld): RoomsContext {
 export function openAhead(world: SimWorld): boolean {
   const { player, level } = world
   const ahead = useTarget(level, player.x, player.z, player.yaw)
-  return ahead ? tryOpen(world.doors, ahead.x, ahead.z, world.keys).outcome === 'opened' : false
+  if (!ahead) return false
+  const room = world.rooms ? roomDoor(world.rooms, ahead, player) : null
+  if (room === 'step') return false
+  const opened = tryOpen(world.doors, ahead.x, ahead.z, world.keys).outcome === 'opened'
+  if (opened && room === 'enter')
+    world.entered.push(...enterRoom(world.rooms!, roomsContext(world), ahead))
+  return opened
 }
 
 export interface Tick {
@@ -367,7 +377,7 @@ export function advance(world: SimWorld, held: ReadonlySet<Action>): Tick {
   const { level, player, health, arsenal, keys, rng, enemies, session } = world
   const space = world.space
 
-  tickDoors(world.doors, level, STEP, blockedBy(enemies, player))
+  tickDoors(world.doors, level, STEP)
   const blockers: Disc[] = targetable(enemies).map((e) => ({
     x: e.x,
     z: e.z,
@@ -421,7 +431,7 @@ export function advance(world: SimWorld, held: ReadonlySet<Action>): Tick {
     damagePlayer(health, self)
     if (push) pushPlayer(player, push.x, push.z)
   }
-  world.puddles.step(STEP, enemies)
+  world.puddles.step(level, STEP, enemies)
   world.watch?.('struck', [])
 
   const events = updateCreatures(
@@ -445,12 +455,14 @@ export function advance(world: SimWorld, held: ReadonlySet<Action>): Tick {
       if (countsAsKill(event.enemy)) session.kills++
     }
   }
-  const roomEvents = world.rooms ? tickRooms(world.rooms, roomsContext(world), STEP) : []
-  for (const event of roomEvents) {
-    if (event.kind === 'spawn') enemies.push(event.enemy)
-  }
-  world.roomEvents = roomEvents
+  // Read before the rooms tick: it wakes a whole room at once, and a creature that saw the player
+  // this tick would be filed as woken by the room.
   world.watch?.('thought', events)
+  const roomEvents = world.rooms ? tickRooms(world.rooms, roomsContext(world), STEP) : []
+  roomEvents.unshift(...world.entered.splice(0))
+  for (const event of roomEvents) if (event.kind === 'spawn') enemies.push(event.enemy)
+  world.roomEvents = roomEvents
+  world.watch?.('woken', [])
   const unsealed =
     !sealHolds(level, enemies, world.ambushes) &&
     (!world.rooms || exitCleared(world.rooms)) &&

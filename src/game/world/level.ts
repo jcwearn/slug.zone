@@ -15,6 +15,26 @@ export interface Cell extends CellSpec {
    * every door in the level at once and leaks into the next test in the file.
    */
   open?: boolean
+  /**
+   * A doorway with a hallway: the unit step from the end the player comes in at, where the bars
+   * fall, to the end the door stands at. Set by the rooms; absent on a hand-built level.
+   */
+  hall?: { dx: number; dz: number }
+  /** The door of the hallway is shut, solid across its thin end. */
+  leafShut?: boolean
+  /** The bars of the hallway are down or not yet up, solid across their thin end. */
+  gateShut?: boolean
+}
+
+/** Whether the way out of (x,z) toward (dx,dz) is held by a hallway's door or bars at that edge. */
+export function edgeShut(level: Level, x: number, z: number, dx: number, dz: number): boolean {
+  const end = (cell: Cell | undefined, ex: number, ez: number) => {
+    if (!cell?.hall) return false
+    if (cell.hall.dx === ex && cell.hall.dz === ez) return Boolean(cell.leafShut)
+    if (cell.hall.dx === -ex && cell.hall.dz === -ez) return Boolean(cell.gateShut)
+    return false
+  }
+  return end(cellAt(level, x, z), dx, dz) || end(cellAt(level, x + dx, z + dz), -dx, -dz)
 }
 
 export interface Level {
@@ -141,11 +161,11 @@ export function cellAt(level: Level, x: number, z: number): Cell | undefined {
  *
  * Doors and secret walls are solid until `world/doors.ts` marks the cell open.
  * Putting the runtime flag here rather than threading a door-state object
- * through every collision call is deliberate: `moveWithCollision`, the DDA
- * raycast, line of sight, the enemy mover and the glob step all already funnel
- * through this one function, so they get door state for free and cannot
- * disagree about it. Ten extra signatures could each be passed the wrong
- * thing; there is nothing here to pass wrongly.
+ * through every collision call is deliberate: the enemy mover, line of sight
+ * and the path maps funnel through this one function, so they get door state
+ * for free and cannot disagree about it. A hallway's thin door and bars are not
+ * a whole cell: `solidAt` and `strips` in `engine/collision.ts` answer for
+ * those, and what moves, flies or looks goes through them.
  */
 export function isSolid(level: Level, x: number, z: number): boolean {
   const cell = cellAt(level, x, z)

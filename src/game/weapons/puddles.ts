@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import { BRINE, isAlive, soak } from '../enemies/fsm.ts'
 import { targetable, type Enemy } from '../enemies/enemy.ts'
+import { hasLineOfSight } from '../engine/collision.ts'
+import type { Level } from '../world/level.ts'
 
 /**
  * Puddles of brine: what the Ice Melter's Puddles perk leaves where a droplet
@@ -41,8 +43,11 @@ export class Puddles {
     this.items.push({ x, z, life: seconds, span: seconds })
   }
 
-  /** Dry them a tick, and brine whoever stands in one. */
-  step(dt: number, enemies: Iterable<Enemy>): void {
+  /**
+   * Dry them a tick, and brine whoever stands in one with a clear line to it: a hallway's door is
+   * an eighth of a cell thick, less than a puddle reaches across.
+   */
+  step(level: Level, dt: number, enemies: Iterable<Enemy>): void {
     for (const puddle of this.items) puddle.life -= dt
     for (let i = this.items.length - 1; i >= 0; i--) {
       if (this.items[i].life <= 0) this.items.splice(i, 1)
@@ -51,7 +56,10 @@ export class Puddles {
     for (const enemy of targetable([...enemies])) {
       if (!isAlive(enemy.mind) || enemy.def.rooted) continue
       const reach = PUDDLE_RADIUS + enemy.def.radius * 0.5
-      if (this.items.some((p) => Math.hypot(p.x - enemy.x, p.z - enemy.z) <= reach)) {
+      const near = (p: Puddle) =>
+        Math.hypot(p.x - enemy.x, p.z - enemy.z) <= reach &&
+        hasLineOfSight(level, p.x, p.z, enemy.x, enemy.z)
+      if (this.items.some(near)) {
         soak(enemy.mind, BRINE.seconds)
       }
     }

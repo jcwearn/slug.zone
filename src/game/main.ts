@@ -8,7 +8,6 @@ import { parseLevel } from './world/level.ts'
 import { addCreature, loadWorld, syncPickupViews, unloadWorld } from './world/scene.ts'
 import { levelFor } from './world/episode.ts'
 import {
-  blockedBy,
   chestsTotal,
   clearedCells,
   comingTotal,
@@ -18,6 +17,8 @@ import {
   hatchesHere,
   shotFired,
   tickRooms,
+  enterRoom,
+  roomDoor,
   type RoomEvent,
 } from './rooms/rooms.ts'
 import { lightWorld } from './world/lighting.ts'
@@ -363,9 +364,16 @@ function promptNow(): Notice {
     return { text: 'FINISH THE LEVEL', kind: 'use' }
   }
   const hint = useHint(world.level, world.doors, player.x, player.z, player.yaw, keys)
-  if (hint.kind === 'open') return { text: 'OPEN', kind: 'use' }
+  if (hint.kind === 'open') {
+    const at = useTarget(world.level, player.x, player.z, player.yaw)
+    if (at && world.rooms && roomDoor(world.rooms, at, player) === 'step')
+      return { text: 'STEP INTO THE DOORWAY', kind: 'locked' }
+    return { text: 'OPEN', kind: 'use' }
+  }
   if (hint.kind === 'sealed') return { text: sealedMessage(), kind: 'locked' }
-  if (hint.kind === 'gated') return { text: 'CLEAR THE ROOM', kind: 'locked' }
+  if (hint.kind === 'gated') {
+    return { text: 'CLEAR THE ROOM', kind: 'locked' }
+  }
   if (hint.kind === 'locked') {
     return { text: `${hint.key.toUpperCase()} KEYCARD REQUIRED`, kind: 'locked' }
   }
@@ -1097,7 +1105,7 @@ new Loop({
       )
       // Doors keep moving so a leaf caught mid-rise is not frozen behind the
       // tally, and the enemies are deliberately left where they stood.
-      tickDoors(world.doors, world.level, dt, blockedBy(creatures(), player))
+      tickDoors(world.doors, world.level, dt)
       world.doorViews.sync(world.doors, world.level)
       return
     }
@@ -1156,11 +1164,14 @@ new Loop({
       }
 
       const target = useTarget(world.level, player.x, player.z, player.yaw)
-      const result = target
-        ? tryOpen(world.doors, target.x, target.z, keys)
-        : { outcome: 'none' as const }
+      const room = target && world.rooms ? roomDoor(world.rooms, target, player) : null
+      const result =
+        target && room !== 'step'
+          ? tryOpen(world.doors, target.x, target.z, keys)
+          : { outcome: 'none' as const }
 
       if (result.outcome === 'opened') {
+        if (room === 'enter') handleRooms(enterRoom(world.rooms!, roomsContext(), target!))
         playDoor()
         if (result.door?.secret) {
           session.secrets++
@@ -1182,7 +1193,7 @@ new Loop({
       }
     }
 
-    tickDoors(world.doors, world.level, dt, blockedBy(creatures(), player))
+    tickDoors(world.doors, world.level, dt)
 
     for (const slot of input.consumeSlots()) selectSlot(arsenal, slot)
     if (input.consumeMelee()) toggleMelee(arsenal)
@@ -1229,7 +1240,7 @@ new Loop({
     // kill is still marked when its death is read.
     landDroplets(dt)
     landLicks(dt)
-    puddles.step(dt, creatures())
+    puddles.step(world.level, dt, creatures())
 
     const events = updateCreatures(
       {

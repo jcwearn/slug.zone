@@ -134,12 +134,26 @@ function shade(level: Level, x: number, z: number): number {
   return beside ? side(alongX) * side(alongZ) : side(diagonal)
 }
 
+/**
+ * A lamp in each hallway of a generated floor, the exit seal's included, or the door set back in
+ * it is nearly black from across a room. Light only: there is no fixture to draw.
+ */
+export function hallwayLamps(level: Level): Lamp[] {
+  if (!level.plan) return []
+  return level.cells
+    .filter(
+      (c) => c.door && (c.door.seal || level.plan!.doors.some((d) => d.x === c.x && d.z === c.z)),
+    )
+    .map((c) => ({ cellX: c.x, cellZ: c.z, dx: 0, dz: 0, x: c.x + 0.5, z: c.z + 0.5 }))
+}
+
 export function bakeLight(level: Level, lamps: readonly Lamp[]): LightGrid {
   const width = level.width * TEXELS_PER_CELL
   const height = level.height * TEXELS_PER_CELL
   const data = new Uint8Array(width * height * 4)
   const colour = RAMPS.lamp[5]
   const channels = [(colour >> 16) & 255, (colour >> 8) & 255, colour & 255]
+  const lit = [...lamps, ...hallwayLamps(level)]
 
   for (let j = 0; j < height; j++) {
     for (let i = 0; i < width; i++) {
@@ -148,7 +162,7 @@ export function bakeLight(level: Level, lamps: readonly Lamp[]): LightGrid {
       const cell = cellAt(level, Math.floor(x), Math.floor(z))
       let light = 0
       if (cell && !(cell.wall ?? cell.void)) {
-        for (const lamp of lamps) {
+        for (const lamp of lit) {
           const distance = Math.hypot(x - lamp.x, z - lamp.z)
           if (distance > LAMP_REACH || !sees(level, lamp, x, z)) continue
           light += Math.pow(1 - distance / LAMP_REACH, 1.6) * LAMP_STRENGTH

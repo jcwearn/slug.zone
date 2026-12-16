@@ -1,4 +1,4 @@
-import { raycast } from '../engine/collision.ts'
+import { LEAF, raycast } from '../engine/collision.ts'
 import { aimDirection } from '../player/aim.ts'
 import { cellAt, type Cell, type Level } from './level.ts'
 
@@ -6,13 +6,14 @@ import { cellAt, type Cell, type Level } from './level.ts'
  * Doors and secret walls: what is shut, what is rising, and what a keycard
  * opens.
  *
- * Pure apart from two writes: a `Door`'s own phase, and `cell.open` on the
- * level. This module is the ONLY place permitted to write `cell.open` --
- * `isSolid` reads it, and everything that collides, raycasts or checks line of
- * sight goes through `isSolid`, so one write here reaches all of them.
+ * Pure apart from its writes: a `Door`'s own phase and bars, and on the level
+ * `cell.open`, `leafShut` and `gateShut`. `rooms.ts` sets them once, when it gives
+ * a doorway its hallway; this module writes them every tick after. `isSolid`,
+ * `solidAt` and `strips` read them, and everything that collides, raycasts or
+ * checks line of sight goes through those, so one write here reaches all of them.
  */
 
-export type DoorPhase = 'closed' | 'opening' | 'open' | 'closing'
+export type DoorPhase = 'closed' | 'opening' | 'open'
 
 export interface Door {
   x: number
@@ -29,13 +30,17 @@ export interface Door {
   /** 0 shut, 1 fully risen. */
   openness: number
   /**
-   * A room holds it shut until the room is cleared. Only `dropGate` and
-   * `liftGate` write it, and no hand opens a door that has one.
+   * The bars of its hallway are held down, and no hand opens a door that has
+   * them. `rooms.ts` writes it: down when a room is opened or locked, up when
+   * no room beside it is locked.
    */
   gate: boolean
-  /** It stood open when the gate came down, so it goes back up with it. */
-  raise: boolean
+  /** How far down the bars of a hallway's gate are, 0 up to 1. Only a doorway with a hallway moves it. */
+  bars: number
 }
+
+/** Seconds for the bars of a hallway to fall. */
+export const GATE_TIME = 0.25
 
 /** Seconds for a leaf to travel its full height. */
 export const OPEN_TIME = 1.1
@@ -60,7 +65,10 @@ export const PASSABLE_AT = 0.55
  */
 export const USE_RANGE = 1.25
 
-/** Doors open and stay open. See the note on `tickDoors`. */
+/** How far the door of a hallway stands past the end the player comes in by. */
+const HALLWAY = 1 - LEAF
+
+/** Doors open and stay open. */
 export function buildDoors(level: Level): Door[] {
   const doors: Door[] = []
   for (const cell of level.cells) {
@@ -75,7 +83,7 @@ export function buildDoors(level: Level): Door[] {
         phase: 'closed',
         openness: 0,
         gate: false,
-        raise: false,
+        bars: 0,
       })
     } else if (cell.secretWall) {
       // The secret keeps the texture of the wall it is hiding among: the leaf
@@ -90,7 +98,7 @@ export function buildDoors(level: Level): Door[] {
         phase: 'closed',
         openness: 0,
         gate: false,
-        raise: false,
+        bars: 0,
       })
     }
   }
@@ -122,6 +130,9 @@ export interface UseResult {
 export function peekUse(doors: Door[], x: number, z: number, keys: ReadonlySet<string>): UseResult {
   const door = doorAt(doors, x, z)
   if (!door) return { outcome: 'none' }
+  // Lifting behind its bars: a second press has nothing to say. Once open, bars still down mean
+  // the room is not cleared, and that is said.
+  if (door.phase === 'opening') return { outcome: 'already', door }
   if (door.gate) return { outcome: 'gated', door }
   if (door.phase !== 'closed') return { outcome: 'already', door }
   if (door.seal) return { outcome: 'sealed', door }
@@ -144,45 +155,29 @@ export function unseal(doors: Door[]): boolean {
 }
 
 /**
- * Hold a door shut until `liftGate`. Only a room's gates close: a door the
- * player opens stays open. `closing` is the other way round from `opening`
- * and the leaf comes down at the same speed.
- */
-export function dropGate(door: Door): void {
-  if (door.gate) return
-  door.gate = true
-  door.raise = door.phase !== 'closed'
-  if (door.phase === 'opening' || door.phase === 'open') door.phase = 'closing'
-}
-
-/** Let go of a gate and raise it, so the way is open to whoever cleared the room. */
-export function liftGate(door: Door): void {
-  if (!door.gate) return
-  door.gate = false
-  if (door.raise && !door.seal) door.phase = door.openness >= 1 ? 'open' : 'opening'
-}
-
-/**
  * Advance every moving leaf and publish passability onto the level's cells.
  *
- * A closing leaf stops where it is while `blocked` says something stands in
- * its doorway, so a gate never comes down on a body. `blocked` is read for
- * every closing door on every tick, not only when the gate is dropped: a
- * creature can walk into a doorway while the leaf is half down.
+ * Whether the bars may fall on a body is not decided here: `rooms.ts` sets
+ * `gate` only while nothing stands in the doorway.
  */
-export function tickDoors(
-  doors: Door[],
-  level: Level,
-  dt: number,
-  blocked?: (door: Door) => boolean,
-): void {
+export function tickDoors(doors: Door[], level: Level, dt: number): void {
   for (const door of doors) {
+    const hall = cellAt(level, door.x, door.z)?.hall
+    if (hall) {
+      door.bars = door.gate
+        ? Math.min(1, door.bars + dt / GATE_TIME)
+        : Math.max(0, door.bars - dt / OPEN_TIME)
+      // The bars rise slowly; the leaf waits for the bars behind the player to be down.
+      if (door.phase === 'opening' && !(door.gate && door.bars < 1)) {
+        door.openness = Math.min(1, door.openness + dt / OPEN_TIME)
+        if (door.openness >= 1) door.phase = 'open'
+      }
+      publish(level, door)
+      continue
+    }
     if (door.phase === 'opening') {
       door.openness = Math.min(1, door.openness + dt / OPEN_TIME)
       if (door.openness >= 1) door.phase = 'open'
-    } else if (door.phase === 'closing' && !blocked?.(door)) {
-      door.openness = Math.max(0, door.openness - dt / OPEN_TIME)
-      if (door.openness <= 0) door.phase = 'closed'
     }
     publish(level, door)
   }
@@ -194,14 +189,25 @@ export function resetDoors(doors: Door[], level: Level): void {
     door.phase = 'closed'
     door.openness = 0
     door.gate = false
-    door.raise = false
+    door.bars = 0
     publish(level, door)
   }
 }
 
 function publish(level: Level, door: Door): void {
   const cell: Cell | undefined = cellAt(level, door.x, door.z)
-  if (cell) cell.open = door.openness >= PASSABLE_AT
+  if (!cell) return
+  cell.open = door.openness >= PASSABLE_AT
+  if (!cell.hall) return
+  cell.leafShut = !cell.open
+  cell.gateShut = door.gate || door.bars > 1 - PASSABLE_AT
+}
+
+/** How far along a ray the square of cell (cx, cz) is entered: 0 from inside it. */
+function entering(cx: number, cz: number, x: number, z: number, dir: { x: number; z: number }) {
+  const near = (low: number, from: number, d: number) =>
+    d === 0 ? -Infinity : Math.min((low - from) / d, (low + 1 - from) / d)
+  return Math.max(0, near(cx, x, dir.x), near(cz, z, dir.z))
 }
 
 /**
@@ -227,8 +233,15 @@ export function useTarget(
   yaw: number,
 ): { x: number; z: number } | null {
   const dir = aimDirection(yaw, 0)
-  const hit = raycast(level, x, z, dir.x, dir.z, USE_RANGE)
+  // A hallway's door stands at its far end, most of a cell beyond the way in: reach is
+  // measured to where the ray enters the doorway's square, or the step-in prompt would only show
+  // with the player already almost inside. Any other face is measured where it stands.
+  const hit = raycast(level, x, z, dir.x, dir.z, USE_RANGE + HALLWAY)
   if (!hit) return null
+  const reached = cellAt(level, hit.cellX, hit.cellZ)?.hall
+    ? entering(hit.cellX, hit.cellZ, x, z, dir)
+    : hit.distance
+  if (reached > USE_RANGE) return null
   return { x: hit.cellX, z: hit.cellZ }
 }
 
