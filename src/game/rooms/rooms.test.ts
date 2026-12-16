@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { brineEnemy, hitEnemy, spawnEnemy, type Enemy } from '../enemies/enemy.ts'
 import { explode } from '../weapons/blast.ts'
+import { cut } from '../weapons/melee.ts'
 import { WEAPONS } from '../weapons/definitions.ts'
 import { isUnaware } from '../enemies/fsm.ts'
 import { createHealth } from '../player/health.ts'
@@ -661,6 +662,30 @@ describe('a hit from outside the room', () => {
     world.player.pitch = 0
     return e
   }
+
+  it('a salt saw cut on a creature in a room not yet entered starts its fight, like any other hit', () => {
+    const { world, far, between } = twoAway()
+    faceAcross(world, far, between)
+    openAll(doorsOf(world, between))
+    openAll(doorsOf(world, far))
+    const prey = target(world, far)
+    const { player } = world
+    // Doors open the grid's cells on a tick, and a cut needs a clear line through them.
+    tick(world, DT)
+    // Arm's length: the saw reaches one cell past the creature's own edge.
+    player.x = prey.x - Math.sin(player.yaw) * -0.9
+    player.z = prey.z - Math.cos(player.yaw) * -0.9
+    const cuts = cut(
+      WEAPONS.saltsaw,
+      world.level,
+      { x: player.x, z: player.z, yaw: player.yaw },
+      world.enemies,
+      world.rng,
+    )
+    expect(cuts.map((c) => c.enemy)).toContain(prey)
+    tick(world, DT * 3)
+    expect(world.rooms!.state[far.id]).toBe('locked')
+  })
 
   it('a real droplet that lands ticks after it was thrown starts the fight in the headless tick', () => {
     const { world, far, between } = twoAway()
