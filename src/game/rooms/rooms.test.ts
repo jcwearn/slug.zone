@@ -674,20 +674,44 @@ describe('where an opened chest lays its items', () => {
     }
   })
 
-  it('pays at the spots, in the world, when the room clears', () => {
-    const world = floor(7)
-    const target = world.level.plan!.rooms.find((r) => r.role === 'fight' && r.chest && r.reward)!
-    openAll(doorsOf(world, target))
-    standIn(world, target)
-    tick(world, 3)
-    empty(world, target.id)
-    const event = tick(world, 3).find((e) => e.kind === 'chest')
-    if (event?.kind !== 'chest') throw new Error('the room paid nothing')
-    const spots = chestSpots(event.facing, event.items.length, world.level.cellSize)
-    event.items.forEach((item, k) => {
-      expect(item.x).toBeCloseTo(target.chest!.x + 0.5 + spots[k].x)
-      expect(item.z).toBeCloseTo(target.chest!.z + 0.5 + spots[k].z)
-    })
+  it('turns the opened chest to the side the player stands on, and pays at the spots on it', () => {
+    // Each side is written out by hand: the player's offset from the chest, and the way the box must face.
+    const sides: [Spot, Spot][] = [
+      [
+        { x: 0, z: 1.5 },
+        { x: 0, z: 1 },
+      ],
+      [
+        { x: 0, z: -1.5 },
+        { x: 0, z: -1 },
+      ],
+      [
+        { x: 1.5, z: 0 },
+        { x: 1, z: 0 },
+      ],
+      [
+        { x: -1.5, z: 0 },
+        { x: -1, z: 0 },
+      ],
+    ]
+    for (const [offset, expected] of sides) {
+      const world = floor(7)
+      const target = world.level.plan!.rooms.find((r) => r.role === 'fight' && r.chest && r.reward)!
+      openAll(doorsOf(world, target))
+      standIn(world, target)
+      tick(world, 3)
+      world.player.x = target.chest!.x + 0.5 + offset.x
+      world.player.z = target.chest!.z + 0.5 + offset.z
+      empty(world, target.id)
+      const event = tick(world, 3).find((e) => e.kind === 'chest')
+      if (event?.kind !== 'chest') throw new Error('the room paid nothing')
+      expect(event.facing).toEqual(expected)
+      const spots = chestSpots(expected, event.items.length, world.level.cellSize)
+      event.items.forEach((item, k) => {
+        expect(item.x).toBeCloseTo(target.chest!.x + 0.5 + spots[k].x)
+        expect(item.z).toBeCloseTo(target.chest!.z + 0.5 + spots[k].z)
+      })
+    }
   })
 })
 
