@@ -132,7 +132,7 @@ export class ChestViews {
     this.shut.delete(room)
     const lid = strongbox(true)
     lid.position.copy(closed.position)
-    // The lid stands taller than anything it paid, so the front, where the items lie, is turned to the player.
+    // The raised lid stands at the back and the items hover over the front, so the front is turned to the player.
     lid.rotation.y = Math.atan2(facing.x, facing.z)
     this.group.add(lid)
     this.opened.set(room, lid)

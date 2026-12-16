@@ -24,8 +24,10 @@ const SWAY_SPEED = 1.3
 /** Glow and shaft sizes, in world units. */
 const GLOW_SIZE = 2
 const GLOW_LIFT = 0.02
-/** The grate a chest stands on, in world units: what it paid lies on top of it, not in it. */
+/** The grate a chest stands on, in world units. */
 export const GRATE_HEIGHT = 0.08
+/** How far above the floor an opened chest holds what it paid, so the lowest point of a bob is clear of the box's rim. */
+export const CHEST_HOVER = 1.15
 const SHAFT_WIDTH = 0.8
 const SHAFT_HEIGHT = 2.6
 
@@ -156,7 +158,7 @@ export function posePickup(
 
   // Sizes in world units, so a tall item does not throw a bigger light.
   view.glow.scale.setScalar(GLOW_SIZE / scale)
-  const plinth = pickup.chest === undefined ? 0 : GRATE_HEIGHT
+  const plinth = pickup.chest === undefined ? 0 : CHEST_HOVER
   view.glow.position.y = (plinth + GLOW_LIFT) / scale
   view.shaft?.scale.set(SHAFT_WIDTH / scale, SHAFT_HEIGHT / scale, SHAFT_WIDTH / scale)
 

@@ -13,7 +13,7 @@ import { advance, createSim, roomsContext, shoot, type SimWorld } from '../sim/w
 import { generateLevelOne } from './generate.ts'
 import * as THREE from 'three'
 import { ITEMS } from '../pickups/definitions.ts'
-import { buildPickupView, GRATE_HEIGHT, posePickup } from '../pickups/render.ts'
+import { buildPickupView, posePickup } from '../pickups/render.ts'
 import type { Spot } from '../world/types.ts'
 import { ChestViews } from './views.ts'
 import { reachableAlive } from './stuck.ts'
@@ -567,7 +567,7 @@ describe('what a chest pays', () => {
   })
 })
 
-describe('where an opened chest lays its items', () => {
+describe('where an opened chest holds its items', () => {
   const level = parseLevel(generateLevelOne(7).source)
   const room = level.plan!.rooms.find((r) => r.chest)!
   const faces: Spot[] = [
@@ -577,94 +577,75 @@ describe('where an opened chest lays its items', () => {
     { x: -1, z: 0 },
   ]
 
-  /** The drawn box as world-space bounds on the floor, taken from the opened strongbox itself. */
-  function boxBounds(facing: Spot): THREE.Box3 {
+  /** Every drawn part of the opened strongbox as world-space bounds around the chest's middle. */
+  function boxParts(facing: Spot): THREE.Box3[] {
     const chests = new ChestViews(level)
     chests.open(room.id, facing)
-    const bounds = new THREE.Box3()
     // Opening adds the opened box last.
     const opened = chests.group.children[chests.group.children.length - 1]
     opened.updateMatrixWorld(true)
+    const parts: THREE.Box3[] = []
     opened.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return
-      const mesh = new THREE.Box3().setFromObject(o)
-      // Anything that stands above the grate is the box, its lid and its light.
-      if (mesh.max.y > GRATE_HEIGHT * 2) bounds.union(mesh)
+      parts.push(
+        new THREE.Box3()
+          .setFromObject(o)
+          .translate(new THREE.Vector3(-opened.position.x, 0, -opened.position.z)),
+      )
     })
-    return bounds.translate(new THREE.Vector3(-opened.position.x, 0, -opened.position.z))
+    return parts
   }
 
-  /** How far a paid item reaches from its middle on the floor, whichever way it turns. */
-  function reach(id: string): number {
+  /** The drawn body of an item hovering at a spot in cells from the chest's middle, at one moment of its spin and bob. */
+  function bodyAt(id: string, spot: Spot, age: number): THREE.Box3 {
     const view = buildPickupView(ITEMS[id])
-    const pickup = { def: ITEMS[id], x: 0, z: 0, taken: false }
-    posePickup(view, pickup, level.cellSize, level.wallHeight, 0, { x: 0, z: 0 })
+    const pickup = { def: ITEMS[id], x: spot.x, z: spot.z, taken: false, chest: room.id }
+    posePickup(view, pickup, level.cellSize, level.wallHeight, age, { x: 0, z: 0 })
     view.group.updateMatrixWorld(true)
-    const body = new THREE.Box3().setFromObject(view.body)
-    return Math.max(
-      ...[body.min.x, body.max.x].flatMap((x) =>
-        [body.min.z, body.max.z].map((z) => Math.hypot(x, z)),
-      ),
-    )
+    return new THREE.Box3().setFromObject(view.body)
   }
-
-  const distanceToBox = (box: THREE.Box3, x: number, z: number) =>
-    Math.hypot(Math.max(box.min.x - x, 0, x - box.max.x), Math.max(box.min.z - z, 0, z - box.max.z))
 
   const payable = Object.keys(ITEMS).filter((id) => ITEMS[id].effect.kind !== 'key')
 
-  it('lays every item an opened chest can pay clear of the drawn box, turned to any side', () => {
+  it('holds every item an opened chest can pay clear of every drawn part of the box, turned to any side', () => {
     for (const facing of faces) {
-      const box = boxBounds(facing)
+      const parts = boxParts(facing)
       for (const count of [1, 2]) {
         const spots = chestSpots(facing, count, level.cellSize)
         for (const id of payable) {
-          const radius = reach(id)
-          if (spots.length === 2)
-            expect(
-              Math.hypot(spots[1].x - spots[0].x, spots[1].z - spots[0].z) * level.cellSize,
-            ).toBeGreaterThanOrEqual(radius * 2)
-          for (const spot of spots) {
-            expect(
-              Math.max(Math.abs(spot.x), Math.abs(spot.z)),
-              'left the chest cell',
-            ).toBeLessThan(0.5)
-            const gap = distanceToBox(box, spot.x * level.cellSize, spot.z * level.cellSize)
-            expect(gap, `${id} of ${count} facing ${facing.x},${facing.z}`).toBeGreaterThanOrEqual(
-              radius,
-            )
-          }
+          for (const spot of spots)
+            for (let age = 0; age < 8; age += 1 / 6) {
+              const body = bodyAt(id, spot, age)
+              for (const part of parts)
+                expect(
+                  part.intersectsBox(body),
+                  `${id} of ${count} facing ${facing.x},${facing.z} at ${age.toFixed(2)}`,
+                ).toBe(false)
+            }
+          const bodies = spots.map((spot) => bodyAt(id, spot, 0))
+          if (bodies.length === 2)
+            expect(bodies[0].intersectsBox(bodies[1]), `${id} pair`).toBe(false)
         }
       }
     }
   })
 
-  it('lifts what it paid onto the grate and its glow with it, through every bob', () => {
-    const chests = new ChestViews(level)
-    chests.open(room.id, { x: 0, z: 1 })
-    let grateTop = 0
-    chests.group.updateMatrixWorld(true)
-    chests.group.children[chests.group.children.length - 1].traverse((o) => {
-      if (!(o instanceof THREE.Mesh)) return
-      const top = new THREE.Box3().setFromObject(o).max.y
-      if (top <= GRATE_HEIGHT * 2) grateTop = Math.max(grateTop, top)
-    })
+  it('hovers what it paid above the open box and its light, through every bob', () => {
+    const parts = boxParts({ x: 0, z: 1 })
+    const rim = Math.max(...parts.filter((p) => p.max.y < 1).map((p) => p.max.y))
     for (const id of payable) {
       const view = buildPickupView(ITEMS[id])
       const pickup = { def: ITEMS[id], x: 0, z: 0, taken: false, chest: room.id }
       for (let age = 0; age < 8; age += 1 / 30) {
         posePickup(view, pickup, level.cellSize, level.wallHeight, age, { x: 0, z: 0 })
         view.group.updateMatrixWorld(true)
-        expect(new THREE.Box3().setFromObject(view.body).min.y, id).toBeGreaterThanOrEqual(grateTop)
-        expect(
-          new THREE.Box3().setFromObject(view.glow).min.y,
-          `${id} glow`,
-        ).toBeGreaterThanOrEqual(grateTop)
+        expect(new THREE.Box3().setFromObject(view.body).min.y, id).toBeGreaterThan(rim)
+        expect(new THREE.Box3().setFromObject(view.glow).min.y, `${id} glow`).toBeGreaterThan(rim)
       }
     }
   })
 
-  it('lays them on the side the player stands on, from any side', () => {
+  it('holds them over the side the player stands on, from any side', () => {
     const chest = { x: 10, z: 10 }
     for (const facing of faces) {
       const player = { x: 10.5 + facing.x * 3, z: 10.5 + facing.z * 2.5 + facing.x * 0.7 }

@@ -113,7 +113,7 @@ export type RoomEvent =
   /** A newcomer, for the caller to add to its roster. */
   | { kind: 'spawn'; room: number; enemy: Enemy }
   | { kind: 'clear'; room: number }
-  /** A chest has opened and these items now lie by it, already in `pickups`. */
+  /** A chest has opened and these items now hover over it, already in `pickups`. */
   | { kind: 'chest'; room: number; items: Pickup[]; facing: Spot }
 
 export interface RoomsContext {
@@ -412,11 +412,11 @@ export function payout(
 }
 
 /**
- * Where a chest lays its items, in world units from its middle: a row across
- * the side the box has been turned to, past its front. The row stays inside the
- * chest's own cell, so it is on floor.
+ * Where a chest holds its items, in world units from its middle: a row across
+ * the box's width, hovering over its front half. The raised lid stands at the
+ * back, so a row over the middle would run through it.
  */
-const CHEST_FRONT = 1.4
+const CHEST_FRONT = 0.6
 const CHEST_SPREAD = 1.6
 
 /** The side of a chest facing a player: along whichever axis they are farther off on. */
@@ -427,7 +427,7 @@ export function chestFacing(chest: Spot, player: { x: number; z: number }): Spot
   return Math.abs(dx) > Math.abs(dz) ? { x: Math.sign(dx), z: 0 } : { x: 0, z: Math.sign(dz) }
 }
 
-/** Offsets in cells from the middle of a chest, for `count` items laid on its `facing` side. */
+/** Offsets in cells from the middle of a chest, for `count` items hovering over its `facing` half. */
 export function chestSpots(facing: Spot, count: number, cellSize: number): Spot[] {
   return Array.from({ length: count }, (_, k) => {
     const along = ((k - (count - 1) / 2) * CHEST_SPREAD) / cellSize
