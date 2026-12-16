@@ -1,6 +1,5 @@
 import * as THREE from 'three'
 import { skinTexture } from '../engine/textures.ts'
-import { GRATE_HEIGHT } from '../pickups/render.ts'
 import { lightMaterial } from '../world/lighting.ts'
 import type { Level } from '../world/level.ts'
 import type { Spot } from '../world/types.ts'
@@ -47,6 +46,9 @@ function box(
   mesh.position.set(...at)
   g.add(mesh)
 }
+
+/** The grate a chest stands on, in world units. */
+const GRATE_HEIGHT = 0.08
 
 /** A chained strongbox on the grate it was winched up through. */
 function strongbox(open: boolean): THREE.Group {

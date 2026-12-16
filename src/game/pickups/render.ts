@@ -24,8 +24,6 @@ const SWAY_SPEED = 1.3
 /** Glow and shaft sizes, in world units. */
 const GLOW_SIZE = 2
 const GLOW_LIFT = 0.02
-/** The grate a chest stands on, in world units. */
-export const GRATE_HEIGHT = 0.08
 /** How far above the floor an opened chest holds what it paid, so the lowest point of a bob is clear of the box's rim. */
 export const CHEST_HOVER = 1.15
 const SHAFT_WIDTH = 0.8

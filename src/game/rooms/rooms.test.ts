@@ -630,6 +630,24 @@ describe('where an opened chest holds its items', () => {
     }
   })
 
+  it('holds every item over the box itself, inside its footprint, turned to any side', () => {
+    for (const facing of faces) {
+      // The box and its light, not the wider grate it stands on or the raised lid.
+      const footprint = new THREE.Box3()
+      for (const part of boxParts(facing))
+        if (part.max.y > 0.2 && part.max.y < 1) footprint.union(part)
+      for (const count of [1, 2])
+        for (const spot of chestSpots(facing, count, level.cellSize)) {
+          const x = spot.x * level.cellSize
+          const z = spot.z * level.cellSize
+          expect(x, `${count} facing ${facing.x},${facing.z} x`).toBeGreaterThan(footprint.min.x)
+          expect(x).toBeLessThan(footprint.max.x)
+          expect(z, `${count} facing ${facing.x},${facing.z} z`).toBeGreaterThan(footprint.min.z)
+          expect(z).toBeLessThan(footprint.max.z)
+        }
+    }
+  })
+
   it('hovers what it paid above the open box and its light, through every bob', () => {
     const parts = boxParts({ x: 0, z: 1 })
     const rim = Math.max(...parts.filter((p) => p.max.y < 1).map((p) => p.max.y))
