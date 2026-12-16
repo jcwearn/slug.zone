@@ -157,7 +157,6 @@ const server = await createServer({
 await server.listen()
 const browser = await launch()
 const size = { width: 1280, height: 800 }
-const mouse = { x: size.width / 2, y: size.height / 2 }
 const context = await browser.newContext({ viewport: size, recordVideo: { dir: out, size } })
 const page = await context.newPage()
 const errors = []
@@ -203,9 +202,16 @@ function state() {
 /** Turn with the mouse, as a person would; 0.0022 radians a pixel. */
 async function look(from, to) {
   const yaw = Math.atan2(Math.sin(to.yaw - from.yaw), Math.cos(to.yaw - from.yaw))
-  mouse.x -= yaw / 0.0022
-  mouse.y -= (to.pitch - from.pitch) / 0.0022
-  await page.mouse.move(mouse.x, mouse.y)
+  // The game reads `movementX` off a document mouse move. Sending that directly rather than moving
+  // the pointer keeps a long run of turns in one direction from carrying the pointer off the page,
+  // where moves are no longer delivered.
+  const dx = -yaw / 0.0022
+  const dy = -(to.pitch - from.pitch) / 0.0022
+  await page.evaluate(
+    ([movementX, movementY]) =>
+      document.dispatchEvent(new MouseEvent('mousemove', { movementX, movementY })),
+    [dx, dy],
+  )
   // The game takes the move in on its next tick, unless the player has died. A
   // second turn worked out from the old facing would add to this one.
   await page.waitForFunction((want) => {
