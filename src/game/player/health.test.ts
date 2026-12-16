@@ -21,6 +21,28 @@ beforeEach(() => {
   health = createHealth()
 })
 
+describe('god mode', () => {
+  it('is off until asked for', () => {
+    expect(createHealth().god).toBe(false)
+  })
+
+  it('lets any hit land and costs neither health nor armour', () => {
+    health.god = true
+    health.armour = 50
+    const r = damagePlayer(health, 10_000)
+    expect(r).toEqual({ applied: true, hpLost: 0, armourLost: 0, died: false })
+    expect(health).toMatchObject({ hp: 100, armour: 50, dead: false })
+  })
+
+  it('still spaces the hits it shows, as they are spaced without it', () => {
+    health.god = true
+    damagePlayer(health, 5)
+    expect(damagePlayer(health, 5).applied).toBe(false)
+    advance(health, IMMUNITY_TIME + STEP)
+    expect(damagePlayer(health, 5).applied).toBe(true)
+  })
+})
+
 describe('damage', () => {
   it('takes health when unarmoured', () => {
     const r = damagePlayer(health, 25)

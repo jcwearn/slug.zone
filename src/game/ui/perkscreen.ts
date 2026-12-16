@@ -22,8 +22,8 @@ export const CARD_GAP = 6
 export const CARD_TOP = 40
 export const CARD_HEIGHT = 108
 export const PERK_TITLE = 'CHOOSE A PERK'
-export const PERK_PROMPT = 'CLICK TO TAKE'
-export const PERK_HINT = '1 2 3 OR MOUSE · CLICK TAKES THE LIT ONE'
+export const PERK_PROMPT = 'ENTER OR CLICK TO TAKE'
+export const PERK_HINT = '1 2 3 PICK · A D / ARROWS / WHEEL / MOUSE MOVE'
 
 const LIME = css(RAMPS.lime[5])
 const DIM = css(RAMPS.lime[3])

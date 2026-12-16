@@ -5,14 +5,14 @@ import { PERK_BY_ID, type Perk } from '../weapons/perks.ts'
  *
  * Pure: the screen draws it and the loop feeds it keys, the wheel, the mouse
  * and the click. The pointer stays locked while it is up, so a click has no
- * place on the screen: it takes whichever perk is lit, and the mouse moving
- * sideways or the wheel moves the light. The keys 1 to 3 take one outright.
+ * place on the screen: it or Enter takes whichever perk is lit, and the mouse
+ * moving sideways, the wheel, A and D or the arrows move the light. The keys 1 to 3 take one outright.
  */
 
 export interface PerkChoice {
   /** Perk ids on offer, in the order drawn. */
   ids: string[]
-  /** The one lit, which a click takes. */
+  /** The one lit, which Enter or a click takes. */
   lit: number
   /** Mouse travel since the light last moved, radians of look. */
   drift: number

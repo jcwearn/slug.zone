@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { RetroRenderer, RT_HEIGHT, RT_WIDTH } from './engine/renderer.ts'
 import { Loop } from './engine/loop.ts'
 import { Input } from './engine/input.ts'
+import { saveScreenshot } from './engine/screenshot.ts'
 import { mulberry32 } from './engine/math.ts'
 import { PLAYER_RADIUS, raycast, type Disc } from './engine/collision.ts'
 import { parseLevel } from './world/level.ts'
@@ -47,6 +48,18 @@ import {
   steer,
   type PerkChoice,
 } from './ui/perkchoice.ts'
+import {
+  createDevMenu,
+  grantWeapon,
+  litRow,
+  moveColumn,
+  moveRow,
+  steerMenu,
+  toggleGod,
+  togglePerk,
+  type DevMenu,
+  type DevRow,
+} from './developer.ts'
 import { createTally, pressTally, snapTally, stepTally, type Tally } from './ui/tally.ts'
 import { browserStorage } from './save/storage.ts'
 import { bankLevel, createRun, levelSeed, summarise, type Run } from './run.ts'
@@ -233,6 +246,8 @@ setMusicVolume(settings.musicVolume)
 let tally: Tally | null = null
 /** A perk chest is open and its three perks are on screen: nothing else moves. */
 let choice: PerkChoice | null = null
+/** The developer menu is up: nothing else moves. */
+let devMenu: DevMenu | null = null
 /** The last level is behind the player: the win screen is up. */
 let won = false
 /**
@@ -412,6 +427,55 @@ function putChoice(): void {
   input.consumeSlots()
   input.consumeWheel()
   input.consumeLook()
+  input.consumeConfirm()
+  input.clearSteps()
+}
+
+/** Put the developer menu up or away. Anything pressed or moved before belongs to the other side. */
+function setDevMenu(menu: DevMenu | null): void {
+  devMenu = menu
+  input.releaseFire()
+  input.consumeUse()
+  input.consumeMelee()
+  input.consumeSlots()
+  input.consumeWheel()
+  input.consumeLook()
+  input.consumeConfirm()
+  input.clearSteps()
+  screen.showDeveloper(devMenu, arsenal, health.god, levelIndex(world.level.id))
+}
+
+/** Do what the lit row of the developer menu says. */
+function takeDevRow(row: DevRow): void {
+  if (row.kind === 'level') {
+    carryInto(health, arsenal, keys)
+    loadLevel(levelFor(run, row.index))
+    playDoor()
+    return
+  }
+  if (row.kind === 'god') toggleGod(health)
+  else if (row.kind === 'weapon') grantWeapon(arsenal, row.id)
+  else togglePerk(arsenal, row.id)
+  playPickup()
+}
+
+/** Developer mode and its screenshot key, which work on every screen. */
+function developerKeys(): void {
+  // Read whether or not the mode is on, so a press made while it is off is not kept.
+  const shot = input.consumeScreenshot()
+  if (input.consumeDeveloper()) {
+    settings.developer = !settings.developer
+    saveSettings(store, settings)
+    if (!settings.developer) {
+      health.god = false
+      if (devMenu) setDevMenu(null)
+    }
+    say(settings.developer ? 'DEVELOPER MODE ON' : 'DEVELOPER MODE OFF', 'pickup')
+  } else if (shot && settings.developer) {
+    saveScreenshot(view.canvas, (saved) =>
+      say(saved ? 'SCREENSHOT SAVED' : 'SCREENSHOT FAILED', saved ? 'pickup' : 'locked'),
+    )
+  }
 }
 
 /** Rooms report what happened; the sounds, bubbles, newcomers and chest pictures are drawn here. */
@@ -501,6 +565,7 @@ function beginLevel(): void {
   tally = null
   choice = null
   after = null
+  setDevMenu(null)
   screen.hideTally()
 }
 
@@ -516,7 +581,8 @@ function newRun(): void {
   run = createRun(run.number + 1, runSeed())
   won = false
   choice = null
-  Object.assign(health, createHealth())
+  // God mode is the developer's switch, not the run's.
+  Object.assign(health, createHealth(), { god: health.god })
   Object.assign(arsenal, createArsenal())
   keys.clear()
   loadLevel(levelFor(run, 0))
@@ -980,14 +1046,21 @@ new Loop({
   update(dt) {
     // Death stays up over a released mouse: it is what the next click answers.
     const gate = health.dead ? 'death' : won ? 'win' : input.isEngaged ? null : 'title'
-    screen.showGate(gate, dt, gate === 'death' || gate === 'win' ? runSummary() : null)
-    viewmodel.showInPlay(gate === null && !tally && !choice)
+    screen.showGate(
+      gate,
+      dt,
+      gate === 'death' || gate === 'win' ? runSummary() : null,
+      settings.developer,
+    )
+    viewmodel.showInPlay(gate === null && !tally && !choice && !devMenu)
+    // Read on every tick, so a press made where the menu cannot open is not kept.
+    const menuKey = input.consumeMenu() && settings.developer
     if (!input.isEngaged) return setSawMotor(null)
 
     // One tick behind whatever changed it, so no other path has to remember to.
     cueMusic()
 
-    if (health.dead || tally || choice) setSawMotor(null)
+    if (health.dead || tally || choice || devMenu) setSawMotor(null)
 
     if (health.dead) {
       session.phase = 'dead'
@@ -1045,8 +1118,12 @@ new Loop({
       if (choice) {
         const wheel = input.consumeWheel()
         if (wheel !== 0) moveLight(choice, wheel > 0 ? 1 : -1)
+        const { across } = input.consumeSteps()
+        if (across !== 0) moveLight(choice, across)
         steer(choice, input.consumeLook().yaw)
-        if (choice.armed && input.isDown('fire')) {
+        // Read on every tick, so an Enter inside the reading beat is not kept.
+        const entered = input.consumeConfirm() && readable(choice)
+        if (entered || (choice.armed && input.isDown('fire'))) {
           input.releaseFire()
           takePerk(litId(choice))
         }
@@ -1107,6 +1184,24 @@ new Loop({
       // tally, and the enemies are deliberately left where they stood.
       tickDoors(world.doors, world.level, dt)
       world.doorViews.sync(world.doors, world.level)
+      return
+    }
+
+    if (menuKey) setDevMenu(devMenu ? null : createDevMenu())
+    if (devMenu) {
+      const wheel = input.consumeWheel()
+      if (wheel !== 0) moveRow(devMenu, wheel)
+      const { across, down } = input.consumeSteps()
+      if (across !== 0) moveColumn(devMenu, across)
+      if (down !== 0) moveRow(devMenu, down)
+      const look = input.consumeLook()
+      steerMenu(devMenu, look.yaw, look.pitch)
+      input.consumeSlots()
+      if (input.consumeConfirm() || input.isDown('fire')) {
+        input.releaseFire()
+        takeDevRow(litRow(devMenu))
+      }
+      screen.showDeveloper(devMenu, arsenal, health.god, levelIndex(world.level.id))
       return
     }
 
@@ -1440,5 +1535,7 @@ new Loop({
     }
     lantern.position.copy(view.camera.position)
     view.render(viewmodel, screen)
+    // In the same task as the draw, which is what a screenshot needs.
+    developerKeys()
   },
 }).start()
