@@ -1,7 +1,13 @@
 import * as THREE from 'three'
 import { skinTexture } from '../engine/textures.ts'
 import { lightMaterial } from '../world/lighting.ts'
-import { buildGrinder, buildLobber, buildMelter, buildSprinkler } from '../weapons/models.ts'
+import {
+  buildGrinder,
+  buildLobber,
+  buildMelter,
+  buildSaw,
+  buildSprinkler,
+} from '../weapons/models.ts'
 
 /**
  * One painted model per item in `definitions.ts`.
@@ -146,6 +152,7 @@ const MODELS: Record<string, Build> = {
   sprinkler: (g) => weapon(g, buildSprinkler(skin).group),
   icemelter: (g) => weapon(g, buildMelter(skin)),
   saltlick: (g) => weapon(g, buildLobber(skin).group),
+  saltsaw: (g) => weapon(g, buildSaw(skin).group),
 }
 
 function keycard(group: THREE.Group, face: string): void {

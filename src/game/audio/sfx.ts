@@ -955,3 +955,119 @@ export function playBoom(variation = 0): void {
   thump.start(now)
   thump.stop(now + 0.57)
 }
+
+/** The saw's engine, one voice that lives for as long as the saw is up. */
+let motor: {
+  oscs: OscillatorNode[]
+  lfo: OscillatorNode
+  depth: GainNode
+  body: BiquadFilterNode
+  rattle: GainNode
+  rattleTone: BiquadFilterNode
+  gain: GainNode
+  mix: GainNode
+} | null = null
+
+/** Clips a wave into a harsh buzz; a clean sawtooth sounds like a synth, not a two-stroke. */
+function grit(ac: AudioContext): WaveShaperNode {
+  const shaper = ac.createWaveShaper()
+  const curve = new Float32Array(257)
+  for (let i = 0; i < curve.length; i++) {
+    const x = (i / (curve.length - 1)) * 2 - 1
+    curve[i] = Math.tanh(x * 4)
+  }
+  shaper.curve = curve
+  return shaper
+}
+
+/**
+ * Scales the engine to sit with the other effects. Measured at full rev under
+ * load the unscaled engine peaked near 1.9 at the output and clipped.
+ */
+const MOTOR_LEVEL = 0.25
+
+/**
+ * Run the saw's engine. `revs` is 0 at idle and 1 with the chain at full speed;
+ * `load` is 1 while it is biting a creature. `null` puts it away.
+ *
+ * What says chainsaw is the firing pulse: a harsh buzz whose loudness is chopped
+ * at the engine's rate, a lazy putter at idle that runs together into a snarl
+ * as it revs, with the chain's rattle as noise on top. Biting bogs the engine
+ * down, lower and rougher. A held voice rather than a sound per bite: ten a
+ * second would stack ten engines. Parameters glide with a time constant so the
+ * pitch swoops rather than steps, and the voice stays up at silence rather than
+ * being stopped and rebuilt each time the saw is put away.
+ */
+export function setSawMotor(state: { revs: number; load: number } | null): void {
+  const a = audio()
+  if (!a) return
+  const { ac, out, now } = a
+  if (!motor) {
+    if (!state) return
+    const buzz = ac.createGain()
+    const oscs = [
+      ['sawtooth', 1],
+      ['sawtooth', 1.012],
+      ['square', 2],
+    ].map(([type, ratio]) => {
+      const osc = ac.createOscillator()
+      osc.type = type as OscillatorType
+      osc.detune.value = 0
+      osc.frequency.value = 60 * (ratio as number)
+      osc.connect(buzz)
+      osc.start()
+      return osc
+    })
+    // The cylinder: a squarer chop than a sine, which is what a firing pulse is.
+    const lfo = ac.createOscillator()
+    lfo.type = 'sawtooth'
+    lfo.frequency.value = 14
+    const depth = ac.createGain()
+    const chopped = ac.createGain()
+    chopped.gain.value = 0.55
+    lfo.connect(depth).connect(chopped.gain)
+    lfo.start()
+    const body = ac.createBiquadFilter()
+    body.type = 'bandpass'
+    body.Q.value = 0.9
+    const shaper = grit(ac)
+    buzz.connect(shaper).connect(body).connect(chopped)
+    const gain = ac.createGain()
+    gain.gain.value = 0
+    // What the voice fades through, so the rattle is not scaled by the engine's level.
+    const mix = ac.createGain()
+    mix.gain.value = 0
+    chopped.connect(gain).connect(mix)
+
+    const rattle = ac.createGain()
+    rattle.gain.value = 0
+    const rattleTone = ac.createBiquadFilter()
+    rattleTone.type = 'bandpass'
+    rattleTone.Q.value = 1.4
+    const noise = noiseSource(ac)
+    if (noise) {
+      noise.connect(rattleTone).connect(rattle).connect(mix)
+      noise.start()
+    }
+    mix.connect(out)
+    motor = { oscs, lfo, depth, body, rattle, rattleTone, gain, mix }
+  }
+  const { oscs, lfo, depth, body, rattle, rattleTone, gain, mix } = motor
+  if (!state) {
+    mix.gain.setTargetAtTime(0, now, 0.04)
+    return
+  }
+  mix.gain.setTargetAtTime(1, now, 0.04)
+  const bog = 1 - state.load * 0.25
+  const pitch = (48 + state.revs * 70) * bog
+  oscs[0].frequency.setTargetAtTime(pitch, now, 0.06)
+  oscs[1].frequency.setTargetAtTime(pitch * 1.012, now, 0.06)
+  oscs[2].frequency.setTargetAtTime(pitch * 2, now, 0.06)
+  // Putter at 11 pulses a second at idle, a snarl at 70 when revved.
+  lfo.frequency.setTargetAtTime((11 + state.revs * 60) * bog, now, 0.06)
+  depth.gain.setTargetAtTime(0.5 - state.revs * 0.15 + state.load * 0.1, now, 0.06)
+  body.frequency.setTargetAtTime(500 + state.revs * 1100 - state.load * 250, now, 0.06)
+  rattleTone.frequency.setTargetAtTime(2400 + state.revs * 1800, now, 0.06)
+  rattle.gain.setTargetAtTime(0.03 + state.revs * 0.08 + state.load * 0.05, now, 0.06)
+  gain.gain.setTargetAtTime((1.6 + state.revs * 1.4 + state.load * 0.5) * MOTOR_LEVEL, now, 0.05)
+}

@@ -42,7 +42,7 @@ export interface Bloom {
 export interface WeaponDef {
   id: string
   name: string
-  /** Slot the number keys select. */
+  /** Slot the number keys select; a melee weapon has no key and keeps its slot as its cell in the status bar. */
   slot: number
   ammo: AmmoKind | null
   /** Rounds removed from the pool per shot. */
@@ -92,4 +92,18 @@ export interface WeaponDef {
    * body's edge.
    */
   lob: { speed: number; gravity: number; radius: number } | null
+  /**
+   * Cuts what is in front of the player instead of firing anything, or null
+   * for a gun. `reach` is cells past a creature's edge, `arc` the half-angle in
+   * radians to either side of the aim, `sweep` whether it takes everything in
+   * the arc rather than the nearest, and `through` whether it ignores plating.
+   */
+  melee: Melee | null
+}
+
+export interface Melee {
+  reach: number
+  arc: number
+  sweep: boolean
+  through: boolean
 }

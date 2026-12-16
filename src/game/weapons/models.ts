@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 
 /**
- * The five weapons as painted models, without a hand.
+ * The six weapons as painted models, without a hand.
  *
  * The held weapon and the pickup lying on the floor are built from the same
  * functions, so what you walk onto is what you end up holding. They differ only
@@ -126,4 +126,65 @@ export function buildLobber(skin: Skin): { group: THREE.Group; block: THREE.Mesh
   add(group, box(0.012, 0.04, 0.008), skin('iron'), 0, -0.072, -0.012)
   add(group, box(0.008, 0.024, 0.008), skin('brass'), 0, -0.064, 0.014)
   return { group, block }
+}
+
+/** Distance between one tooth and the next along the bar. */
+export const TOOTH_PITCH = 0.075
+
+/**
+ * The salt saw, seen from behind as a chainsaw is held in the reference photo:
+ * an orange motor housing across the middle, a black top handle round the blade's
+ * root that the left hand holds, a black rear handle below for the right hand,
+ * and a long dark steel blade rising from the housing with a run of chrome teeth
+ * pointing out of its right edge.
+ *
+ * `chain` is that run. `Viewmodel` slides it by up to one pitch, so the teeth
+ * are seen to travel along the bar; they are the same every pitch, so the wrap
+ * is invisible.
+ */
+export function buildSaw(skin: Skin): {
+  group: THREE.Group
+  chain: THREE.Group
+} {
+  const group = new THREE.Group()
+  // Handles are plain black, the blade steel grey and darker than the chrome
+  // teeth so it still shows against a dark corridor; the housing is orange.
+  const black = new THREE.MeshLambertMaterial({ color: 0x0a0a0c })
+  const housing = new THREE.MeshLambertMaterial({ color: 0xd2561a })
+  const steel = new THREE.MeshLambertMaterial({ color: 0x474f5f })
+
+  // Housing, with five dark slots across its top face: that is the face the
+  // player sees, so they read as a motor and not a flat orange slab.
+  add(group, box(0.22, 0.13, 0.26), housing, 0, -0.2, 0.04)
+  for (const dx of [-0.07, -0.035, 0, 0.035, 0.07]) {
+    add(group, box(0.012, 0.01, 0.07), black, dx, -0.133, 0.025)
+  }
+  // Rear handle, below and behind the housing, for the right hand.
+  add(group, tube(0.026, 0.026, 0.16, 10), black, 0.1, -0.3, 0.2)
+  add(group, box(0.1, 0.03, 0.03), black, 0.06, -0.24, 0.18)
+
+  // Top handle: a loop standing at the housing's front with the blade through
+  // it. The left hand lies over the top of it, as in the photo.
+  const post = 0.085
+  for (const side of [-1, 1]) {
+    add(group, tube(0.024, 0.024, 0.15, 10), black, side * post, -0.1, -0.05)
+    add(group, new THREE.SphereGeometry(0.024, 10, 8), black, side * post, -0.025, -0.05)
+  }
+  add(group, box(2 * post, 0.03, 0.04), black, 0, -0.022, -0.05)
+
+  // The bar runs away from the eye on its edge, out of the housing's front.
+  add(group, box(0.016, 0.1, 0.7), steel, 0, -0.1, -0.42)
+  add(group, tube(0.05, 0.05, 0.016, 12), steel, 0, -0.1, -0.77).rotation.z = Math.PI / 2
+
+  // One run of three-sided cones turned to point right, along the blade's
+  // right edge, so each shows beside the next instead of hiding it. The run
+  // ends at the rounded nose.
+  const chain = new THREE.Group()
+  const tooth = new THREE.ConeGeometry(0.025, 0.035, 3)
+  for (let n = 0; n < 8; n++) {
+    const t = add(chain, tooth, skin('chrome'), 0.0255, -0.065, -0.145 - n * TOOTH_PITCH)
+    t.rotation.z = -Math.PI / 2
+  }
+  group.add(chain)
+  return { group, chain }
 }

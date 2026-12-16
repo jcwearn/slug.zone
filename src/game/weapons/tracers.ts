@@ -23,6 +23,13 @@ const SALT = WEAPONS.saltshaker.grain
 /** Rises rather than falls, which is what tells it from the spray. */
 const SIZZLE: GrainStyle = { ...SALT, size: 0.035, colour: 0xd8fff8, gravity: -1.5 }
 
+/** Two reds, so a spray of gore is not one flat colour. Heavy: it drops rather than drifts. */
+const GORE: GrainStyle[] = [
+  { ...SALT, size: 0.07, colour: 0xe01c1c, gravity: 16 },
+  { ...SALT, size: 0.055, colour: 0x9a1010, gravity: 16 },
+]
+const GORE_LIFETIME = 0.7
+
 interface Grain {
   gravity: number
   alive: boolean
@@ -174,6 +181,41 @@ export class Tracers {
         style.size * (1 + rng()),
         PUFF_LIFETIME,
         style,
+      )
+    }
+  }
+
+  /**
+   * Gore thrown off a creature being cut: mostly up and sideways, and falling
+   * hard, so it reads as flesh and not as salt. Its speed towards the player is
+   * held under what the `gap` to the eye allows, or it passes through the
+   * camera and fills the view.
+   */
+  emitGore(
+    x: number,
+    y: number,
+    z: number,
+    nx: number,
+    nz: number,
+    rng: () => number,
+    count: number,
+    gap: number,
+    rise: number,
+  ): void {
+    const towards = Math.min(2, gap * 0.5)
+    const aside = Math.min(1.2, gap * 0.4)
+    for (let i = 0; i < count; i++) {
+      this.spawn(
+        x + (rng() - 0.5) * 0.15,
+        y + (rng() - 0.5) * 0.2,
+        z + (rng() - 0.5) * 0.15,
+        nx * towards * rng() + (rng() - 0.5) * 2 * aside,
+        // The fastest reach the eye, where the spray clears the hands and the saw.
+        Math.sqrt(2 * GORE[0].gravity * rise) * (0.5 + rng() * 0.5) + rng() * 1.5,
+        nz * towards * rng() + (rng() - 0.5) * 2 * aside,
+        GORE[i % GORE.length].size * (1 + rng() * 1.4),
+        GORE_LIFETIME * (0.7 + rng() * 0.5),
+        GORE[i % GORE.length],
       )
     }
   }

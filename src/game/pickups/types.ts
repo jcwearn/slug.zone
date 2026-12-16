@@ -13,8 +13,8 @@ export type ItemEffect =
   | { kind: 'health'; amount: number }
   | { kind: 'armour'; amount: number }
   | { kind: 'ammo'; ammo: AmmoKind; amount: number }
-  /** A weapon plus the rounds it arrives loaded with. */
-  | { kind: 'weapon'; weapon: string; ammo: AmmoKind; amount: number }
+  /** A weapon plus the rounds it arrives loaded with, if it takes any. */
+  | { kind: 'weapon'; weapon: string; ammo: AmmoKind | null; amount: number }
   | { kind: 'key'; key: KeyColour }
 
 export interface ItemDef {

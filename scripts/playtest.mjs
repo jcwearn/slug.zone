@@ -6,6 +6,7 @@
 import { execFileSync } from 'node:child_process'
 import {
   cpSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -80,6 +81,9 @@ const options = {
 }
 if (options.seeds.length === 0) throw new Error('--rolls must be at least 1')
 
+/** Sources under `src/game/sim/` import these, so a ref can be missing them. */
+const HARNESS_NEEDS = ['src/game/weapons/melee.ts']
+
 const load = async (root, file) =>
   (await runnerImport(join(root, file), { root, configFile: false, logLevel: 'error' })).module
 
@@ -98,6 +102,10 @@ async function runOnRef(ref) {
     execFileSync('tar', ['-x', '-C', root], { input: archive })
     rmSync(join(root, 'src/game/sim'), { recursive: true, force: true })
     cpSync(join(ROOT, 'src/game/sim'), join(root, 'src/game/sim'), { recursive: true })
+    // Modules the harness imports that a ref from before them does not have.
+    for (const file of HARNESS_NEEDS) {
+      if (!existsSync(join(root, file))) cpSync(join(ROOT, file), join(root, file))
+    }
     symlinkSync(join(ROOT, 'node_modules'), join(root, 'node_modules'), 'dir')
     const { runSuite } = await load(root, 'src/game/sim/suite.ts')
     return { name: `${ref} (${sha.slice(0, 9)})`, suite: runSuite(options) }

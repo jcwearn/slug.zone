@@ -100,7 +100,7 @@ export function collect(def: ItemDef, into: Collector): CollectResult {
       // duplicate weapon picked up with full ammo would be refused AND never
       // owned. Both halves are evaluated, then the results are combined.
       const isNew = giveWeapon(into.arsenal, effect.weapon)
-      const rounds = addAmmo(into.arsenal, effect.ammo, effect.amount)
+      const rounds = effect.ammo ? addAmmo(into.arsenal, effect.ammo, effect.amount) : 0
       if (isNew) takeUp(into.arsenal, effect.weapon)
       return isNew || rounds > 0 ? { taken: true, message: got } : refused
     }

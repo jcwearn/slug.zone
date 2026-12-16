@@ -20,6 +20,8 @@ export interface Arsenal {
   ammo: Record<AmmoKind, number>
   ammoMax: Record<AmmoKind, number>
   current: string
+  /** The gun in hand before the melee key was pressed; what it switches back to. */
+  lastGun: string
   /** Set while a switch is in flight; becomes `current` after lowering. */
   pending: string | null
   phase: WeaponPhase
@@ -39,10 +41,12 @@ export const LOWER_TIME = 0.14
 
 export function createArsenal(): Arsenal {
   return {
-    owned: new Set(['saltshaker']),
+    // The saw needs no ammo, so it is carried from the first tick of every run.
+    owned: new Set(['saltshaker', 'saltsaw']),
     ammo: { fine: 0, coarse: 0, brine: 0, licks: 0 },
     ammoMax: { fine: 200, coarse: 60, brine: 300, licks: 3 },
     current: 'saltshaker',
+    lastGun: 'saltshaker',
     pending: null,
     phase: 'ready',
     timer: 0,
@@ -113,14 +117,28 @@ export function selectSlot(arsenal: Arsenal, slot: number): boolean {
   return id ? selectWeapon(arsenal, id) : false
 }
 
-/** Next owned weapon by slot order, wrapping. For the mouse wheel. */
+/**
+ * The melee key: from a gun to the melee weapon, and from it back to the gun
+ * that was in hand. Pressing it again while a switch is in flight is refused,
+ * as any switch is.
+ */
+export function toggleMelee(arsenal: Arsenal): boolean {
+  const target = WEAPONS[arsenal.current]
+  if (target.melee) return selectWeapon(arsenal, arsenal.lastGun)
+  const melee = Object.values(WEAPONS).find((w) => w.melee)
+  return melee ? selectWeapon(arsenal, melee.id) : false
+}
+
+/**
+ * Next owned gun by slot order, wrapping. For the mouse wheel, which never
+ * lands on a melee weapon; from one it moves on from the gun it replaced.
+ */
 export function cycleWeapon(arsenal: Arsenal, direction: 1 | -1): boolean {
   const owned = Object.values(WEAPONS)
-    .filter((w) => arsenal.owned.has(w.id))
+    .filter((w) => !w.melee && arsenal.owned.has(w.id))
     .sort((a, b) => a.slot - b.slot)
-  if (owned.length < 2) return false
-
-  const index = owned.findIndex((w) => w.id === arsenal.current)
+  const from = WEAPONS[arsenal.current].melee ? arsenal.lastGun : arsenal.current
+  const index = owned.findIndex((w) => w.id === from)
   const next = owned[(index + direction + owned.length) % owned.length]
   return selectWeapon(arsenal, next.id)
 }
@@ -167,6 +185,7 @@ export function tickArsenal(arsenal: Arsenal, dt: number): void {
     // The swap happens at the bottom of the animation, which is what makes a
     // switch read as a swap rather than a teleport.
     if (arsenal.pending) arsenal.current = arsenal.pending
+    if (!WEAPONS[arsenal.current].melee) arsenal.lastGun = arsenal.current
     arsenal.pending = null
     // The cone belongs to the weapon put away.
     arsenal.bloom = 0

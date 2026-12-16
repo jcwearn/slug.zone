@@ -20,6 +20,7 @@ import { WEAPONS } from '../weapons/definitions.ts'
 import type { WeaponDef } from '../weapons/types.ts'
 import { Droplets } from '../weapons/droplets.ts'
 import { landBlocks } from '../weapons/blast.ts'
+import { cut, gapTo } from '../weapons/melee.ts'
 import {
   armourScale,
   brineEnemy,
@@ -171,7 +172,9 @@ export function shoot(world: SimWorld, { autoAim, behind }: ShotOptions): boolea
   const alive = targetable(world.enemies)
   makeNoise(world.enemies, level, player.x, player.z, weapon.noise)
   const shooter = () => ({ ...player, eyeY: world.space.eyeY(EYE_HEIGHT) })
-  if (weapon.lob) {
+  if (weapon.melee) {
+    cut(weapon, level, player, world.enemies, rng)
+  } else if (weapon.lob) {
     if (behind) aimBehind(world, behind)
     world.blocks.lob(weapon, shooter(), level, candidates(world, alive), AUTOAIM_CONE)
   } else if (weapon.droplet) {
@@ -217,6 +220,26 @@ function volley(
   for (const [enemy, total] of totals) {
     hitEnemy(enemy, total, weapon.knockback, player.x, player.z, rng)
   }
+}
+
+/** How far past its reach a cutter starts the chain, so it is up to speed on arrival. */
+export const SPIN_LEAD = 0.6
+
+/**
+ * Walk a cutter at `target` until it is within reach, and say whether to put
+ * the trigger down: a bite is only as good as the distance closed to land it.
+ * The player is aimed first, because movement is relative to the yaw.
+ */
+export function closeIn(world: SimWorld, target: Enemy, held?: Set<Action>): { cutting: boolean } {
+  const melee = WEAPONS[world.arsenal.current].melee
+  if (!melee) return { cutting: false }
+  const gap = gapTo(world.player, target)
+  if (held && gap > melee.reach) {
+    // Running, since a Grub backing away is quicker than a walking player.
+    held.add('forward')
+    held.add('run')
+  }
+  return { cutting: gap <= melee.reach + SPIN_LEAD }
 }
 
 /** Open whatever shut thing the player is facing and can open. */

@@ -53,9 +53,9 @@ export const ICON_X = 3
 export const FIGURE_RIGHT = 3
 const FIGURE_Y = WELL_Y + 8
 
-export const SLOT_WIDTH = 10
-export const SLOT_PITCH = 11
-export const SLOTS = 5
+export const SLOT_WIDTH = 8
+export const SLOT_PITCH = 9
+export const SLOTS = 6
 export const CLUTCH_GAP = 3
 const CLUTCH_Y = WELL_Y + 17
 
@@ -67,10 +67,15 @@ const LABEL = css(RAMPS.salt[4])
 
 const CROSS = ['..###..', '..###..', '#######', '#######', '#######', '..###..', '..###..']
 const SHIELD = ['#######', '#######', '#######', '#######', '.#####.', '..###..', '...#...']
-const AMMO_ICONS: Record<AmmoKind | 'none', { rows: string[]; colour: number }> = {
+const AMMO_ICONS: Record<AmmoKind | 'none' | 'saw', { rows: string[]; colour: number }> = {
   // The Salt Shaker itself, which spends nothing.
   none: {
     rows: ['.#.#.#.', '.#####.', '.......', '.#####.', '.#####.', '.#####.', '.#####.'],
+    colour: RAMPS.salt[5],
+  },
+  // A saw seen from the side: handle and body, with a toothed bar sticking out.
+  saw: {
+    rows: ['.###...', '#...#..', '#.#####', '#######', '#.#.#.#', '.......', '.......'],
     colour: RAMPS.salt[5],
   },
   fine: {
@@ -248,7 +253,8 @@ export class Hud {
       const box = { x: left + (slot - 1) * SLOT_PITCH, y: WELL_Y + 3, w: SLOT_WIDTH, h: 11 }
       if (slot === held) fill(ctx, box, LIT)
       const colour = slot === held ? css(RAMPS.murk[1]) : owned.has(slot) ? LIT : css(RAMPS.murk[6])
-      drawText(ctx, `${slot}`, box.x + 3, box.y + 2, colour)
+      const melee = Object.values(WEAPONS).some((w) => w.slot === slot && w.melee)
+      drawText(ctx, melee ? 'F' : `${slot}`, box.x + 2, box.y + 2, colour)
     }
 
     // Clutches still to salt, on a level that has them.
@@ -267,7 +273,7 @@ export class Hud {
     this.drawCaption(SEGMENTS.ammo, def.name.toUpperCase())
     const rect = this.drawWell(SEGMENTS.ammo)
 
-    const icon = AMMO_ICONS[def.ammo ?? 'none']
+    const icon = AMMO_ICONS[def.ammo ?? (def.melee ? 'saw' : 'none')]
     sprite(ctx, icon.rows, rect.x + ICON_X, WELL_Y + 7, css(icon.colour))
 
     const count = def.ammo === null ? null : arsenal.ammo[def.ammo]

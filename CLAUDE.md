@@ -212,7 +212,29 @@ land through `brineEnemy`, with no flash, no knockback and no pain roll. Twenty
 of those a second would leave a creature white and stuck at the muzzle. A
 droplet on a Shellback's front does count towards shutting it.
 
-**The Ice Melter is the one weapon that is not hitscan.** `weapons/droplets.ts`
+**The Salt Saw cuts rather than fires, and is in every new arsenal.** `WeaponDef.melee`
+(`reach`, `arc`, `sweep`, `through`) is what marks a weapon that does, and
+`weapons/melee.ts` is its one implementation: the game, the bot and the duels all
+call `cut`, which lands each bite through `hitEnemy`. A melee weapon has no number key: F (`toggleMelee`) switches to it and back to `Arsenal.lastGun`, `BY_SLOT` leaves it out, the wheel cycles guns only, and its `slot` says only where the status bar draws it, as an F. It reaches `reach` cells
+past a creature's EDGE, not its middle, within `arc` of the aim, and takes only
+the nearest unless `sweep`. `through` skips plating, open or shut, which is why a
+bite neither counts towards shutting a Shellback nor is turned away by it --
+except on the Matriarch, held by `KEEPS_PLATING`: with her shell ignored a saw
+kills her in 8.5 seconds, with it kept in 28. A bite passes `flash: false` to
+`hitEnemy` because ten white flashes a second would hold the creature solid
+white; `main.ts` throws chips instead. `fire()` still gates it (0.25 s spin-up,
+then every 0.1 s) and `makeNoise` still runs on every bite, in reach or not:
+a revving saw is loud. A cutter has to be within reach of what it cuts, so the
+duels' players walk up with `closeIn` in `sim/world.ts`. The route bot does not
+go looking for a Shellback to cut: walking up to them cost it Salt Shaker starts
+on E1M3, so it stands still and saws one that has come within `SPIN_LEAD` of its
+edge (`walkingAt` stops it steering along its path meanwhile). The Ice Melter's Shellback test leaves the saw out
+of its rivals, as the plan said: it kills a Shellback in about a third of the
+time. Its motor is one held voice, `setSawMotor` in `audio/sfx.ts`. Each bite also
+throws red gore (`Tracers.emitGore`, from `cutPoint` in `weapons/gore.ts`: the top of the body or the player's eye, whichever is lower, moved back over it until it shows above the status bar, and thrown up hard enough to reach the eye and sideways so no piece reaches the camera; how many from `goreCount` in `melee.ts`),
+picture only, beside the salt chips.
+
+**The Ice Melter is the one gun that is not hitscan.** `weapons/droplets.ts`
 flies its droplets on an arc, and the game, the bot and the duels all launch and
 step that same pool. Land them BEFORE the creature loop, for the reason under
 `justDied` below. `clear()` the pool wherever a level is rebuilt.

@@ -11,8 +11,10 @@ import {
   buildGrinder,
   buildLobber,
   buildMelter,
+  buildSaw,
   buildShaker,
   buildSprinkler,
+  TOOTH_PITCH,
   type Skin,
 } from './models.ts'
 
@@ -37,6 +39,11 @@ export class Viewmodel {
   private readonly head: THREE.Group
   private readonly melter: THREE.Group
   private readonly lobber: THREE.Group
+  private readonly saw: THREE.Group
+  private readonly chain: THREE.Group
+  private chainSpeed = 0
+  private chainPhase = 0
+  private buzz = 0
   /** The block sitting in the lobber's cradle, gone while it reloads. */
   private readonly loaded: THREE.Mesh
   private headSpeed = 0
@@ -70,16 +77,36 @@ export class Viewmodel {
     this.lobber = lobber.group
     this.loaded = lobber.block
     this.lobber.visible = false
-    const weapons = [this.shaker, this.grinder, this.sprinkler, this.melter, this.lobber]
+    const saw = buildSaw(skin)
+    this.saw = saw.group
+    this.chain = saw.chain
+    this.saw.visible = false
+    // Longer than any gun, so smaller than its model, or the bar fills the view.
+    this.saw.scale.setScalar(0.62)
+    const weapons = [this.shaker, this.grinder, this.sprinkler, this.melter, this.lobber, this.saw]
     // How far each is tipped, and lifted where its grip would sit under the bar
     // or its head would show edge-on.
-    const tilts = [-0.35, -0.35, 0.55, 0.3, 0.12]
-    const lifts = [0, 0, -0.02, -0.012, 0.05]
-    const ids = ['saltshaker', 'grinder', 'sprinkler', 'icemelter', 'saltlick']
+    const tilts = [-0.35, -0.35, 0.55, 0.3, 0.12, 0.8]
+    const lifts = [0, 0, -0.02, -0.012, 0.05, -0.03]
+    // The saw is turned so its bar leans in towards the middle, as a chainsaw
+    // held low is seen from behind; every gun is turned the other way by the root.
+    const yaws = [0, 0, 0, 0, 0, 0.3]
+    const ids = ['saltshaker', 'grinder', 'sprinkler', 'icemelter', 'saltlick', 'saltsaw']
     weapons.forEach((weapon, i) => {
       weapon.rotation.x = tilts[i]
+      weapon.rotation.y = yaws[i]
       weapon.position.y = lifts[i]
+      if (ids[i] === 'saltsaw') weapon.position.x = -0.08
       weapon.add(buildHand(GRIPS[ids[i]], skin))
+      if (ids[i] === 'saltsaw') {
+        // The right hand's shape mirrored into a left hand, rolled so its forearm
+        // comes in from the left, and laid over the top handle's bar.
+        const left = buildHand(GRIPS.saltsawLeft, skin)
+        left.scale.x = -1
+        left.rotation.z = -0.6
+        left.position.set(-0.06, -0.022, -0.05)
+        weapon.add(left)
+      }
     })
     this.root.add(...weapons)
 
@@ -124,7 +151,8 @@ export class Viewmodel {
   }
 
   onFire(def: WeaponDef): void {
-    this.flashTimer = FLASH_TIME
+    // A weapon with no flash throws something else off instead.
+    this.flashTimer = def.flash.size > 0 ? FLASH_TIME : 0
     this.kick = def.recoil.kick
     this.recover = def.recoil.recover
     ;(this.flash.material as THREE.MeshBasicMaterial).color.setHex(def.flash.colour)
@@ -136,6 +164,7 @@ export class Viewmodel {
     this.sprinkler.visible = arsenal.current === 'sprinkler'
     this.melter.visible = arsenal.current === 'icemelter'
     this.lobber.visible = arsenal.current === 'saltlick'
+    this.saw.visible = arsenal.current === 'saltsaw'
     // Back in the cradle halfway through the cooldown, if there is one left.
     this.loaded.visible = arsenal.ammo.licks > 0 && arsenal.cooldown < WEAPONS.saltlick.cooldown / 2
 
@@ -147,6 +176,14 @@ export class Viewmodel {
       this.headSpeed *= Math.exp(-HEAD_DRAG * dt)
     }
     this.head.rotation.y += this.headSpeed * dt
+
+    // The chain idles at a crawl, comes up with the trigger and drops back to the crawl when it is let go.
+    if (arsenal.current === 'saltsaw') {
+      const revs = arsenal.spin > 0 ? Math.min(1, arsenal.spin / WEAPONS.saltsaw.spinUp) : 0
+      this.chainSpeed = CHAIN_IDLE + (CHAIN_SPEED - CHAIN_IDLE) * revs
+    }
+    this.chainPhase = (this.chainPhase + this.chainSpeed * dt) % TOOTH_PITCH
+    this.chain.position.z = this.chainPhase
 
     this.flashTimer = Math.max(0, this.flashTimer - dt)
     this.flash.visible = this.flashTimer > 0
@@ -193,8 +230,15 @@ export class Viewmodel {
     const sway = moving ? Math.sin(bobPhase) * 0.012 : 0
     const bounce = moving ? Math.abs(Math.cos(bobPhase)) * 0.008 : 0
 
-    this.root.position.x = ROOT_X + sway
-    this.root.position.y = ROOT_Y - switchDrop * 0.4 + bounce - this.kick * 0.02
+    // The engine shakes the whole saw, more as it revs. Picture only.
+    this.buzz += dt * 70
+    const shake =
+      arsenal.current === 'saltsaw'
+        ? (0.0015 + 0.004 * ((this.chainSpeed - CHAIN_IDLE) / (CHAIN_SPEED - CHAIN_IDLE))) *
+          Math.sin(this.buzz)
+        : 0
+    this.root.position.x = ROOT_X + sway + shake
+    this.root.position.y = ROOT_Y - switchDrop * 0.4 + bounce - this.kick * 0.02 - shake * 0.7
     this.root.position.z = ROOT_Z + this.kick * 0.05
     this.root.rotation.x = this.kick * 0.16
   }
@@ -223,6 +267,10 @@ const GRINDER_MUZZLE = new THREE.Vector3(0, 0.16, 0)
 const SPRINKLER_MUZZLE = new THREE.Vector3(0, 0.12, -0.03)
 const MELTER_MUZZLE = new THREE.Vector3(0, 0.122, -0.18)
 const LOBBER_MUZZLE = new THREE.Vector3(0, 0.1, -0.08)
+/** How fast the saw's chain runs along its bar, model units a second. */
+/** A step of a quarter pitch a frame or less, or the teeth strobe instead of travelling. */
+const CHAIN_IDLE = 0.08
+const CHAIN_SPEED = 0.55
 /** Radians a second at full spin, short of a turn per frame so it reads as turning. */
 const HEAD_SPEED = 17
 /** How fast the head loses that once the trigger is let go, per second. */
@@ -247,4 +295,8 @@ export const GRIPS: Record<string, Grip> = {
   sprinkler: { x: 0, y: -0.06, z: 0, radius: 0.022 },
   icemelter: { x: 0, y: -0.07, z: 0.01, radius: 0.062 },
   saltlick: { x: 0, y: -0.12, z: 0.062, radius: 0.028 },
+  /** The saw's rear handle, held by the right hand. */
+  saltsaw: { x: 0.1, y: -0.3, z: 0.2, radius: 0.026 },
+  /** The left hand's grip, at the origin: the hand is then moved onto the top handle. */
+  saltsawLeft: { x: 0, y: 0, z: 0, radius: 0.024 },
 }
