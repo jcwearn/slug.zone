@@ -1,31 +1,16 @@
 import * as THREE from 'three'
 import { skinTexture } from '../engine/textures.ts'
-import { canvasQuad } from '../ui/canvas.ts'
-import { plate, PLATES, PLATE_HEIGHT, type PlateStyle } from '../ui/paint.ts'
 import { lightMaterial } from '../world/lighting.ts'
-import type { Door } from '../world/doors.ts'
 import type { Level } from '../world/level.ts'
-import type { Reward } from '../world/types.ts'
 import type { Rooms } from './rooms.ts'
 
 /**
- * What a generated floor adds to the picture: a strongbox on a drain grate in
- * every room that pays, and a plate on both faces of a door naming what the
- * room beyond it holds. Picture only; the state is `rooms.ts`'s.
+ * What a generated floor adds to the picture: a strongbox on a grate in every
+ * room that pays, and bubbles over the drains a wave climbs out of. Doors say
+ * nothing of what lies behind them, so entering a room stays a risk taken for
+ * a reward unseen. Picture only; the state is `rooms.ts`'s.
  */
 
-const NAMES: Record<Reward, string> = {
-  weapon: 'WEAPON',
-  ammo: 'AMMO',
-  health: 'HEALTH',
-  armour: 'ARMOUR',
-}
-const STYLES: Record<Reward, PlateStyle> = {
-  weapon: PLATES.gold,
-  ammo: PLATES.salt,
-  health: PLATES.red,
-  armour: PLATES.green,
-}
 /** The glow that comes up out of an opened chest. */
 const GLOW = 0xf8c860
 
@@ -60,6 +45,9 @@ function box(
   mesh.position.set(...at)
   g.add(mesh)
 }
+
+/** Half the strongbox's footprint in world units: x across the front, z front to back. */
+export const CHEST_HALF = { x: 0.85, z: 0.5 }
 
 /** A chained strongbox on the grate it was winched up through. */
 function strongbox(open: boolean): THREE.Group {
@@ -250,90 +238,5 @@ export class DrainViews {
     this.material.dispose()
     this.glowGeometry.dispose()
     this.glowMaterial.dispose()
-  }
-}
-
-/** A plate's width, as a fraction of a cell. */
-const PLATE_WIDTH = 0.5
-/** Out from the leaf's face, so the plate does not fight it for the depth. */
-const STAND_OFF = 0.03
-const PLATE_PIXELS = { w: 56, h: PLATE_HEIGHT }
-
-/**
- * A plate on each face of each door, naming what is in the room that face
- * leads to. It lifts with the leaf, and goes once that chest is open.
- */
-export class PlateViews {
-  readonly group = new THREE.Group()
-  private readonly plates: { mesh: THREE.Mesh; door: number; beyond: number }[] = []
-  private readonly disposers: (() => void)[] = []
-
-  constructor(
-    private readonly rooms: Rooms,
-    doors: Door[],
-  ) {
-    const level = rooms.level
-    const s = level.cellSize
-    const plan = level.plan!
-    plan.doors.forEach((spec) => {
-      const index = doors.findIndex((d) => d.x === spec.x && d.z === spec.z)
-      if (index < 0) return
-      const floor = (x: number, z: number) => level.cells[z * level.width + x]?.floor === true
-      // A door in a wall that runs along x is crossed along z, and the other way about.
-      const alongZ = !floor(spec.x - 1, spec.z) && !floor(spec.x + 1, spec.z)
-      const sides: [number, number][] = alongZ
-        ? [
-            [0, -1],
-            [0, 1],
-          ]
-        : [
-            [-1, 0],
-            [1, 0],
-          ]
-      for (const [dx, dz] of sides) {
-        // The face on this side is read by someone standing there, who is about to enter the other.
-        const near = rooms.roomAt[(spec.z + dz) * level.width + spec.x + dx]
-        const beyond = near === spec.a ? spec.b : spec.a
-        const reward = plan.rooms[beyond].reward
-        if (!reward || !plan.rooms[beyond].chest) continue
-        const quad = canvasQuad(PLATE_PIXELS.w, PLATE_PIXELS.h)
-        const text = NAMES[reward]
-        plate(quad.ctx, text, PLATE_PIXELS.w / 2, 0, STYLES[reward])
-        quad.texture.needsUpdate = true
-        const mesh = new THREE.Mesh(
-          new THREE.PlaneGeometry(
-            PLATE_WIDTH * s,
-            (PLATE_WIDTH * s * PLATE_PIXELS.h) / PLATE_PIXELS.w,
-          ),
-          new THREE.MeshBasicMaterial({ map: quad.texture, transparent: true, fog: false }),
-        )
-        mesh.position.set(
-          (spec.x + 0.5 + dx * 0.5) * s + dx * STAND_OFF,
-          0,
-          (spec.z + 0.5 + dz * 0.5) * s + dz * STAND_OFF,
-        )
-        mesh.rotation.y = Math.atan2(dx, dz)
-        this.group.add(mesh)
-        this.plates.push({ mesh, door: index, beyond })
-        this.disposers.push(() => {
-          mesh.geometry.dispose()
-          ;(mesh.material as THREE.Material).dispose()
-          quad.dispose()
-        })
-      }
-    })
-  }
-
-  sync(doors: Door[], level: Level, barred: (door: number) => boolean): void {
-    const rise = level.wallHeight * 0.58
-    for (const { mesh, door, beyond } of this.plates) {
-      // The leaf is away while its gate's bars stand, and the plate with it.
-      mesh.visible = !this.rooms.opened[beyond] && !barred(door)
-      mesh.position.y = rise + doors[door].openness * (level.wallHeight + 0.06)
-    }
-  }
-
-  dispose(): void {
-    for (const dispose of this.disposers) dispose()
   }
 }

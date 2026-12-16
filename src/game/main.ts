@@ -1212,7 +1212,6 @@ new Loop({
       posePickup(world.pickupViews[i], pickup, world.s, world.level.wallHeight, itemClock, player)
     }
     world.doorViews.sync(world.doors, world.level)
-    world.plateViews?.sync(world.doors, world.level, (i) => world.doorViews.isBarred(i))
     if (world.rooms) world.drainViews.sync(world.rooms, world.rooms.clock)
     world.exitViews.update(dt, world.doors)
 

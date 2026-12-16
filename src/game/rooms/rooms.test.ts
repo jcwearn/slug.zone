@@ -11,6 +11,7 @@ import { parseLevel } from '../world/level.ts'
 import type { RoomPlan } from '../world/types.ts'
 import { advance, createSim, roomsContext, shoot, type SimWorld } from '../sim/world.ts'
 import { generateLevelOne } from './generate.ts'
+import { CHEST_HALF } from './views.ts'
 import { reachableAlive } from './stuck.ts'
 import {
   BUBBLE_SECONDS,
@@ -557,6 +558,36 @@ describe('what a chest pays', () => {
     expect(payout('weapon', ['grinder', 'sprinkler', 'icemelter'], 0, health, arsenal)).toEqual([
       'sprinkler',
     ])
+  })
+})
+
+describe('where an opened chest lays its items', () => {
+  it('beside the box on the floor of its own cell, never inside the box it drew', () => {
+    // Items laid at the chest's middle sat inside the drawn box and clipped through it.
+    let checked = 0
+    for (let seed = 1; seed <= 12; seed++) {
+      const world = floor(seed)
+      const room = world.level.plan!.rooms.find((r) => r.role === 'fight' && r.chest && r.reward)
+      if (!room) continue
+      const doors = doorsOf(world, room)
+      openAll(doors)
+      standIn(world, room)
+      tick(world, 3)
+      empty(world, room.id)
+      const chest = tick(world, 3).find((e) => e.kind === 'chest')
+      if (chest?.kind !== 'chest') continue
+      const s = world.level.cellSize
+      for (const item of chest.items) {
+        const dx = Math.abs(item.x - (room.chest!.x + 0.5)) * s
+        const dz = Math.abs(item.z - (room.chest!.z + 0.5)) * s
+        expect(dx > CHEST_HALF.x || dz > CHEST_HALF.z, `seed ${seed}: item inside the box`).toBe(
+          true,
+        )
+        expect(Math.max(dx, dz), `seed ${seed}: item left the cell`).toBeLessThan(s / 2)
+        checked++
+      }
+    }
+    expect(checked).toBeGreaterThan(0)
   })
 })
 

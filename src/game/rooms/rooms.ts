@@ -407,9 +407,17 @@ export function payout(
   for (const items of choices[reward]) {
     if (items && useful(items[0], health, arsenal)) return items
   }
-  // Everything is full: the plate still pays, with the smallest thing.
+  // Everything is full: the chest still pays, with the smallest thing.
   return ['armourshard']
 }
+
+/**
+ * Where a chest lays its items, in cells: in a row across its front, the side
+ * the clasp is on. Both stay inside the chest's own cell, so they are on floor,
+ * and clear of the box, which a row at its middle sank into.
+ */
+const CHEST_SPREAD = 0.3
+const CHEST_FRONT = 0.3
 
 function openChest(rooms: Rooms, room: number, ctx: RoomsContext, events: RoomEvent[]): void {
   const plan = rooms.level.plan!
@@ -421,8 +429,8 @@ function openChest(rooms: Rooms, room: number, ctx: RoomsContext, events: RoomEv
   const items = ids.map((id, k): Pickup => {
     const pickup: Pickup = {
       def: ITEMS[id],
-      x: spec.chest!.x + 0.5 + (k - (ids.length - 1) / 2) * 0.35,
-      z: spec.chest!.z + 0.5,
+      x: spec.chest!.x + 0.5 + (k - (ids.length - 1) / 2) * CHEST_SPREAD,
+      z: spec.chest!.z + 0.5 + CHEST_FRONT,
       taken: false,
       chest: room,
     }

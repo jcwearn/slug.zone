@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { createRooms, type Rooms } from '../rooms/rooms.ts'
 import { postingOf } from '../rooms/posting.ts'
-import { ChestViews, DrainViews, PlateViews } from '../rooms/views.ts'
+import { ChestViews, DrainViews } from '../rooms/views.ts'
 import { spawnEnemy, type Enemy } from '../enemies/enemy.ts'
 import { createAmbushes, type Ambush } from '../enemies/spawner.ts'
 import { buildEnemyView, disposeEnemyView, type EnemyView } from '../enemies/render.ts'
@@ -58,7 +58,6 @@ export interface World {
   rooms: Rooms | null
   chestViews: ChestViews
   drainViews: DrainViews
-  plateViews: PlateViews | null
   pickups: Pickup[]
   /** Parallel to `pickups` by index, built here so the two cannot drift. */
   pickupViews: PickupView[]
@@ -95,8 +94,6 @@ export function loadWorld(level: Level, scene: THREE.Scene, seed: number): World
   scene.add(chestViews.group)
   const drainViews = new DrainViews(level)
   scene.add(drainViews.group)
-  const plateViews = rooms ? new PlateViews(rooms, doors) : null
-  if (plateViews) scene.add(plateViews.group)
 
   const pickups = createPickups(level)
   const pickupViews = pickups.map((pickup) => {
@@ -118,7 +115,6 @@ export function loadWorld(level: Level, scene: THREE.Scene, seed: number): World
     rooms,
     chestViews,
     drainViews,
-    plateViews,
     pickups,
     pickupViews,
     live: [],
@@ -198,10 +194,6 @@ export function unloadWorld(world: World, scene: THREE.Scene): void {
   world.chestViews.dispose()
   scene.remove(world.drainViews.group)
   world.drainViews.dispose()
-  if (world.plateViews) {
-    scene.remove(world.plateViews.group)
-    world.plateViews.dispose()
-  }
 
   for (const view of world.pickupViews) scene.remove(view.group)
   clearCreatures(world, scene)
