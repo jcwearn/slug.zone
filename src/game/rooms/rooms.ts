@@ -413,12 +413,10 @@ export function payout(
 
 /**
  * Where a chest holds its items, in world units from its middle: a row across
- * the box's width, hovering over its middle with a small lean to the front. The
- * open lid lies back past the box's rear edge, which leaves room for the widest
- * item over the middle.
+ * the box's width, hovering over its middle. The open lid lies back past the
+ * box's rear edge, which leaves room for the widest item over the middle.
  */
-const CHEST_FRONT = 0.05
-/** Two items a little less than the box's width apart, so each is centred over a half of it. */
+/** Two items about half the box's width apart, so each is centred over a half of it. */
 const CHEST_SPREAD = 0.9
 
 /** The side of a chest facing a player: along whichever axis they are farther off on. */
@@ -429,13 +427,12 @@ export function chestFacing(chest: Spot, player: { x: number; z: number }): Spot
   return Math.abs(dx) > Math.abs(dz) ? { x: Math.sign(dx), z: 0 } : { x: 0, z: Math.sign(dz) }
 }
 
-/** Offsets in cells from the middle of a chest, for `count` items hovering over its `facing` half. */
+/** Offsets in cells from the middle of a chest, for `count` items hovering over it, in a row across the way it `facing` turns. */
 export function chestSpots(facing: Spot, count: number, cellSize: number): Spot[] {
   return Array.from({ length: count }, (_, k) => {
     const along = ((k - (count - 1) / 2) * CHEST_SPREAD) / cellSize
-    const out = CHEST_FRONT / cellSize
     // The row runs along the box's own width: its local x, which a turn to face (fx, fz) sends to (fz, -fx).
-    return { x: facing.x * out + facing.z * along, z: facing.z * out - facing.x * along }
+    return { x: facing.z * along, z: -facing.x * along }
   })
 }
 

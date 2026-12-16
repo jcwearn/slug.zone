@@ -660,21 +660,17 @@ describe('where an opened chest holds its items', () => {
     }
   })
 
-  it('hangs a single item no further past the front of the box than past the back', () => {
+  it('hangs a single item as far past the front of the box as past the back', () => {
     for (const facing of faces) {
       const footprint = new THREE.Box3()
       for (const part of boxParts(facing))
         if (part.max.y > 0.2 && part.max.y < 1) footprint.union(part)
       const [spot] = chestSpots(facing, 1, level.cellSize)
       for (const id of payable) {
-        const body = bodyAt(id, spot, 0)
-        const front =
-          facing.x * (body.max.x - footprint.max.x) + facing.z * (body.max.z - footprint.max.z)
-        const back =
-          facing.x * (footprint.min.x - body.min.x) + facing.z * (footprint.min.z - body.min.z)
-        // The sign flips for a facing toward negative: the extents swap ends.
-        const [near, far] = facing.x + facing.z > 0 ? [front, back] : [back, front]
-        expect(Math.abs(near - far), `${id} facing ${facing.x},${facing.z}`).toBeLessThan(0.2)
+        const middle = bodyAt(id, spot, 0).getCenter(new THREE.Vector3())
+        const box = footprint.getCenter(new THREE.Vector3())
+        expect(middle.x, `${id} facing ${facing.x},${facing.z} x`).toBeCloseTo(box.x, 1)
+        expect(middle.z, `${id} facing ${facing.x},${facing.z} z`).toBeCloseTo(box.z, 1)
       }
     }
   })
@@ -712,13 +708,11 @@ describe('where an opened chest holds its items', () => {
     }
   })
 
-  it('holds them over the side the player stands on, from any side', () => {
+  it('turns the box to the side the player stands on, from any side', () => {
     const chest = { x: 10, z: 10 }
     for (const facing of faces) {
       const player = { x: 10.5 + facing.x * 3, z: 10.5 + facing.z * 2.5 + facing.x * 0.7 }
       expect(chestFacing(chest, player)).toEqual(facing)
-      for (const spot of chestSpots(facing, 2, level.cellSize))
-        expect(spot.x * facing.x + spot.z * facing.z).toBeGreaterThan(0)
     }
   })
 
