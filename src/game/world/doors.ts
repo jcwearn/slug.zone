@@ -7,10 +7,10 @@ import { cellAt, type Cell, type Level } from './level.ts'
  * opens.
  *
  * Pure apart from its writes: a `Door`'s own phase and bars, and on the level
- * `cell.open`, `leafShut` and `gateShut`. This module is the ONLY place
- * permitted to write those -- `isSolid`, `solidAt` and `strips` read them, and
- * everything that collides, raycasts or checks line of sight goes through
- * those, so one write here reaches all of them.
+ * `cell.open`, `leafShut` and `gateShut`. `rooms.ts` sets them once, when it gives
+ * a doorway its hallway; this module writes them every tick after. `isSolid`,
+ * `solidAt` and `strips` read them, and everything that collides, raycasts or
+ * checks line of sight goes through those, so one write here reaches all of them.
  */
 
 export type DoorPhase = 'closed' | 'opening' | 'open'
@@ -130,8 +130,11 @@ export interface UseResult {
 export function peekUse(doors: Door[], x: number, z: number, keys: ReadonlySet<string>): UseResult {
   const door = doorAt(doors, x, z)
   if (!door) return { outcome: 'none' }
-  if (door.phase !== 'closed') return { outcome: 'already', door }
+  // Lifting behind its bars: a second press has nothing to say. Once open, bars still down mean
+  // the room is not cleared, and that is said.
+  if (door.phase === 'opening') return { outcome: 'already', door }
   if (door.gate) return { outcome: 'gated', door }
+  if (door.phase !== 'closed') return { outcome: 'already', door }
   if (door.seal) return { outcome: 'sealed', door }
   if (door.key !== null && !keys.has(door.key)) return { outcome: 'locked', door }
   return { outcome: 'opened', door }
@@ -200,6 +203,13 @@ function publish(level: Level, door: Door): void {
   cell.gateShut = door.gate || door.bars > 1 - PASSABLE_AT
 }
 
+/** How far along a ray the square of cell (cx, cz) is entered: 0 from inside it. */
+function entering(cx: number, cz: number, x: number, z: number, dir: { x: number; z: number }) {
+  const near = (low: number, from: number, d: number) =>
+    d === 0 ? -Infinity : Math.min((low - from) / d, (low + 1 - from) / d)
+  return Math.max(0, near(cx, x, dir.x), near(cz, z, dir.z))
+}
+
 /**
  * Which cell the player is using, or null.
  *
@@ -223,13 +233,15 @@ export function useTarget(
   yaw: number,
 ): { x: number; z: number } | null {
   const dir = aimDirection(yaw, 0)
-  // A hallway's door stands at its far end, a cell nearer the doorway than the
-  // way in: reach is measured to the near end, or the step-in prompt would
-  // only show with the player already almost inside.
+  // A hallway's door stands at its far end, a cell nearer the doorway than the way in: reach is
+  // measured to where the ray enters the doorway's square, or the step-in prompt would only show
+  // with the player already almost inside. Any other face is measured where it stands.
   const hit = raycast(level, x, z, dir.x, dir.z, USE_RANGE + HALLWAY)
   if (!hit) return null
-  const hall = cellAt(level, hit.cellX, hit.cellZ)?.hall
-  if (hit.distance - (hall ? HALLWAY : 0) > USE_RANGE) return null
+  const reached = cellAt(level, hit.cellX, hit.cellZ)?.hall
+    ? entering(hit.cellX, hit.cellZ, x, z, dir)
+    : hit.distance
+  if (reached > USE_RANGE) return null
   return { x: hit.cellX, z: hit.cellZ }
 }
 

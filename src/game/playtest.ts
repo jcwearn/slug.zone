@@ -91,9 +91,6 @@ export function exposePlaytest(read: () => LiveGame): void {
   Object.defineProperty(window, 'slugPlaytest', {
     value: Object.freeze({
       state: () => playtestState(read()),
-      place: (x: number, z: number, yaw: number, pitch = 0) => {
-        Object.assign(read().player, { x, z, yaw, pitch })
-      },
     }),
   })
 }

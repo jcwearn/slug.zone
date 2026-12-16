@@ -39,7 +39,6 @@ export class DoorViews {
   private readonly meshes: THREE.Mesh[] = []
   /** The iron bars of a room's gate, for the doors of a generated floor; null on the rest. */
   private readonly bars: (THREE.Group | null)[] = []
-  /** The bars are up from the moment the gate drops until it has finished rising. */
   private iron: THREE.Material | null = null
   private readonly barGeometry: THREE.BufferGeometry[] = []
   private readonly geometry: THREE.BoxGeometry
@@ -142,7 +141,6 @@ export class DoorViews {
           bars.position.y = h / 2 + (1 - door.bars) * (h + CLEARANCE)
           bars.visible = door.bars > 0
         }
-        continue
       }
     }
   }

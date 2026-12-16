@@ -491,4 +491,33 @@ describe('the bars of a hallway', () => {
     // 0.95 cells from the doorway's near end, 1.8 from its door.
     expect(useTarget(level, 1.05, door.z + 0.5, east)).toEqual({ x: door.x, z: door.z })
   })
+
+  it('are reached no further from the far side than any other door', () => {
+    const level = parseLevel({
+      ...base,
+      grid: ['#########', '#...D...#', '#########'],
+      entities: [{ type: 'player', x: 1.5, z: 1.5 }],
+    })
+    const doors = buildDoors(level)
+    const door = doors[0]
+    level.cells[door.z * level.width + door.x].hall = { dx: 1, dz: 0 }
+    tickDoors(doors, level, 0)
+    const east = -Math.PI / 2
+    const west = Math.PI / 2
+    const at = { x: door.x, z: door.z }
+    // The doorway's square is 4 to 5 across. Reach is measured to where it is entered.
+    expect(useTarget(level, 6.2, 1.5, west), 'from the door end, in reach').toEqual(at)
+    expect(useTarget(level, 6.3, 1.5, west), 'from the door end, out of reach').toBeNull()
+    expect(useTarget(level, 2.8, 1.5, east), 'from the barred end, in reach').toEqual(at)
+    expect(useTarget(level, 2.7, 1.5, east), 'from the barred end, out of reach').toBeNull()
+  })
+
+  it('say CLEAR THE ROOM for an open door whose bars are down, and nothing while it lifts', () => {
+    const { doors, door } = hallway()
+    door.gate = true
+    door.phase = 'open'
+    expect(tryOpen(doors, door.x, door.z, new Set()).outcome).toBe('gated')
+    door.phase = 'opening'
+    expect(tryOpen(doors, door.x, door.z, new Set()).outcome).toBe('already')
+  })
 })

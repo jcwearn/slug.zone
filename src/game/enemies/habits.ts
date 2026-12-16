@@ -3,7 +3,15 @@ import { angleDelta, clamp } from '../engine/math.ts'
 import { cellAt, edgeShut, isSolid, type Level } from '../world/level.ts'
 import type { Enemy } from './enemy.ts'
 import { activeDef, BRINE, isAlive, type Intent } from './fsm.ts'
-import { cellOf, clearWalk, headingAway, headingTo, pathsFor, type Heading } from './paths.ts'
+import {
+  cellOf,
+  clearWalk,
+  headingAway,
+  headingTo,
+  pathsFor,
+  walkSteps,
+  type Heading,
+} from './paths.ts'
 import { inArea, roomFacing } from './territory.ts'
 import type { Habit, Routine } from './types.ts'
 
@@ -592,22 +600,10 @@ const waysIn = new WeakMap<Level, Int32Array>()
 /** Steps from the way into the level with every door counted as open, since the player will open them. */
 function wayIn(level: Level): Int32Array {
   let steps = waysIn.get(level)
-  if (steps) return steps
-  steps = new Int32Array(level.cells.length).fill(-1)
-  const queue = [cellOf(level, level.playerStart.x, level.playerStart.z)]
-  steps[queue[0]] = 0
-  for (let i = 0; i < queue.length; i++) {
-    const x = queue[i] % level.width
-    const z = Math.floor(queue[i] / level.width)
-    for (const [dx, dz] of NEIGHBOURS) {
-      const cell = cellAt(level, x + dx, z + dz)
-      const next = (z + dz) * level.width + x + dx
-      if (!cell || steps[next] >= 0 || !(cell.floor || cell.door)) continue
-      steps[next] = steps[queue[i]] + 1
-      queue.push(next)
-    }
+  if (!steps) {
+    steps = walkSteps(level, cellOf(level, level.playerStart.x, level.playerStart.z))
+    waysIn.set(level, steps)
   }
-  waysIn.set(level, steps)
   return steps
 }
 

@@ -367,8 +367,8 @@ does not. A new weapon needs a `noise`, and a new creature type needs a call in
 **Door state lives on the `Cell`, not on `cell.door`.** `parseLevel` copies the
 legend spec shallowly, so every `D` cell would otherwise share one object -- the
 one the level module exports, and the one every other parse gets. `world/doors.ts`
-is the only module that writes `cell.open`, `leafShut` and `gateShut`; whole-cell
-doors are read through `isSolid` and a hallway's thin door and bars through
+writes `cell.open`, `leafShut` and `gateShut` every tick (`rooms.ts` sets them once, as it
+gives a doorway its hallway); whole-cell doors are read through `isSolid` and a hallway's thin door and bars through
 `solidAt`, `strips` and `edgeShut`, which is why the state is on the cell rather
 than threaded through ten signatures.
 

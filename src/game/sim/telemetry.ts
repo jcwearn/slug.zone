@@ -3,9 +3,8 @@ import { angleDelta } from '../engine/math.ts'
 import { CALL_RANGE, type CreatureEvent } from '../enemies/creatures.ts'
 import type { Enemy } from '../enemies/enemy.ts'
 import { isAlive, isUnaware, type EnemyMind } from '../enemies/fsm.ts'
-import { cellOf, roomOf } from '../enemies/paths.ts'
+import { cellOf, roomOf, walkSteps } from '../enemies/paths.ts'
 import type { EnemyState } from '../enemies/types.ts'
-import { walkSteps } from './route.ts'
 import { facing, STEP, type SimWorld } from './world.ts'
 
 /**
