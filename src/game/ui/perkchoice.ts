@@ -1,4 +1,4 @@
-import { PERK_BY_ID, available, offer, type Perk } from '../weapons/perks.ts'
+import { PERK_BY_ID, type Perk } from '../weapons/perks.ts'
 
 /**
  * The choice a perk chest puts to the player, and how it is answered.
@@ -10,8 +10,6 @@ import { PERK_BY_ID, available, offer, type Perk } from '../weapons/perks.ts'
  */
 
 export interface PerkChoice {
-  /** The room whose chest is open, so it can be counted once it is answered. */
-  room: number
   /** Perk ids on offer, in the order drawn. */
   ids: string[]
   /** The one lit, which a click takes. */
@@ -21,9 +19,8 @@ export interface PerkChoice {
   /** Seconds it has been up. */
   age: number
   /**
-   * Whether the fire button has been up since the reading beat ended. The
-   * player was probably holding fire for the last creature, and that press
-   * must not take a perk unseen.
+   * Whether the fire button has been up since the reading beat ended, so a
+   * shot still being fired as the medal is picked up takes no perk unseen.
    */
   armed: boolean
 }
@@ -34,9 +31,9 @@ export const READ_BEAT = 0.4
 /** Radians of sideways look that move the light one place. */
 export const DRIFT_STEP = 0.12
 
-export function createChoice(room: number, ids: string[]): PerkChoice {
+export function createChoice(ids: string[]): PerkChoice {
   if (ids.length === 0) throw new Error('a choice needs something to choose')
-  return { room, ids, lit: 0, drift: 0, age: 0, armed: false }
+  return { ids, lit: 0, drift: 0, age: 0, armed: false }
 }
 
 export const perksOnOffer = (choice: PerkChoice): Perk[] =>
@@ -53,22 +50,6 @@ export function stepChoice(choice: PerkChoice, dt: number, fireDown: boolean): v
 
 /** Whether a number key may take a perk yet. */
 export const readable = (choice: PerkChoice): boolean => choice.age >= READ_BEAT
-
-/**
- * The perks still to offer from `ids` for what is held now, or a fresh draw
- * when none is left: a second chest opened in the same moment was drawn before
- * the first perk was taken, and may now repeat or clash with it.
- */
-export function stillOffered(
-  ids: string[],
-  owned: ReadonlySet<string>,
-  perks: ReadonlySet<string>,
-  rng: () => number,
-): string[] {
-  const open = new Set(available(owned, perks).map((p) => p.id))
-  const left = ids.filter((id) => open.has(id))
-  return left.length > 0 ? left : offer(owned, perks, rng).map((p) => p.id)
-}
 
 /** Move the light by a place or more, stopping at the ends. */
 export function moveLight(choice: PerkChoice, places: number): void {

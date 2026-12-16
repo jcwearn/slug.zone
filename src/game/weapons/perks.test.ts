@@ -284,6 +284,14 @@ describe('Salt Grinder perks', () => {
     expect(weaponOf(arsenal, 'grinder').pellets).toBeLessThan(WEAPONS.grinder.pellets)
   })
 
+  it('Rock salt and Oiled crank together stay one heavy slug, fired half again as fast', () => {
+    // The plan lets both be held; five slugs of 40 a blast would be 200 against the plain 72.
+    const both = weaponFor(new Set(['oiledcrank', 'rocksalt']), 'grinder')
+    expect(both.pellets).toBe(1)
+    expect(both.damage).toBe(weaponFor(new Set(['rocksalt']), 'grinder').damage)
+    expect(both.cooldown).toBe(weaponFor(new Set(['oiledcrank']), 'grinder').cooldown)
+  })
+
   it('Wall slam: a creature knocked into a wall takes damage, and not without the perk', () => {
     const lost = (perks: string[]) => {
       // A Brute with its back to the west wall and the player three cells east.

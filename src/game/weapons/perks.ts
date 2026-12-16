@@ -71,20 +71,21 @@ export const PERKS: Perk[] = [
   },
 
   {
+    id: 'oiledcrank',
+    weapon: 'grinder',
+    name: 'Oiled crank',
+    text: ['FIRES HALF AGAIN AS FAST', 'WITH FIVE GRAINS IN A', 'WIDER SPRAY'],
+    mark: 'O',
+    // Before Rock salt, which is laid over it: held together they are one slug fired half again as fast.
+    over: { cooldown: 0.5333, pellets: 5, spread: 0.2 },
+  },
+  {
     id: 'rocksalt',
     weapon: 'grinder',
     name: 'Rock salt',
     text: ['ONE HEAVY SLUG', 'CARRIES ACROSS A ROOM'],
     mark: 'R',
     over: { pellets: 1, damage: 40, spread: 0.07, falloff: 0.8, range: 30 },
-  },
-  {
-    id: 'oiledcrank',
-    weapon: 'grinder',
-    name: 'Oiled crank',
-    text: ['FIRES HALF AGAIN AS FAST', 'WITH FIVE GRAINS IN A', 'WIDER SPRAY'],
-    mark: 'O',
-    over: { cooldown: 0.5333, pellets: 5, spread: 0.2 },
   },
   {
     id: 'wallslam',

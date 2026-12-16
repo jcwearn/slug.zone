@@ -9,7 +9,6 @@ import {
   readable,
   steer,
   stepChoice,
-  stillOffered,
 } from './perkchoice.ts'
 import {
   body,
@@ -40,7 +39,7 @@ import { LEVELS } from '../world/levels/index.ts'
  */
 
 describe('the perk choice', () => {
-  const choice = () => createChoice(3, ['bounce', 'rocksalt', 'chilli'])
+  const choice = () => createChoice(['bounce', 'rocksalt', 'chilli'])
 
   it('takes the perk a number key names, and nothing for a key past the offer', () => {
     expect(idForKey(choice(), 1)).toBe('bounce')
@@ -91,17 +90,8 @@ describe('the perk choice', () => {
     expect(c.armed).toBe(true)
   })
 
-  it('offers a second chest’s perks again, without what the first took or what clashes', () => {
-    const owned = new Set(['saltshaker', 'saltsaw'])
-    const drawn = ['threehole', 'looselid', 'chilli']
-    expect(stillOffered(drawn, owned, new Set(['threehole']), () => 0)).toEqual(['chilli'])
-    const fresh = stillOffered(['threehole'], owned, new Set(['threehole']), () => 0)
-    expect(fresh).not.toContain('threehole')
-    expect(fresh.length).toBeGreaterThan(0)
-  })
-
   it('cannot be opened with nothing to choose', () => {
-    expect(() => createChoice(0, [])).toThrow()
+    expect(() => createChoice([])).toThrow()
   })
 })
 

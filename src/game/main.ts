@@ -40,7 +40,6 @@ import {
   createChoice,
   readable,
   stepChoice,
-  stillOffered,
   idForKey,
   litId,
   moveLight,
@@ -233,8 +232,6 @@ setMusicVolume(settings.musicVolume)
 let tally: Tally | null = null
 /** A perk chest is open and its three perks are on screen: nothing else moves. */
 let choice: PerkChoice | null = null
-/** Perk chests opened while one choice is still up: each is put once the one before is taken. */
-const choiceQueue: PerkChoice[] = []
 /** The last level is behind the player: the win screen is up. */
 let won = false
 /**
@@ -395,17 +392,14 @@ function takePerk(id: string): void {
   if (!choice || !givePerk(arsenal, id)) return
   say(PERK_BY_ID.get(id)!.name.toUpperCase(), 'pickup')
   playPickup()
-  choice = choiceQueue.shift() ?? null
-  if (choice) choice.ids = stillOffered(choice.ids, arsenal.owned, arsenal.perks, rng)
+  choice = null
   screen.showPerks(choice)
 }
 
 /** The perk item is in hand: the game stops on a choice of three. */
 function putChoice(): void {
   const ids = offer(arsenal.owned, arsenal.perks, rng).map((p) => p.id)
-  const next = createChoice(0, ids)
-  if (choice) choiceQueue.push(next)
-  else choice = next
+  choice = createChoice(ids)
   // Anything pressed on the way here belongs to the walk, not the choice.
   input.consumeSlots()
   input.consumeWheel()
@@ -498,7 +492,6 @@ function beginLevel(): void {
   resetSession()
   tally = null
   choice = null
-  choiceQueue.length = 0
   after = null
   screen.hideTally()
 }
@@ -515,7 +508,6 @@ function newRun(): void {
   run = createRun(run.number + 1, runSeed())
   won = false
   choice = null
-  choiceQueue.length = 0
   Object.assign(health, createHealth())
   Object.assign(arsenal, createArsenal())
   keys.clear()

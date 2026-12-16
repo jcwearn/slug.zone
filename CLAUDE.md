@@ -281,7 +281,7 @@ replaces; `givePerk` refuses what is not on offer.
 **Perk chests are rooms, and nothing outside them says so.** The generator marks
 the farthest side room and the exit room `reward: 'perk'`; `openChest` opens such a
 chest like any other and puts one `perk` item over the box (`ITEMS.perk`, a brass
-medal self-lit so it reads across a room), or an ordinary payout when no perk is
+medal, self-lit; it reads within a few cells and is hard to make out beyond that), or an ordinary payout when no perk is
 left to offer. Clearing the room never starts a choice and the item stays until
 taken, however often the player leaves and returns. Picking it up (`collect` sets
 `perk`) draws `offer` (weapons held, perks not held, Three-hole lid and Loose lid
@@ -289,9 +289,9 @@ excluding each other); with nothing on offer by then it is a salt plate. The doo
 and the map look the same whatever a room pays. The choice stops the game (the module-level `choice` in main.ts, which the update loop checks; it also silences the saw's motor and hides the held weapon): 1-3 take one,
 the wheel or the mouse sideways moves the light, the click takes the lit one. The
 cards take no key and no click for `READ_BEAT` seconds, and a click is `armed` only
-once the button has then been up, or the fire button held for the last kill takes a
-perk unseen. Chests opened while a choice is up queue behind it, and `stillOffered`
-redraws the next one once the first is taken, since it may now repeat or clash. The scripted players take a random offered perk from
+once the button has then been up, so a shot still being fired takes no perk unseen.
+One medal exists per perk chest and each chest has its own room, so two choices never
+meet. The scripted players take a random offered perk from
 the world's own stream, or none when `takesPerks` is off, which is how
 `perkruns.test.ts` plays the same floors with and without. The bar's empty
 keycard slots show the perk marks of the weapon in hand, because level one has no
@@ -305,7 +305,7 @@ nozzle beat the Salt Shaker's kill of a Grub from 12 cells, which is a hair's wi
 ahead; Three-hole lid and Oiled crank took the Sprinkler's swarm; and Long bar
 tied the Sprinkler's swarm. Oiled crank and Fine nozzle keep their cards' full
 effect (half again as fast, no spin-up) and pay for it in the shot: five grains in
-a wider spray, and 4 damage a grain against 5. Chilli oil as brine stopped a
+a wider spray, and 4 damage a grain against 5. A full Oiled crank blast is 45, so it cannot break a Brute's swing (50) or the Matriarch's second phase (60), which the plain Grinder's 72 can. `weaponFor` lays perks in `PERKS` order, so Oiled crank is listed before Rock salt: held together they are one slug of 40 fired half again as fast, not five slugs. Chilli oil as brine stopped a
 Slimebloat's fuse, so it is a burn instead. Salt jump takes the Ice Melter's
 Slimebloat and the Sprinkler's swarm at 3 cells whatever its numbers, because
 being unhurt is the perk, so the perk matrix also fights the swarm at 6 and the
