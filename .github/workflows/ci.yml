@@ -27,3 +27,7 @@ jobs:
     # cloudflare-pages-deploy.yaml existing at all -- so deploy.yml cannot use
     # it, and CI tracking a different commit than deploy would be worse.
     uses: jcwearn/workflows/.github/workflows/node-ci.yaml@c9e49bd4c2226fa829a0179277df707b4585ce9e # v1
+    with:
+      # The shared workflow stops a job at 10 minutes. The suite includes long seeded
+      # simulations of whole generated floors, which take most of that on their own.
+      timeout-minutes: 20
