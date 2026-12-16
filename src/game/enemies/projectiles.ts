@@ -1,4 +1,5 @@
-import { isSolid, type Level } from '../world/level.ts'
+import type { Level } from '../world/level.ts'
+import { solidAt } from '../engine/collision.ts'
 
 /**
  * Acid globs, thrown by ranged enemies.
@@ -162,11 +163,7 @@ export class Globs {
         continue
       }
 
-      if (
-        isSolid(level, Math.floor(glob.x), Math.floor(glob.z)) ||
-        glob.worldY <= 0 ||
-        glob.worldY >= roomHeight
-      ) {
+      if (solidAt(level, glob.x, glob.z) || glob.worldY <= 0 || glob.worldY >= roomHeight) {
         glob.active = false
         outcomes.push({ kind: 'wall', x: glob.x, z: glob.z, worldY: glob.worldY })
         continue

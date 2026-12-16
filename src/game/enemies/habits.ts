@@ -585,6 +585,29 @@ export function isDoorway(level: Level, x: number, z: number): boolean {
   )
 }
 
+const waysIn = new WeakMap<Level, Int32Array>()
+/** Steps from the way into the level with every door counted as open, since the player will open them. */
+function wayIn(level: Level): Int32Array {
+  let steps = waysIn.get(level)
+  if (steps) return steps
+  steps = new Int32Array(level.cells.length).fill(-1)
+  const queue = [cellOf(level, level.playerStart.x, level.playerStart.z)]
+  steps[queue[0]] = 0
+  for (let i = 0; i < queue.length; i++) {
+    const x = queue[i] % level.width
+    const z = Math.floor(queue[i] / level.width)
+    for (const [dx, dz] of NEIGHBOURS) {
+      const cell = cellAt(level, x + dx, z + dz)
+      const next = (z + dz) * level.width + x + dx
+      if (!cell || steps[next] >= 0 || !(cell.floor || cell.door)) continue
+      steps[next] = steps[queue[i]] + 1
+      queue.push(next)
+    }
+  }
+  waysIn.set(level, steps)
+  return steps
+}
+
 /**
  * Whether a spot is nearer the way into the level than its post is. A creature
  * that wandered that way would see the player, or be near enough to hear a call,
@@ -593,7 +616,11 @@ export function isDoorway(level: Level, x: number, z: number): boolean {
  */
 function nearerWayIn(level: Level, enemy: Enemy, x: number, z: number): boolean {
   // -1 behind a shut door, where there is no way in to come nearer to.
-  const steps = pathsFor(level).toward(cellOf(level, level.playerStart.x, level.playerStart.z))
+  // A generated floor counts every door as open, since the player opens them all; a hand-built
+  // level keeps to the doors as they stand.
+  const steps = level.plan
+    ? wayIn(level)
+    : pathsFor(level).toward(cellOf(level, level.playerStart.x, level.playerStart.z))
   const there = steps[cellOf(level, x, z)]
   return there >= 0 && there < steps[cellOf(level, enemy.postX, enemy.postZ)]
 }
@@ -703,6 +730,9 @@ export function routineMove(enemy: Enemy, level: Level, dt: number): Stride | nu
     doing,
   })
   if (routine.kind === 'sleep') return stand(null, enemy.mind.asleep ? 'sleep' : null)
+  // Its room is still shut: it has no business yet, and a creature that drifted toward the door
+  // in the meantime would be met in the doorway by the player who opens it.
+  if (enemy.mind.unopened) return stand(null, null)
 
   const walks = routine.kind === 'beat' || routine.kind === 'pace'
   const toward = (spot: Spot) => Math.atan2(-(spot.x - enemy.x), -(spot.z - enemy.z))

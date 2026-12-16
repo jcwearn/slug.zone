@@ -100,6 +100,8 @@ export interface EnemyMind {
    * rooms, and clear everywhere else.
    */
   penned: boolean
+  /** Its room has not been opened, so its routine has not begun. Set each tick by the rooms. */
+  unopened: boolean
   /** Not yet stirred from its sleep: a far shot or a call passes it by. */
   asleep: boolean
   /**
@@ -170,6 +172,7 @@ export function createMind(def: EnemyDef): EnemyMind {
     contact: false,
     guard: false,
     penned: false,
+    unopened: false,
     asleep: false,
     noticed: false,
     callCooldown: 0,

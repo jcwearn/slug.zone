@@ -1,7 +1,7 @@
 import { aimDirection, shotEndpoint } from '../player/aim.ts'
 import { aimTarget, rayCylinder, type HitCandidate } from '../enemies/hitscan.ts'
-import { raycast } from '../engine/collision.ts'
-import { isSolid, type Level } from '../world/level.ts'
+import { raycast, solidAt } from '../engine/collision.ts'
+import type { Level } from '../world/level.ts'
 import { worldSpace } from '../world/space.ts'
 import type { WeaponDef } from './types.ts'
 
@@ -313,7 +313,7 @@ export class Droplets {
         y: from.y + stepY * part,
         z: from.z + stepZ * part,
       })
-      const walled = isSolid(level, Math.floor(droplet.x / s), Math.floor(droplet.z / s))
+      const walled = solidAt(level, droplet.x / s, droplet.z / s)
 
       if (struck) {
         droplet.active = false

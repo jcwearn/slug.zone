@@ -1,4 +1,4 @@
-import { isSolid, type Level } from '../world/level.ts'
+import { cellAt, isSolid, type Cell, type Level } from '../world/level.ts'
 
 /**
  * Circle-vs-grid collision in cell space, plus a DDA raycast.
@@ -14,6 +14,42 @@ import { isSolid, type Level } from '../world/level.ts'
  */
 
 export const PLAYER_RADIUS = 0.28
+
+/** How deep the door and the bars of a hallway are, in cells: an eighth of the square, and a little less. */
+export const LEAF = 0.125
+export const GATE = 0.08
+
+type Box = readonly [number, number, number, number]
+/** The thin solid parts of a hallway cell, as x0,z0,x1,z1 within the cell: the door at its far end, the bars at its near. */
+export function strips(cell: Cell): Box[] {
+  const out: Box[] = []
+  const { dx, dz } = cell.hall!
+  const at = (forward: number, deep: number): Box =>
+    dx !== 0
+      ? forward > 0
+        ? [1 - deep, 0, 1, 1]
+        : [0, 0, deep, 1]
+      : forward > 0
+        ? [0, 1 - deep, 1, 1]
+        : [0, 0, 1, deep]
+  if (cell.leafShut) out.push(at(dx + dz, LEAF))
+  if (cell.gateShut) out.push(at(-(dx + dz), GATE))
+  return out
+}
+const hallAt = (level: Level, x: number, z: number): Cell | null => {
+  const cell = cellAt(level, x, z)
+  return cell?.hall ? cell : null
+}
+/** Whether a point is inside something solid, a hallway's door and bars included. */
+export function solidAt(level: Level, x: number, z: number): boolean {
+  const cx = Math.floor(x)
+  const cz = Math.floor(z)
+  const hall = hallAt(level, cx, cz)
+  if (!hall) return isSolid(level, cx, cz)
+  return strips(hall).some(
+    ([x0, z0, x1, z1]) => x - cx >= x0 && x - cx <= x1 && z - cz >= z0 && z - cz <= z1,
+  )
+}
 
 /** Keeps a resting body a hair off the surface it stopped against. */
 const EPSILON = 1e-6
@@ -83,7 +119,7 @@ function sweepAxis(
   const perpMin = Math.floor(other - radius)
   const perpMax = Math.floor(other + radius)
 
-  const solidAt = (along: number, perp: number) =>
+  const solidAtCell = (along: number, perp: number) =>
     axis === 'x' ? isSolid(level, along, perp) : isSolid(level, perp, along)
 
   const forward = delta > 0
@@ -96,11 +132,31 @@ function sweepAxis(
 
   for (let cell = from; forward ? cell <= to : cell >= to; cell += step) {
     let blocked = false
+    // The nearest thin face in this cell, as how far into it along the axis.
+    let thin = Infinity
     for (let perp = perpMin; perp <= perpMax; perp++) {
-      if (solidAt(cell, perp)) {
+      const hall = axis === 'x' ? hallAt(level, cell, perp) : hallAt(level, perp, cell)
+      if (hall) {
+        for (const b of strips(hall)) {
+          const [lo, hi, plo, phi] =
+            axis === 'x' ? [b[0], b[2], b[1], b[3]] : [b[1], b[3], b[0], b[2]]
+          if (other + radius <= perp + plo || other - radius >= perp + phi) continue
+          const face = forward ? cell + lo : cell + hi
+          // Behind the body's middle, or not reached by this step.
+          if (forward ? face < position : face > position) continue
+          if (forward ? face >= targetEdge : face <= targetEdge) continue
+          thin = Math.min(thin, forward ? face - cell : cell + 1 - face)
+        }
+        continue
+      }
+      if (solidAtCell(cell, perp)) {
         blocked = true
         break
       }
+    }
+    if (!blocked && thin < Infinity) {
+      const at = forward ? cell + thin - radius - EPSILON : cell + 1 - thin + radius + EPSILON
+      return { value: forward ? Math.max(at, position) : Math.min(at, position), blocked: true }
     }
     if (!blocked) continue
 
@@ -133,6 +189,15 @@ export function circleFits(level: Level, x: number, z: number, radius = PLAYER_R
 
   for (let cz = minZ; cz <= maxZ; cz++) {
     for (let cx = minX; cx <= maxX; cx++) {
+      const hall = hallAt(level, cx, cz)
+      if (hall) {
+        for (const [x0, z0, x1, z1] of strips(hall)) {
+          const px = x - Math.min(Math.max(x, cx + x0), cx + x1)
+          const pz = z - Math.min(Math.max(z, cz + z0), cz + z1)
+          if (px * px + pz * pz < radius * radius) return false
+        }
+        continue
+      }
       if (!isSolid(level, cx, cz)) continue
       // Closest point on the cell's AABB to the circle centre.
       const closestX = Math.min(Math.max(x, cx), cx + 1)
@@ -180,7 +245,40 @@ export function raycast(
   let cellX = Math.floor(originX)
   let cellZ = Math.floor(originZ)
 
-  if (isSolid(level, cellX, cellZ)) {
+  /** Where the ray meets a thin leaf or gate in this cell, between two distances along it. */
+  const thinHit = (cell: Cell, from: number, to: number): RayHit | null => {
+    let best: RayHit | null = null
+    for (const [x0, z0, x1, z1] of strips(cell)) {
+      const inX =
+        rdx === 0
+          ? [-Infinity, Infinity]
+          : [(cell.x + x0 - originX) / rdx, (cell.x + x1 - originX) / rdx]
+      const inZ =
+        rdz === 0
+          ? [-Infinity, Infinity]
+          : [(cell.z + z0 - originZ) / rdz, (cell.z + z1 - originZ) / rdz]
+      if (rdx === 0 && (originX < cell.x + x0 || originX > cell.x + x1)) continue
+      if (rdz === 0 && (originZ < cell.z + z0 || originZ > cell.z + z1)) continue
+      const nearX = Math.min(inX[0], inX[1])
+      const nearZ = Math.min(inZ[0], inZ[1])
+      const enter = Math.max(nearX, nearZ, from)
+      const leave = Math.min(Math.max(inX[0], inX[1]), Math.max(inZ[0], inZ[1]), to)
+      if (enter > leave || leave < 0) continue
+      if (best && best.distance <= enter) continue
+      const onX = nearX >= nearZ
+      best = {
+        distance: Math.max(0, enter),
+        cellX: cell.x,
+        cellZ: cell.z,
+        normalX: onX ? -Math.sign(rdx) : 0,
+        normalZ: onX ? 0 : -Math.sign(rdz),
+      }
+    }
+    return best
+  }
+
+  const startHall = hallAt(level, cellX, cellZ)
+  if (!startHall && isSolid(level, cellX, cellZ)) {
     return { distance: 0, cellX, cellZ, normalX: 0, normalZ: 0 }
   }
 
@@ -198,6 +296,10 @@ export function raycast(
   let normalX = 0
   let normalZ = 0
   let distance = 0
+  if (startHall) {
+    const hit = thinHit(startHall, 0, Math.min(sideX, sideZ))
+    if (hit) return hit.distance > maxDistance ? null : hit
+  }
 
   while (distance <= maxDistance) {
     if (sideX < sideZ) {
@@ -215,6 +317,12 @@ export function raycast(
     }
 
     if (distance > maxDistance) return null
+    const hall = hallAt(level, cellX, cellZ)
+    if (hall) {
+      const hit = thinHit(hall, distance, Math.min(sideX, sideZ))
+      if (hit) return hit.distance > maxDistance ? null : hit
+      continue
+    }
     if (isSolid(level, cellX, cellZ)) {
       return { distance, cellX, cellZ, normalX, normalZ }
     }

@@ -1,5 +1,5 @@
 import { hasLineOfSight } from '../engine/collision.ts'
-import { isSolid, type Cell, type Level } from '../world/level.ts'
+import { edgeShut, isSolid, type Cell, type Level } from '../world/level.ts'
 
 /**
  * Which way to walk.
@@ -82,7 +82,7 @@ function flood(level: Level, from: number[]): Int32Array {
     const x = index % level.width
     const z = Math.floor(index / level.width)
     for (const [dx, dz] of NEIGHBOURS) {
-      if (isSolid(level, x + dx, z + dz)) continue
+      if (isSolid(level, x + dx, z + dz) || edgeShut(level, x, z, dx, dz)) continue
       const next = (z + dz) * level.width + x + dx
       if (steps[next] !== -1) continue
       steps[next] = steps[index] + 1
@@ -157,7 +157,7 @@ function invert(level: Level, steps: Int32Array): Float64Array {
       const x = index % level.width
       const z = Math.floor(index / level.width)
       for (const [dx, dz] of NEIGHBOURS) {
-        if (isSolid(level, x + dx, z + dz)) continue
+        if (isSolid(level, x + dx, z + dz) || edgeShut(level, x, z, dx, dz)) continue
         const via = safety[(z + dz) * level.width + x + dx] + 1
         if (via < safety[index]) {
           safety[index] = via
@@ -185,7 +185,11 @@ export function pathsFor(level: Level): Paths {
   /** A door that has opened, or a restart that shut it again, redraws every map. */
   const refresh = () => {
     let now = ''
-    for (const door of doors) now += door.open ? '1' : '0'
+    for (const door of doors)
+      now +=
+        (door.open ? '1' : '0') +
+        (door.gateShut ? 'g' : '') +
+        (door.hall ? door.hall.dx + 2 * door.hall.dz : '')
     if (now === shape && toward.size < CACHE_LIMIT) return
     shape = now
     toward.clear()
@@ -373,7 +377,11 @@ export function headingAway(
   let next = -1
   let best = safety[here]
   for (const [dx, dz] of NEIGHBOURS) {
-    if (isSolid(level, Math.floor(x) + dx, Math.floor(z) + dz)) continue
+    if (
+      isSolid(level, Math.floor(x) + dx, Math.floor(z) + dz) ||
+      edgeShut(level, Math.floor(x), Math.floor(z), dx, dz)
+    )
+      continue
     const cell = here + dz * level.width + dx
     if (steps[cell] > FLEE_KEEP_OUT && safety[cell] < best) {
       best = safety[cell]

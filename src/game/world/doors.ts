@@ -35,7 +35,12 @@ export interface Door {
   gate: boolean
   /** It stood open when the gate came down, so it goes back up with it. */
   raise: boolean
+  /** How far down the bars of a hallway's gate are, 0 up to 1. Only a doorway with a hallway moves it. */
+  bars: number
 }
+
+/** Seconds for the bars of a hallway to fall. */
+export const GATE_TIME = 0.25
 
 /** Seconds for a leaf to travel its full height. */
 export const OPEN_TIME = 1.1
@@ -76,6 +81,7 @@ export function buildDoors(level: Level): Door[] {
         openness: 0,
         gate: false,
         raise: false,
+        bars: 0,
       })
     } else if (cell.secretWall) {
       // The secret keeps the texture of the wall it is hiding among: the leaf
@@ -91,6 +97,7 @@ export function buildDoors(level: Level): Door[] {
         openness: 0,
         gate: false,
         raise: false,
+        bars: 0,
       })
     }
   }
@@ -177,6 +184,19 @@ export function tickDoors(
   blocked?: (door: Door) => boolean,
 ): void {
   for (const door of doors) {
+    const hall = cellAt(level, door.x, door.z)?.hall
+    if (hall) {
+      door.bars = door.gate
+        ? Math.min(1, door.bars + dt / GATE_TIME)
+        : Math.max(0, door.bars - dt / OPEN_TIME)
+      // The bars rise slowly; the leaf waits for the bars behind the player to be down.
+      if (door.phase === 'opening' && !(door.gate && door.bars < 1)) {
+        door.openness = Math.min(1, door.openness + dt / OPEN_TIME)
+        if (door.openness >= 1) door.phase = 'open'
+      }
+      publish(level, door)
+      continue
+    }
     if (door.phase === 'opening') {
       door.openness = Math.min(1, door.openness + dt / OPEN_TIME)
       if (door.openness >= 1) door.phase = 'open'
@@ -195,13 +215,18 @@ export function resetDoors(doors: Door[], level: Level): void {
     door.openness = 0
     door.gate = false
     door.raise = false
+    door.bars = 0
     publish(level, door)
   }
 }
 
 function publish(level: Level, door: Door): void {
   const cell: Cell | undefined = cellAt(level, door.x, door.z)
-  if (cell) cell.open = door.openness >= PASSABLE_AT
+  if (!cell) return
+  cell.open = door.openness >= PASSABLE_AT
+  if (!cell.hall) return
+  cell.leafShut = !cell.open
+  cell.gateShut = door.gate || door.bars > 1 - PASSABLE_AT
 }
 
 /**

@@ -18,6 +18,8 @@ import {
   hatchesHere,
   shotFired,
   tickRooms,
+  enterRoom,
+  roomDoor,
   type RoomEvent,
 } from './rooms/rooms.ts'
 import { lightWorld } from './world/lighting.ts'
@@ -363,9 +365,19 @@ function promptNow(): Notice {
     return { text: 'FINISH THE LEVEL', kind: 'use' }
   }
   const hint = useHint(world.level, world.doors, player.x, player.z, player.yaw, keys)
-  if (hint.kind === 'open') return { text: 'OPEN', kind: 'use' }
+  if (hint.kind === 'open') {
+    const at = useTarget(world.level, player.x, player.z, player.yaw)
+    if (at && world.rooms && roomDoor(world.rooms, at, player) === 'step')
+      return { text: 'STEP INTO THE DOORWAY', kind: 'locked' }
+    return { text: 'OPEN', kind: 'use' }
+  }
   if (hint.kind === 'sealed') return { text: sealedMessage(), kind: 'locked' }
-  if (hint.kind === 'gated') return { text: 'CLEAR THE ROOM', kind: 'locked' }
+  if (hint.kind === 'gated') {
+    const at = useTarget(world.level, player.x, player.z, player.yaw)
+    const d = world.doors.find((o) => o.x === at?.x && o.z === at?.z)
+    if (d?.phase === 'opening') return NO_NOTICE
+    return { text: 'CLEAR THE ROOM', kind: 'locked' }
+  }
   if (hint.kind === 'locked') {
     return { text: `${hint.key.toUpperCase()} KEYCARD REQUIRED`, kind: 'locked' }
   }
@@ -1156,11 +1168,14 @@ new Loop({
       }
 
       const target = useTarget(world.level, player.x, player.z, player.yaw)
-      const result = target
-        ? tryOpen(world.doors, target.x, target.z, keys)
-        : { outcome: 'none' as const }
+      const room = target && world.rooms ? roomDoor(world.rooms, target, player) : null
+      const result =
+        target && room !== 'step'
+          ? tryOpen(world.doors, target.x, target.z, keys)
+          : { outcome: 'none' as const }
 
       if (result.outcome === 'opened') {
+        if (room === 'enter') handleRooms(enterRoom(world.rooms!, roomsContext(), target!))
         playDoor()
         if (result.door?.secret) {
           session.secrets++
