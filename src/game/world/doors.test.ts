@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buildDoors,
   doorAt,
-  dropGate,
-  liftGate,
+  GATE_TIME,
   OPEN_TIME,
   PASSABLE_AT,
   resetDoors,
@@ -425,56 +424,71 @@ describe('useHint', () => {
   })
 })
 
-describe('a gate', () => {
-  const plain = (doors: ReturnType<typeof buildDoors>) => doors.find((d) => !d.key && !d.secret)!
-
-  it('brings an open door down, and raises it again when lifted', () => {
+describe('the bars of a hallway', () => {
+  /** The unkeyed door, made a hallway with its bars at the west end. */
+  const hallway = () => {
     const { level, doors } = world()
-    const door = plain(doors)
-    tryOpen(doors, door.x, door.z, new Set())
-    openFully(level, doors)
+    const door = doors.find((d) => !d.key && !d.secret)!
+    level.cells[door.z * level.width + door.x].hall = { dx: 1, dz: 0 }
+    return { level, doors, door, cell: level.cells[door.z * level.width + door.x] }
+  }
 
-    dropGate(door)
-    for (let t = 0; t < OPEN_TIME * 2; t += STEP) tickDoors(doors, level, STEP)
+  it('fall in GATE_TIME when held, and rise again when let go, with the door shut behind them', () => {
+    const { level, doors, door, cell } = hallway()
+    door.gate = true
+    tickDoors(doors, level, GATE_TIME / 2)
+    expect(door.bars).toBeCloseTo(0.5, 5)
+    tickDoors(doors, level, GATE_TIME)
+    expect(door.bars).toBe(1)
+    expect(cell.gateShut).toBe(true)
+
+    door.gate = false
+    tickDoors(doors, level, OPEN_TIME * 2)
+    expect(door.bars).toBe(0)
+    expect(cell.gateShut).toBe(false)
     expect(door.openness).toBe(0)
-    expect(door.phase).toBe('closed')
-
-    liftGate(door)
-    for (let t = 0; t < OPEN_TIME * 2; t += STEP) tickDoors(doors, level, STEP)
-    expect(door.openness).toBe(1)
   })
 
-  it('refuses use while it holds, even on a door that opens freely', () => {
-    const { doors } = world()
-    const door = plain(doors)
-    dropGate(door)
+  it('refuse use while held, even on a door that opens freely', () => {
+    const { doors, door } = hallway()
+    door.gate = true
     expect(tryOpen(doors, door.x, door.z, new Set()).outcome).toBe('gated')
     expect(door.phase).toBe('closed')
   })
 
-  it('leaves a door that was shut when it dropped shut when it lifts', () => {
-    const { level, doors } = world()
-    const door = plain(doors)
-    dropGate(door)
-    liftGate(door)
-    tickDoors(doors, level, OPEN_TIME)
+  it('answer a second use on a door already lifting with nothing, not a refusal', () => {
+    const { doors, door } = hallway()
+    door.gate = true
+    door.phase = 'opening'
+    expect(tryOpen(doors, door.x, door.z, new Set()).outcome).toBe('already')
+  })
+
+  it('let a door that was shut when they fell stay shut when they lift', () => {
+    const { level, doors, door } = hallway()
+    door.gate = true
+    tickDoors(doors, level, GATE_TIME * 2)
+    door.gate = false
+    tickDoors(doors, level, OPEN_TIME * 2)
     expect(door.openness).toBe(0)
   })
 
-  it('stops coming down while something stands in the doorway', () => {
-    const { level, doors } = world()
-    const door = plain(doors)
-    tryOpen(doors, door.x, door.z, new Set())
-    openFully(level, doors)
-    dropGate(door)
-    tickDoors(doors, level, OPEN_TIME / 2)
-    const halfway = door.openness
-    expect(halfway).toBeGreaterThan(0)
-    expect(halfway).toBeLessThan(1)
-
-    tickDoors(doors, level, OPEN_TIME, () => true)
-    expect(door.openness).toBe(halfway)
-    tickDoors(doors, level, OPEN_TIME)
+  it('hold the leaf down until they have fallen, and only then let it rise', () => {
+    const { level, doors, door } = hallway()
+    door.gate = true
+    door.phase = 'opening'
+    tickDoors(doors, level, GATE_TIME / 2)
     expect(door.openness).toBe(0)
+    tickDoors(doors, level, GATE_TIME)
+    tickDoors(doors, level, OPEN_TIME / 2)
+    expect(door.openness).toBeGreaterThan(0)
+    expect(door.openness).toBeLessThan(1)
+  })
+
+  it('are reached from as far off as any other door, though the leaf stands a cell further', () => {
+    const { level, doors, door } = hallway()
+    tickDoors(doors, level, 0)
+    const east = -Math.PI / 2
+    // 0.95 cells from the doorway's near end, 1.8 from its door.
+    expect(useTarget(level, 1.05, door.z + 0.5, east)).toEqual({ x: door.x, z: door.z })
   })
 })

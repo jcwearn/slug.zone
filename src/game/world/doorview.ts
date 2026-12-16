@@ -40,7 +40,6 @@ export class DoorViews {
   /** The iron bars of a room's gate, for the doors of a generated floor; null on the rest. */
   private readonly bars: (THREE.Group | null)[] = []
   /** The bars are up from the moment the gate drops until it has finished rising. */
-  private readonly barred: boolean[] = []
   private iron: THREE.Material | null = null
   private readonly barGeometry: THREE.BufferGeometry[] = []
   private readonly geometry: THREE.BoxGeometry
@@ -57,7 +56,6 @@ export class DoorViews {
       mesh.position.set((door.x + 0.5) * s, level.wallHeight / 2, (door.z + 0.5) * s)
       this.group.add(mesh)
       this.meshes.push(mesh)
-      this.barred.push(false)
       this.bars.push(level.plan && !door.seal ? this.gateFor(door, level) : null)
     }
   }
@@ -146,12 +144,6 @@ export class DoorViews {
         }
         continue
       }
-      if (!bars) continue
-      // A gate keeps its bars while it rises, and the leaf comes back once they are gone.
-      this.barred[i] = door.gate || (this.barred[i] && door.phase === 'opening')
-      bars.visible = this.barred[i]
-      this.meshes[i].visible = !this.barred[i]
-      bars.position.y = h / 2 + lift
     }
   }
 

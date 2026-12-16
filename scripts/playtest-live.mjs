@@ -17,7 +17,7 @@ const HELP = `npm run playtest:live -- [options]
   --seed <n>           where creatures stand (default 7)
   --player <name>      still, hold or script (default hold)
   --script <file>      the same JSON steps the headless script player takes
-  --doorway            on a generated floor, first walk to the first fight's doorway and face in
+  --doorway            on a generated floor, first walk into the first fight's doorway, open it and face in
   --chest              after the doorway, walk to the first perk chest, fighting on the way
   --perks <ways>       how to take each perk choice that comes up: key or click, comma separated
   --seconds <n>        how long to watch (default 12)
@@ -122,9 +122,14 @@ if (values.doorway) {
   )
   const beyond = plan.rooms[spec.a === plan.start ? spec.b : spec.a]
   const middle = beyond.cells[Math.floor(beyond.cells.length / 2)]
+  // A doorway opens only for a player whose whole body is inside its hallway, so the walk ends at
+  // the middle, not a third of a cell short of it, and use is pressed there. The wait lets the
+  // bars fall and the door rise before the script goes on.
   steps.unshift(
-    { walk: [spec.x + 0.5, spec.z + 0.5] },
+    { walk: [spec.x + 0.5, spec.z + 0.5], near: 0.1 },
+    { use: true },
     { face: [(middle % level.width) + 0.5, Math.floor(middle / level.width) + 0.5] },
+    { wait: 1.8 },
   )
 }
 
@@ -302,7 +307,7 @@ async function drive() {
         } else {
           const x = (path[0] % level.width) + 0.5
           const z = Math.floor(path[0] / level.width) + 0.5
-          if (Math.hypot(x - player.x, z - player.z) < 0.35) path.shift()
+          if (Math.hypot(x - player.x, z - player.z) < (step.near ?? 0.35)) path.shift()
           else {
             // Movement is relative to the facing, so stand still to shoot and
             // turn back before walking on.

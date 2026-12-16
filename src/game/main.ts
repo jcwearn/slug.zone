@@ -8,7 +8,6 @@ import { parseLevel } from './world/level.ts'
 import { addCreature, loadWorld, syncPickupViews, unloadWorld } from './world/scene.ts'
 import { levelFor } from './world/episode.ts'
 import {
-  blockedBy,
   chestsTotal,
   clearedCells,
   comingTotal,
@@ -373,9 +372,6 @@ function promptNow(): Notice {
   }
   if (hint.kind === 'sealed') return { text: sealedMessage(), kind: 'locked' }
   if (hint.kind === 'gated') {
-    const at = useTarget(world.level, player.x, player.z, player.yaw)
-    const d = world.doors.find((o) => o.x === at?.x && o.z === at?.z)
-    if (d?.phase === 'opening') return NO_NOTICE
     return { text: 'CLEAR THE ROOM', kind: 'locked' }
   }
   if (hint.kind === 'locked') {
@@ -1109,7 +1105,7 @@ new Loop({
       )
       // Doors keep moving so a leaf caught mid-rise is not frozen behind the
       // tally, and the enemies are deliberately left where they stood.
-      tickDoors(world.doors, world.level, dt, blockedBy(creatures(), player))
+      tickDoors(world.doors, world.level, dt)
       world.doorViews.sync(world.doors, world.level)
       return
     }
@@ -1197,7 +1193,7 @@ new Loop({
       }
     }
 
-    tickDoors(world.doors, world.level, dt, blockedBy(creatures(), player))
+    tickDoors(world.doors, world.level, dt)
 
     for (const slot of input.consumeSlots()) selectSlot(arsenal, slot)
     if (input.consumeMelee()) toggleMelee(arsenal)

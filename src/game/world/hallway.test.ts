@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Globs } from '../enemies/projectiles.ts'
 import { makeNoise, spawnEnemy } from '../enemies/enemy.ts'
+import { findCover } from '../enemies/habits.ts'
 import { cellOf, pathsFor } from '../enemies/paths.ts'
 import {
   GATE,
@@ -13,6 +14,7 @@ import {
 } from '../engine/collision.ts'
 import { createSim, type SimWorld } from '../sim/world.ts'
 import { generateLevelOne } from '../rooms/generate.ts'
+import { Droplets } from '../weapons/droplets.ts'
 import { explode } from '../weapons/blast.ts'
 import { WEAPONS } from '../weapons/definitions.ts'
 import { hallwayLamps } from './lightgrid.ts'
@@ -133,6 +135,68 @@ describe('a shut door or bars stop', () => {
     expect(fly()).toBeLessThan(0.5)
   })
 
+  it('a block, brine and a glob at their real speeds, from every offset a tick can land on', () => {
+    const hall = hallway()
+    const s = level(hall).cellSize
+    const speeds = [
+      { name: 'block', speed: WEAPONS.saltlick.lob!.speed },
+      { name: 'brine', speed: WEAPONS.icemelter.droplet!.speed },
+    ]
+    for (const shut of [
+      { leaf: true, bars: false, end: 0.5 - LEAF },
+      { leaf: false, bars: true, end: -(0.5 - GATE) },
+    ]) {
+      set(hall, shut.leaf, shut.bars)
+      for (const { name, speed } of speeds) {
+        // One tick of travel is longer than the door is deep, so the start
+        // offsets must cover a whole tick's worth of phases.
+        for (let phase = 0; phase < 24; phase++) {
+          const start = shut.leaf ? -1.2 - phase * 0.025 : 1.2 + phase * 0.025
+          const p = at(hall, start)
+          const pool = new Droplets()
+          const d = pool.items[0]
+          d.active = true
+          d.x = p.x * s
+          d.z = p.z * s
+          d.y = 1.2
+          d.vx = hall.h.dx * (shut.leaf ? 1 : -1) * speed
+          d.vz = hall.h.dz * (shut.leaf ? 1 : -1) * speed
+          d.vy = 0
+          d.gravity = 0
+          d.damage = 1
+          d.life = 5
+          for (let t = 0; t < 120 && d.active; t++) pool.step(level(hall), 1 / 60, [])
+          const reached = along(hall, { x: d.x / s, z: d.z / s })
+          const past = shut.leaf ? reached > shut.end : reached < shut.end
+          expect(past, `${name} from ${start} stopped at ${reached}`).toBe(false)
+        }
+      }
+    }
+  })
+
+  it('a glob at every phase of its flight against the door and the bars', () => {
+    const hall = hallway()
+    for (const shut of [
+      { leaf: true, bars: false, from: -1.3, to: 1.5, past: (a: number) => a > 0.5 - LEAF },
+      { leaf: false, bars: true, from: 1.3, to: -1.5, past: (a: number) => a < -(0.5 - GATE) },
+    ]) {
+      set(hall, shut.leaf, shut.bars)
+      for (let phase = 0; phase < 20; phase++) {
+        const a = at(hall, shut.from + (shut.from < 0 ? -1 : 1) * phase * 0.01)
+        const b = at(hall, shut.to)
+        const globs = new Globs()
+        const glob = globs.spawn(a.x, a.z, 1.2, b.x, b.z, 1.2, 5, 5)!
+        glob.vx *= 4
+        glob.vz *= 4
+        for (let t = 0; t < 60 && glob.active; t++)
+          globs.step(level(hall), 1 / 60, 99, 99, PLAYER_RADIUS, 4)
+        expect(shut.past(along(hall, glob)), `phase ${phase} ended at ${along(hall, glob)}`).toBe(
+          false,
+        )
+      }
+    }
+  })
+
   it('a blast, which a wall between puts out', () => {
     const hall = hallway()
     const blast = at(hall, -0.4)
@@ -148,6 +212,17 @@ describe('a shut door or bars stop', () => {
     expect(hurt()).toBe(false)
   })
 
+  it('a Spitter looking for cover, which is never found past fallen bars', () => {
+    const hall = hallway()
+    const spitter = at(hall, -2)
+    const player = at(hall, -2.5)
+    const enemy = spawnEnemy('spitter', spitter.x, spitter.z)
+    set(hall, false, true)
+    const cover = findCover(level(hall), enemy, player.x, player.z, 6)
+    const inside = cover ? along(hall, cover.cover) : null
+    expect(inside === null || inside < -0.5, `cover at ${inside} cells into the hallway`).toBe(true)
+  })
+
   it('a creature walking, and a shot it would hear', () => {
     const hall = hallway()
     const near = at(hall, -1.5)
@@ -158,6 +233,9 @@ describe('a shut door or bars stop', () => {
     expect(reach()[nearCell]).toBeGreaterThanOrEqual(0)
     set(hall, true, false)
     expect(reach()[nearCell], 'through a shut door').toBe(-1)
+    // Open to `isSolid`, since the cell itself is no wall, so only `edgeShut` stops this one.
+    set(hall, false, true)
+    expect(reach()[nearCell], 'through fallen bars').toBe(-1)
 
     const heard = () => {
       const listener = spawnEnemy('grub', far.x, far.z)
@@ -167,7 +245,9 @@ describe('a shut door or bars stop', () => {
     set(hall, false, false)
     expect(heard(), 'an open hallway').toBe(true)
     set(hall, true, false)
-    expect(heard()).toBe(false)
+    expect(heard(), 'through a shut door').toBe(false)
+    set(hall, false, true)
+    expect(heard(), 'through fallen bars').toBe(false)
   })
 })
 

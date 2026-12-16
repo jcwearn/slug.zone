@@ -5,7 +5,6 @@ import type { Level } from '../world/level.ts'
 import { buildDoors, tickDoors, tryOpen, unseal, useTarget, type Door } from '../world/doors.ts'
 import { postingOf } from '../rooms/posting.ts'
 import {
-  blockedBy,
   chestsTotal,
   comingTotal,
   countsItem,
@@ -119,7 +118,7 @@ export interface SimWorld {
   roomEvents: RoomEvent[]
   entered: RoomEvent[]
   /** Told after each thing that can change a creature, for telemetry. */
-  watch?: (phase: 'struck' | 'thought', events: readonly CreatureEvent[]) => void
+  watch?: (phase: 'struck' | 'thought' | 'woken', events: readonly CreatureEvent[]) => void
 }
 
 /** A level as an attempt on it starts, with `seed` deciding who stands where. */
@@ -379,7 +378,7 @@ export function advance(world: SimWorld, held: ReadonlySet<Action>): Tick {
   const { level, player, health, arsenal, keys, rng, enemies, session } = world
   const space = world.space
 
-  tickDoors(world.doors, level, STEP, blockedBy(enemies, player))
+  tickDoors(world.doors, level, STEP)
   const blockers: Disc[] = targetable(enemies).map((e) => ({
     x: e.x,
     z: e.z,
@@ -457,11 +456,14 @@ export function advance(world: SimWorld, held: ReadonlySet<Action>): Tick {
       if (countsAsKill(event.enemy)) session.kills++
     }
   }
+  // Read before the rooms tick: it wakes a whole room at once, and a creature that saw the player
+  // this tick would be filed as woken by the room.
+  world.watch?.('thought', events)
   const roomEvents = world.rooms ? tickRooms(world.rooms, roomsContext(world), STEP) : []
   roomEvents.unshift(...world.entered.splice(0))
   for (const event of roomEvents) if (event.kind === 'spawn') enemies.push(event.enemy)
   world.roomEvents = roomEvents
-  world.watch?.('thought', events)
+  world.watch?.('woken', [])
   const unsealed =
     !sealHolds(level, enemies, world.ambushes) &&
     (!world.rooms || exitCleared(world.rooms)) &&

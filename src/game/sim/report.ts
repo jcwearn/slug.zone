@@ -75,7 +75,7 @@ function endings(runs: Run[]): string {
     .join(', ')
 }
 
-const CAUSES: Cause[] = ['saw', 'called', 'hit', 'spawned']
+const CAUSES: Cause[] = ['saw', 'called', 'room', 'hit', 'spawned']
 
 function causes(runs: Run[]): string {
   const share = (cause: Cause) =>

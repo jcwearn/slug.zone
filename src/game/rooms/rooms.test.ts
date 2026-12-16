@@ -22,7 +22,6 @@ import { reachableAlive } from './stuck.ts'
 import {
   BUBBLE_SECONDS,
   WAVE_DISTANCE,
-  blockedBy,
   enterRoom,
   roomDoor,
   chestFacing,
@@ -63,7 +62,7 @@ function tick(world: SimWorld, seconds: number): RoomEvent[] {
   const events: RoomEvent[] = []
   for (let t = 0; t < seconds; t += DT) {
     events.push(...tickRooms(world.rooms!, roomsContext(world), DT))
-    tickDoors(world.doors, world.level, DT, blockedBy(world.enemies, world.player))
+    tickDoors(world.doors, world.level, DT)
   }
   return events
 }
@@ -902,5 +901,15 @@ describe('a room the player has not opened', () => {
     standIn(world, startOf(world))
     tick(world, DT * 3)
     expect(world.rooms!.state[far.id]).toBe('waiting')
+  })
+})
+
+describe('the exit seal hallway', () => {
+  it('counts for the exit room, so a creature standing in it keeps that room from clearing', () => {
+    const world = floor(7)
+    const seal = world.level.cells.find((c) => c.door?.seal)!
+    const grub = spawnEnemy('grub', seal.x + 0.5, seal.z + 0.5)
+    const rooms = world.rooms!
+    expect(occupants(rooms, [grub], world.level.plan!.exit)).toEqual([grub])
   })
 })

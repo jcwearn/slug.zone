@@ -7,7 +7,7 @@ import type { Pickup } from '../pickups/pickups.ts'
 import type { PlayerHealth } from '../player/health.ts'
 import type { Arsenal } from '../weapons/arsenal.ts'
 import { available } from '../weapons/perks.ts'
-import { liftGate, type Door } from '../world/doors.ts'
+import type { Door } from '../world/doors.ts'
 import type { Cell, Level } from '../world/level.ts'
 import type { Reward, Spot } from '../world/types.ts'
 
@@ -118,7 +118,13 @@ export function createRooms(level: Level): Rooms | null {
   }
   for (const cell of level.cells) if (cell.door?.seal) cell.hall = undefined
   orient(rooms, plan.start)
-  for (const cell of level.cells) if (cell.door?.seal) hang(level, roomAt, cell, (r) => r >= 0)
+  for (const cell of level.cells) {
+    if (!cell.door?.seal) continue
+    hang(level, roomAt, cell, (r) => r >= 0)
+    // The seal's hallway belongs to the exit room: a body standing in it is
+    // counted there, or the room could clear with a creature still alive in it.
+    roomAt[cell.z * level.width + cell.x] = plan.exit
+  }
   return rooms
 }
 
@@ -286,8 +292,9 @@ function hang(level: Level, roomAt: Int16Array, cell: Cell, from: (room: number)
 }
 
 /**
- * Sets which end of each of a room's doorways the player comes to first: the room's own.
- * Run for a room the player has reached, at the start and when a room clears.
+ * Gives each of a room's doorways that has no hallway yet one, with the bars at the room's own
+ * end. A doorway that has one keeps it, so whichever room is reached first sets it. Run for the
+ * start room at creation and for a room as `enterRoom` opens it.
  */
 function orient(rooms: Rooms, room: number): void {
   const plan = rooms.level.plan!
@@ -512,8 +519,9 @@ function bubble(rooms: Rooms, room: number, ctx: RoomsContext, events: RoomEvent
 }
 
 /**
- * One tick of the rooms: the player locks a room by walking into it, a wave
- * climbs out, the told rule, a room clearing, and the gates following it.
+ * One tick of the rooms: a room waking, a wave climbing out, the told rule, a
+ * room clearing, and the gates following it. A room is locked by `enterRoom`,
+ * when the player opens its door from inside the hallway, not here.
  */
 export function tickRooms(rooms: Rooms, ctx: RoomsContext, dt: number): RoomEvent[] {
   const events: RoomEvent[] = []
@@ -588,7 +596,6 @@ export function tickRooms(rooms: Rooms, ctx: RoomsContext, dt: number): RoomEven
       rooms.state[r.id] = 'cleared'
       rooms.group[r.id] = -1
       rooms.unaware[r.id] = false
-      orient(rooms, r.id)
       events.push({ kind: 'clear', room: r.id })
       openChest(rooms, r.id, ctx, events)
     }
@@ -615,22 +622,14 @@ function settleGates(rooms: Rooms, ctx: RoomsContext): void {
     if (!door) return
     const shut = rooms.state[spec.a] === 'locked' || rooms.state[spec.b] === 'locked'
     if (!shut) {
-      if (door.gate) liftGate(door)
+      door.gate = false
     } else if (!door.gate && !bodyInDoorway(spec, ctx.enemies, ctx.player)) {
       door.gate = true
     }
   })
 }
 
-/** For `tickDoors`: a gate on its way down stops while anything stands in the doorway. */
-export function blockedBy(
-  enemies: readonly Enemy[],
-  player: { x: number; z: number },
-): (door: Door) => boolean {
-  return (door) => bodyInDoorway(door, enemies, player)
-}
-
-/** A clutch hatches for a player in its own room, or in the doorway between the rooms of its fight. */
+/** A clutch hatches for a player in its own awake, locked room, or in that room's hallway. */
 export function hatchesHere(rooms: Rooms): (nest: Enemy) => boolean {
   return (nest) => {
     const at = roomsAt(rooms, nest.x, nest.z)

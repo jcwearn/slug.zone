@@ -1,6 +1,6 @@
 import { circleFits, hasLineOfSight, moveWithCollision } from '../engine/collision.ts'
 import { angleDelta, clamp } from '../engine/math.ts'
-import { cellAt, isSolid, type Level } from '../world/level.ts'
+import { cellAt, edgeShut, isSolid, type Level } from '../world/level.ts'
 import type { Enemy } from './enemy.ts'
 import { activeDef, BRINE, isAlive, type Intent } from './fsm.ts'
 import { cellOf, clearWalk, headingAway, headingTo, pathsFor, type Heading } from './paths.ts'
@@ -355,10 +355,13 @@ export function findCover(
     const at = centre(level, cell)
     return hasLineOfSight(level, at.x, at.z, playerX, playerZ)
   }
+  // A step through a shut door or fallen bars is no step, as in `paths.ts`.
   const open = (cell: number) =>
-    NEIGHBOURS.map(([dx, dz]) => cell + dz * level.width + dx).filter(
-      (next) => !isSolid(level, next % level.width, Math.floor(next / level.width)),
-    )
+    NEIGHBOURS.filter(
+      ([dx, dz]) =>
+        !isSolid(level, (cell % level.width) + dx, Math.floor(cell / level.width) + dz) &&
+        !edgeShut(level, cell % level.width, Math.floor(cell / level.width), dx, dz),
+    ).map(([dx, dz]) => cell + dz * level.width + dx)
 
   let ring = [start]
   const visited = new Set(ring)

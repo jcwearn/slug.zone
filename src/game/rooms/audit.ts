@@ -27,6 +27,8 @@ export interface Audit {
   outside: number
   /** Creatures first hurt while in a room not cleared and the player could walk away from it. */
   shotFromOutside: string[]
+  /** The same, left out because a dying Slimebloat's burst, which passes through walls, hurt it. */
+  excused: string[]
   /** Rooms opened and creatures first hurt, to say the run did something. */
   opened: number
   hurt: number
@@ -98,6 +100,7 @@ export function audit(who: PlayerName | 'mash', seed: number, seconds: number): 
     trapped: 0,
     outside: 0,
     shotFromOutside: [],
+    excused: [],
     opened: 0,
     hurt: 0,
     seconds: 0,
@@ -131,8 +134,10 @@ export function audit(who: PlayerName | 'mash', seed: number, seconds: number): 
         (o) =>
           o.def.id === 'slimebloat' && !isAlive(o.mind) && Math.hypot(o.x - e.x, o.z - e.z) < BURST,
       )
-      if (burst || !couldWalkAway(world, at)) continue
-      result.shotFromOutside.push(`seed ${seed}, ${who}: ${e.def.id} at ${world.t.toFixed(1)}s`)
+      if (!couldWalkAway(world, at)) continue
+      const line = `seed ${seed}, ${who}: ${e.def.id} at ${world.t.toFixed(1)}s`
+      if (burst) result.excused.push(line)
+      else result.shotFromOutside.push(line)
     }
     const group = rooms.fight
     if (group < 0) {

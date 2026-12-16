@@ -367,8 +367,9 @@ does not. A new weapon needs a `noise`, and a new creature type needs a call in
 **Door state lives on the `Cell`, not on `cell.door`.** `parseLevel` copies the
 legend spec shallowly, so every `D` cell would otherwise share one object -- the
 one the level module exports, and the one every other parse gets. `world/doors.ts`
-is the only module that writes `cell.open`; everything that collides, raycasts or
-checks line of sight reads it through `isSolid`, which is why it is there rather
+is the only module that writes `cell.open`, `leafShut` and `gateShut`; whole-cell
+doors are read through `isSolid` and a hallway's thin door and bars through
+`solidAt`, `strips` and `edgeShut`, which is why the state is on the cell rather
 than threaded through ten signatures.
 
 **`geometry.ts` culls faces against `opaque`, never `isSolid`.** A door is solid
@@ -692,9 +693,10 @@ newcomers and the chest's picture are the caller's. A room is `waiting`,
   looks (`moveWithCollision`, `raycast`, `hasLineOfSight`, `solidAt` for globs
   and droplets, `edgeShut` for the path maps, and so hearing) goes through it;
   `isSolid` alone would see a whole solid cell or none. `orient` in `rooms.ts`
-  gives a room's doorways their ends when the player reaches the room (the start
-  room's at creation, another's when it clears); `hang` does the seal, which gets
-  the thin door and no bars. Levels two to five and the hand-built first level
+  gives a room's doorways their ends, once: the start room's at creation, another's
+  as `enterRoom` opens it, so whichever room is reached first has the bars; a doorway
+  that has a hallway keeps it. `hang` does the seal, which gets the thin door and no
+  bars and counts for the exit room (`roomAt`), so a body in it is in that room. Levels two to five and the hand-built first level
   have no `plan`, so no `hall`, and keep their full-cell doors.
 - Opening: use does nothing to a door of an uncleared room until the player's
   whole body is inside its hallway (`inHallway`, `roomDoor` answers 'step' and the
@@ -717,9 +719,10 @@ newcomers and the chest's picture are the caller's. A room is `waiting`,
 - Gates: every other doorway of the locked room gets bars the same way, each
   only while `bodyInDoorway` is false. They lift when the room clears; the door
   the player came in by is left open, and doors between cleared rooms open from
-  either side with no bars. `Door.gate` is now the bars, written by `enterRoom`,
-  `settleGates` and `liftGate`; `dropGate` and `raise` serve only a doorway
-  without a hallway, which no shipped level has.
+  either side with no bars. `Door.gate` is the bars, written by `enterRoom` and
+  `settleGates` alone; a door that is lifting answers a second use with nothing.
+  Brine, blocks and globs are swept against the level each tick (`raycast`), since
+  a block moves further in a tick than a door is deep.
 - A room of five or more holds back its second wave. It starts when one creature
   is left in the room, bubbles for `BUBBLE_SECONDS` while its grates boil
   (`DrainViews`), and climbs out at least `WAVE_DISTANCE` from the player or at

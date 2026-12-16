@@ -300,11 +300,24 @@ export class Droplets {
         }
       }
 
+      // Swept as well: a block moves further in a tick than a door is deep, so
+      // sampling only where the step ends lets one in sixteen throws through.
+      // `wallAt` is the part of the step that is clear before the first wall.
+      const reach = Math.hypot(stepX, stepZ)
+      const wall =
+        reach > 0 ? raycast(level, droplet.x / s, droplet.z / s, stepX, stepZ, reach / s) : null
+      const wallAt = wall ? Math.min(1, (wall.distance * s) / reach) * 0.99 : null
+      if (struck && wallAt !== null && wallAt < struck.distance / length) struck = null
+
       const from = { x: droplet.x, y: droplet.y, z: droplet.z }
       droplet.x += stepX
       droplet.y += stepY
       droplet.z += stepZ
       droplet.life -= dt
+      if (wallAt !== null && !struck) {
+        droplet.x = from.x + stepX * wallAt
+        droplet.z = from.z + stepZ * wallAt
+      }
       const at = { x: droplet.x, y: droplet.y, z: droplet.z }
 
       /** The point `part` of the way along this tick's step. */
@@ -313,7 +326,7 @@ export class Droplets {
         y: from.y + stepY * part,
         z: from.z + stepZ * part,
       })
-      const walled = solidAt(level, droplet.x / s, droplet.z / s)
+      const walled = wallAt !== null || solidAt(level, droplet.x / s, droplet.z / s)
 
       if (struck) {
         droplet.active = false
@@ -328,7 +341,7 @@ export class Droplets {
       } else if (droplet.y <= 0 || droplet.y >= level.wallHeight || walled) {
         droplet.active = false
         const surface = droplet.y <= 0 ? 0 : level.wallHeight
-        const contact = walled ? from : along((surface - from.y) / stepY)
+        const contact = walled ? along(wallAt ?? 0) : along((surface - from.y) / stepY)
         outcomes.push({
           kind: 'splash',
           piece: droplet.piece,

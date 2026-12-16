@@ -16,7 +16,7 @@ import { facing, STEP, type SimWorld } from './world.ts'
  * distances are path cells through doors unless they say otherwise.
  */
 
-export type Cause = 'saw' | 'heard' | 'called' | 'hit' | 'spawned'
+export type Cause = 'saw' | 'heard' | 'called' | 'hit' | 'spawned' | 'room'
 export type Mood = 'idle' | 'looking' | 'hunting'
 
 export interface Waking {
@@ -263,7 +263,7 @@ export function createTelemetry(world: SimWorld): Telemetry {
       // Going off to search or walk home is not being stirred.
       if (now === 'idle' || isUnaware(enemy.mind)) continue
 
-      let cause: Cause = 'hit'
+      let cause: Cause = phase === 'woken' ? 'room' : 'hit'
       let caller: Enemy | undefined
       const teller = shouts.find((e) => e.told?.includes(enemy))
       if (phase === 'thought' && !teller && now === 'alert') cause = 'saw'
