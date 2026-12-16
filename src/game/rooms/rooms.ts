@@ -366,7 +366,7 @@ export const useful = (id: string, health: PlayerHealth, arsenal: Arsenal): bool
     case 'weapon':
       return (
         !arsenal.owned.has(effect.weapon) ||
-        arsenal.ammo[effect.ammo] < arsenal.ammoMax[effect.ammo]
+        (effect.ammo !== null && arsenal.ammo[effect.ammo] < arsenal.ammoMax[effect.ammo])
       )
     default:
       return false

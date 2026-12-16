@@ -23,6 +23,7 @@ import {
   payout,
   shotFired,
   tickRooms,
+  useful,
   type RoomEvent,
 } from './rooms.ts'
 
@@ -531,6 +532,14 @@ describe('what a chest pays', () => {
 
     health.hp = health.hpMax
     expect(payout('ammo', [], 0, health, arsenal)).toEqual(['armourshard'])
+  })
+
+  it('a weapon that takes no ammo is worth paying only until it is owned', () => {
+    const { health, arsenal } = kit()
+    arsenal.owned.delete('saltsaw')
+    expect(useful('saltsaw', health, arsenal)).toBe(true)
+    arsenal.owned.add('saltsaw')
+    expect(useful('saltsaw', health, arsenal)).toBe(false)
   })
 
   it('pays the ammo of the gun held with the least left', () => {
