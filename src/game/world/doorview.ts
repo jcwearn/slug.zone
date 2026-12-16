@@ -118,11 +118,6 @@ export class DoorViews {
     return material
   }
 
-  /** Whether this door's gate bars are up, in place of its leaf. */
-  isBarred(i: number): boolean {
-    return this.barred[i]
-  }
-
   /** Lift every leaf to match its openness. */
   sync(doors: Door[], level: Level): void {
     const h = level.wallHeight

@@ -24,6 +24,8 @@ const SWAY_SPEED = 1.3
 /** Glow and shaft sizes, in world units. */
 const GLOW_SIZE = 2
 const GLOW_LIFT = 0.02
+/** The grate a chest stands on, in world units: what it paid lies on top of it, not in it. */
+export const GRATE_HEIGHT = 0.08
 const SHAFT_WIDTH = 0.8
 const SHAFT_HEIGHT = 2.6
 
@@ -154,7 +156,8 @@ export function posePickup(
 
   // Sizes in world units, so a tall item does not throw a bigger light.
   view.glow.scale.setScalar(GLOW_SIZE / scale)
-  view.glow.position.y = GLOW_LIFT / scale
+  const plinth = pickup.chest === undefined ? 0 : GRATE_HEIGHT
+  view.glow.position.y = (plinth + GLOW_LIFT) / scale
   view.shaft?.scale.set(SHAFT_WIDTH / scale, SHAFT_HEIGHT / scale, SHAFT_WIDTH / scale)
 
   view.body.rotation.y =
@@ -164,5 +167,6 @@ export function posePickup(
   // Shifted sine, so the trough of the bob is the resting height rather than
   // half a bob below it. A centred sine sinks every item into the floor for
   // half of every cycle.
-  view.body.position.y = view.restY + (Math.sin(age * BOB_SPEED) * 0.5 + 0.5) * BOB_HEIGHT
+  view.body.position.y =
+    view.restY + plinth / scale + (Math.sin(age * BOB_SPEED) * 0.5 + 0.5) * BOB_HEIGHT
 }

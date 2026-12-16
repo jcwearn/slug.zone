@@ -23,7 +23,7 @@ describe('a strongbox', () => {
   it('frees the closed box when the lid comes up, and the open one with the level', () => {
     const chests = new ChestViews(level)
     const closed = disposals(chests.group)
-    chests.open(room.id)
+    chests.open(room.id, { x: 0, z: 1 })
     expect(closed.freed.length, 'closed box left behind').toBeGreaterThan(0)
 
     const opened = disposals(chests.group)

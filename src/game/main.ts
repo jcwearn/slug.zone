@@ -381,7 +381,7 @@ function handleRooms(events: RoomEvent[]): void {
       playDoor()
     } else {
       syncPickupViews(world, view.scene)
-      world.chestViews.open(event.room)
+      world.chestViews.open(event.room, event.facing)
       playSecret()
     }
   }

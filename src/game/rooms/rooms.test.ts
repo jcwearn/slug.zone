@@ -11,13 +11,19 @@ import { parseLevel } from '../world/level.ts'
 import type { RoomPlan } from '../world/types.ts'
 import { advance, createSim, roomsContext, shoot, type SimWorld } from '../sim/world.ts'
 import { generateLevelOne } from './generate.ts'
-import { CHEST_HALF } from './views.ts'
+import * as THREE from 'three'
+import { ITEMS } from '../pickups/definitions.ts'
+import { buildPickupView, GRATE_HEIGHT, posePickup } from '../pickups/render.ts'
+import type { Spot } from '../world/types.ts'
+import { ChestViews } from './views.ts'
 import { reachableAlive } from './stuck.ts'
 import {
   BUBBLE_SECONDS,
   CLEAR_OF_DOOR,
   WAVE_DISTANCE,
   blockedBy,
+  chestFacing,
+  chestSpots,
   creaturesLeft,
   hatchesHere,
   occupants,
@@ -562,32 +568,126 @@ describe('what a chest pays', () => {
 })
 
 describe('where an opened chest lays its items', () => {
-  it('beside the box on the floor of its own cell, never inside the box it drew', () => {
-    // Items laid at the chest's middle sat inside the drawn box and clipped through it.
-    let checked = 0
-    for (let seed = 1; seed <= 12; seed++) {
-      const world = floor(seed)
-      const room = world.level.plan!.rooms.find((r) => r.role === 'fight' && r.chest && r.reward)
-      if (!room) continue
-      const doors = doorsOf(world, room)
-      openAll(doors)
-      standIn(world, room)
-      tick(world, 3)
-      empty(world, room.id)
-      const chest = tick(world, 3).find((e) => e.kind === 'chest')
-      if (chest?.kind !== 'chest') continue
-      const s = world.level.cellSize
-      for (const item of chest.items) {
-        const dx = Math.abs(item.x - (room.chest!.x + 0.5)) * s
-        const dz = Math.abs(item.z - (room.chest!.z + 0.5)) * s
-        expect(dx > CHEST_HALF.x || dz > CHEST_HALF.z, `seed ${seed}: item inside the box`).toBe(
-          true,
-        )
-        expect(Math.max(dx, dz), `seed ${seed}: item left the cell`).toBeLessThan(s / 2)
-        checked++
+  const level = parseLevel(generateLevelOne(7).source)
+  const room = level.plan!.rooms.find((r) => r.chest)!
+  const faces: Spot[] = [
+    { x: 0, z: 1 },
+    { x: 0, z: -1 },
+    { x: 1, z: 0 },
+    { x: -1, z: 0 },
+  ]
+
+  /** The drawn box as world-space bounds on the floor, taken from the opened strongbox itself. */
+  function boxBounds(facing: Spot): THREE.Box3 {
+    const chests = new ChestViews(level)
+    chests.open(room.id, facing)
+    const bounds = new THREE.Box3()
+    // Opening adds the opened box last.
+    const opened = chests.group.children[chests.group.children.length - 1]
+    opened.updateMatrixWorld(true)
+    opened.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return
+      const mesh = new THREE.Box3().setFromObject(o)
+      // Anything that stands above the grate is the box, its lid and its light.
+      if (mesh.max.y > GRATE_HEIGHT * 2) bounds.union(mesh)
+    })
+    return bounds.translate(new THREE.Vector3(-opened.position.x, 0, -opened.position.z))
+  }
+
+  /** How far a paid item reaches from its middle on the floor, whichever way it turns. */
+  function reach(id: string): number {
+    const view = buildPickupView(ITEMS[id])
+    const pickup = { def: ITEMS[id], x: 0, z: 0, taken: false }
+    posePickup(view, pickup, level.cellSize, level.wallHeight, 0, { x: 0, z: 0 })
+    view.group.updateMatrixWorld(true)
+    const body = new THREE.Box3().setFromObject(view.body)
+    return Math.max(
+      ...[body.min.x, body.max.x].flatMap((x) =>
+        [body.min.z, body.max.z].map((z) => Math.hypot(x, z)),
+      ),
+    )
+  }
+
+  const distanceToBox = (box: THREE.Box3, x: number, z: number) =>
+    Math.hypot(Math.max(box.min.x - x, 0, x - box.max.x), Math.max(box.min.z - z, 0, z - box.max.z))
+
+  const payable = Object.keys(ITEMS).filter((id) => ITEMS[id].effect.kind !== 'key')
+
+  it('lays every item an opened chest can pay clear of the drawn box, turned to any side', () => {
+    for (const facing of faces) {
+      const box = boxBounds(facing)
+      for (const count of [1, 2]) {
+        const spots = chestSpots(facing, count, level.cellSize)
+        for (const id of payable) {
+          const radius = reach(id)
+          if (spots.length === 2)
+            expect(
+              Math.hypot(spots[1].x - spots[0].x, spots[1].z - spots[0].z) * level.cellSize,
+            ).toBeGreaterThanOrEqual(radius * 2)
+          for (const spot of spots) {
+            expect(
+              Math.max(Math.abs(spot.x), Math.abs(spot.z)),
+              'left the chest cell',
+            ).toBeLessThan(0.5)
+            const gap = distanceToBox(box, spot.x * level.cellSize, spot.z * level.cellSize)
+            expect(gap, `${id} of ${count} facing ${facing.x},${facing.z}`).toBeGreaterThanOrEqual(
+              radius,
+            )
+          }
+        }
       }
     }
-    expect(checked).toBeGreaterThan(0)
+  })
+
+  it('lifts what it paid onto the grate and its glow with it, through every bob', () => {
+    const chests = new ChestViews(level)
+    chests.open(room.id, { x: 0, z: 1 })
+    let grateTop = 0
+    chests.group.updateMatrixWorld(true)
+    chests.group.children[chests.group.children.length - 1].traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return
+      const top = new THREE.Box3().setFromObject(o).max.y
+      if (top <= GRATE_HEIGHT * 2) grateTop = Math.max(grateTop, top)
+    })
+    for (const id of payable) {
+      const view = buildPickupView(ITEMS[id])
+      const pickup = { def: ITEMS[id], x: 0, z: 0, taken: false, chest: room.id }
+      for (let age = 0; age < 8; age += 1 / 30) {
+        posePickup(view, pickup, level.cellSize, level.wallHeight, age, { x: 0, z: 0 })
+        view.group.updateMatrixWorld(true)
+        expect(new THREE.Box3().setFromObject(view.body).min.y, id).toBeGreaterThanOrEqual(grateTop)
+        expect(
+          new THREE.Box3().setFromObject(view.glow).min.y,
+          `${id} glow`,
+        ).toBeGreaterThanOrEqual(grateTop)
+      }
+    }
+  })
+
+  it('lays them on the side the player stands on, from any side', () => {
+    const chest = { x: 10, z: 10 }
+    for (const facing of faces) {
+      const player = { x: 10.5 + facing.x * 3, z: 10.5 + facing.z * 2.5 + facing.x * 0.7 }
+      expect(chestFacing(chest, player)).toEqual(facing)
+      for (const spot of chestSpots(facing, 2, level.cellSize))
+        expect(spot.x * facing.x + spot.z * facing.z).toBeGreaterThan(0)
+    }
+  })
+
+  it('pays at the spots, in the world, when the room clears', () => {
+    const world = floor(7)
+    const target = world.level.plan!.rooms.find((r) => r.role === 'fight' && r.chest && r.reward)!
+    openAll(doorsOf(world, target))
+    standIn(world, target)
+    tick(world, 3)
+    empty(world, target.id)
+    const event = tick(world, 3).find((e) => e.kind === 'chest')
+    if (event?.kind !== 'chest') throw new Error('the room paid nothing')
+    const spots = chestSpots(event.facing, event.items.length, world.level.cellSize)
+    event.items.forEach((item, k) => {
+      expect(item.x).toBeCloseTo(target.chest!.x + 0.5 + spots[k].x)
+      expect(item.z).toBeCloseTo(target.chest!.z + 0.5 + spots[k].z)
+    })
   })
 })
 

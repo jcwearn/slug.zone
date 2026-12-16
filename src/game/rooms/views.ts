@@ -1,7 +1,9 @@
 import * as THREE from 'three'
 import { skinTexture } from '../engine/textures.ts'
+import { GRATE_HEIGHT } from '../pickups/render.ts'
 import { lightMaterial } from '../world/lighting.ts'
 import type { Level } from '../world/level.ts'
+import type { Spot } from '../world/types.ts'
 import type { Rooms } from './rooms.ts'
 
 /**
@@ -46,14 +48,14 @@ function box(
   g.add(mesh)
 }
 
-/** Half the strongbox's footprint in world units: x across the front, z front to back. */
-export const CHEST_HALF = { x: 0.85, z: 0.5 }
-
 /** A chained strongbox on the grate it was winched up through. */
 function strongbox(open: boolean): THREE.Group {
   const g = new THREE.Group()
-  const grate = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 0.08, 14), skin('holes'))
-  grate.position.y = 0.04
+  const grate = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.15, 1.15, GRATE_HEIGHT, 14),
+    skin('holes'),
+  )
+  grate.position.y = GRATE_HEIGHT / 2
   g.add(grate)
   box(g, [1.7, 0.75, 1.0], 'metal', [0, 0.47, 0], 0.45)
   for (const x of [-0.62, 0, 0.62]) box(g, [0.14, 0.8, 1.06], 'iron', [x, 0.47, 0])
@@ -122,7 +124,7 @@ export class ChestViews {
   }
 
   /** Lift the lid. */
-  open(room: number): void {
+  open(room: number, facing: Spot): void {
     const closed = this.shut.get(room)
     if (!closed) return
     this.group.remove(closed)
@@ -130,6 +132,8 @@ export class ChestViews {
     this.shut.delete(room)
     const lid = strongbox(true)
     lid.position.copy(closed.position)
+    // The lid stands taller than anything it paid, so the front, where the items lie, is turned to the player.
+    lid.rotation.y = Math.atan2(facing.x, facing.z)
     this.group.add(lid)
     this.opened.set(room, lid)
   }

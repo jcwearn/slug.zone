@@ -114,7 +114,7 @@ export type RoomEvent =
   | { kind: 'spawn'; room: number; enemy: Enemy }
   | { kind: 'clear'; room: number }
   /** A chest has opened and these items now lie by it, already in `pickups`. */
-  | { kind: 'chest'; room: number; items: Pickup[] }
+  | { kind: 'chest'; room: number; items: Pickup[]; facing: Spot }
 
 export interface RoomsContext {
   enemies: Enemy[]
@@ -412,12 +412,30 @@ export function payout(
 }
 
 /**
- * Where a chest lays its items, in cells: in a row across its front, the side
- * the clasp is on. Both stay inside the chest's own cell, so they are on floor,
- * and clear of the box, which a row at its middle sank into.
+ * Where a chest lays its items, in world units from its middle: a row across
+ * the side the box has been turned to, past its front. The row stays inside the
+ * chest's own cell, so it is on floor.
  */
-const CHEST_SPREAD = 0.3
-const CHEST_FRONT = 0.3
+const CHEST_FRONT = 1.4
+const CHEST_SPREAD = 1.6
+
+/** The side of a chest facing a player: along whichever axis they are farther off on. */
+export function chestFacing(chest: Spot, player: { x: number; z: number }): Spot {
+  const dx = player.x - (chest.x + 0.5)
+  const dz = player.z - (chest.z + 0.5)
+  if (dx === 0 && dz === 0) return { x: 0, z: 1 }
+  return Math.abs(dx) > Math.abs(dz) ? { x: Math.sign(dx), z: 0 } : { x: 0, z: Math.sign(dz) }
+}
+
+/** Offsets in cells from the middle of a chest, for `count` items laid on its `facing` side. */
+export function chestSpots(facing: Spot, count: number, cellSize: number): Spot[] {
+  return Array.from({ length: count }, (_, k) => {
+    const along = ((k - (count - 1) / 2) * CHEST_SPREAD) / cellSize
+    const out = CHEST_FRONT / cellSize
+    // The row runs along the box's own width: its local x, which a turn to face (fx, fz) sends to (fz, -fx).
+    return { x: facing.x * out + facing.z * along, z: facing.z * out - facing.x * along }
+  })
+}
 
 function openChest(rooms: Rooms, room: number, ctx: RoomsContext, events: RoomEvent[]): void {
   const plan = rooms.level.plan!
@@ -426,18 +444,20 @@ function openChest(rooms: Rooms, room: number, ctx: RoomsContext, events: RoomEv
   rooms.opened[room] = true
   const ids = payout(spec.reward, plan.weapons, rooms.weaponsPaid, ctx.health, ctx.arsenal)
   if (ids.length === 1 && ITEMS[ids[0]].effect.kind === 'weapon') rooms.weaponsPaid++
+  const facing = chestFacing(spec.chest, ctx.player)
+  const spots = chestSpots(facing, ids.length, rooms.level.cellSize)
   const items = ids.map((id, k): Pickup => {
     const pickup: Pickup = {
       def: ITEMS[id],
-      x: spec.chest!.x + 0.5 + (k - (ids.length - 1) / 2) * CHEST_SPREAD,
-      z: spec.chest!.z + 0.5 + CHEST_FRONT,
+      x: spec.chest!.x + 0.5 + spots[k].x,
+      z: spec.chest!.z + 0.5 + spots[k].z,
       taken: false,
       chest: room,
     }
     ctx.pickups.push(pickup)
     return pickup
   })
-  events.push({ kind: 'chest', room, items })
+  events.push({ kind: 'chest', room, items, facing })
 }
 
 /** Where each of the second wave climbs out, drawn when the drains start to bubble. */
