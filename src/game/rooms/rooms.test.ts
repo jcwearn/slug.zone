@@ -873,7 +873,7 @@ describe('a crate', () => {
         (r) => r.reward === reward && r.chest && r.role === 'fight',
       )
       if (!target) continue
-      openAll(doorsOf(world, target))
+      enter(world, target)
       standIn(world, target)
       tick(world, 3)
       world.player.x = target.chest!.x + 0.5
