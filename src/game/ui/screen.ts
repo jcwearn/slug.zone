@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { Hud, type CountLabel } from './hud.ts'
+import { plateWidth } from './paint.ts'
 import { MessageLine, NO_NOTICE, PROMPT_Y, type Notice } from './message.ts'
 import { DevScreen } from './devscreen.ts'
 import { GateScreen, type Gate } from './gate.ts'
@@ -15,6 +16,14 @@ import type { Level } from '../world/level.ts'
 import type { PlayerHealth } from '../player/health.ts'
 import type { Arsenal } from '../weapons/arsenal.ts'
 import { FaceSheet, type Expression } from './face.ts'
+
+/**
+ * Where the two lines of an open crate sit: side by side along the foot of the picture, just above the
+ * status bar, so neither covers the item hovering over the box or the plate on its front.
+ */
+export const CRATE_LINES_Y = 0.275
+/** Pixels between the two lines of an open crate, in the 320-wide picture. */
+const CRATE_GAP = 8
 
 /**
  * The screen-space layer: the status bar, the message plates, the full-screen
@@ -39,6 +48,8 @@ export class ScreenLayer {
   private readonly hud = new Hud(this.faces)
   private readonly message = new MessageLine()
   private readonly prompt = new MessageLine(PROMPT_Y)
+  private readonly take = new MessageLine(CRATE_LINES_Y)
+  private readonly trade = new MessageLine(CRATE_LINES_Y)
   private readonly intermission = new Intermission(this.faces)
   private readonly gate = new GateScreen(this.faces)
   private readonly perks = new PerkScreen()
@@ -50,7 +61,13 @@ export class ScreenLayer {
   constructor(level: Level) {
     this.minimap = new Minimap(level)
     this.behind.add(this.minimap.mesh)
-    this.play.add(this.hud.mesh, this.message.mesh, this.prompt.mesh)
+    this.play.add(
+      this.hud.mesh,
+      this.message.mesh,
+      this.prompt.mesh,
+      this.take.mesh,
+      this.trade.mesh,
+    )
     this.scene.add(this.play)
     this.scene.add(this.intermission.mesh)
     this.scene.add(this.perks.mesh)
@@ -91,6 +108,23 @@ export class ScreenLayer {
     // screen transition.
     this.flashMaterial.opacity = Math.min(0.55, health.painFlash * 0.55)
     this.flash.visible = this.flashMaterial.opacity > 0.002
+  }
+
+  /** The two lines at an open crate: take it, and give it up. Empty text puts one away. */
+  showCrate(take: Notice = NO_NOTICE, trade: Notice = NO_NOTICE): void {
+    this.take.update(take)
+    this.trade.update(trade)
+    // One line sits in the middle; two sit side by side as a pair, the pair itself centred.
+    const wide = (n: Notice) => plateWidth(n.text, n.kind === 'use')
+    if (trade.text && take.text) {
+      const total = wide(take) + CRATE_GAP + wide(trade)
+      const left = (320 - total) / 2
+      this.take.setX(left + wide(take) / 2)
+      this.trade.setX(left + wide(take) + CRATE_GAP + wide(trade) / 2)
+    } else {
+      this.take.setX(160)
+      this.trade.setX(160)
+    }
   }
 
   /**
@@ -184,6 +218,8 @@ export class ScreenLayer {
     this.hud.dispose()
     this.message.dispose()
     this.prompt.dispose()
+    this.take.dispose()
+    this.trade.dispose()
     this.intermission.dispose()
     this.gate.dispose()
     this.perks.dispose()

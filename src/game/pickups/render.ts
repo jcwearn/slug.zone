@@ -26,6 +26,8 @@ const GLOW_SIZE = 2
 const GLOW_LIFT = 0.02
 /** How far above the floor an opened chest holds what it paid, so the lowest point of a bob is clear of the box's rim. */
 export const CHEST_HOVER = 1.15
+/** Seconds an item takes to rise out of a crate as its lid opens. */
+export const RISE_SECONDS = 0.4
 const SHAFT_WIDTH = 0.8
 const SHAFT_HEIGHT = 2.6
 
@@ -160,7 +162,11 @@ export function posePickup(
   view.glow.scale.setScalar(GLOW_SIZE / scale)
   // Under a hovering item the floor disc would show as a coloured wedge across the open box.
   view.glow.visible = pickup.chest === undefined
-  const plinth = pickup.chest === undefined ? 0 : CHEST_HOVER
+  let plinth = pickup.chest === undefined ? 0 : CHEST_HOVER
+  if (pickup.chest !== undefined && pickup.riseFrom !== undefined) {
+    const t = Math.min(1, Math.max(0, (age - pickup.riseFrom) / RISE_SECONDS))
+    plinth *= 1 - (1 - t) ** 2
+  }
   view.glow.position.y = GLOW_LIFT / scale
   view.shaft?.scale.set(SHAFT_WIDTH / scale, SHAFT_HEIGHT / scale, SHAFT_WIDTH / scale)
 

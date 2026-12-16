@@ -136,7 +136,11 @@ export interface FloorRecord {
   cleared: number
   /** Second waves that came out of their drains. */
   waves: number
+  /** Crates the player opened, took from and gave up, and the health the giving up paid. */
   chestsOpened: number
+  cratesTaken: number
+  cratesTraded: number
+  healthGained: number
   /** Seconds spent inside a locked room. */
   lockedSeconds: number
 }
@@ -153,7 +157,16 @@ export function runLevel(source: LevelSource, options: RunOptions): Run {
   const tester = createTester(player, script)
   const telemetry = createTelemetry(world)
   const floor: FloorRecord | null = world.rooms
-    ? { rooms: world.rooms.state.length, cleared: 0, waves: 0, chestsOpened: 0, lockedSeconds: 0 }
+    ? {
+        rooms: world.rooms.state.length,
+        cleared: 0,
+        waves: 0,
+        chestsOpened: 0,
+        cratesTaken: 0,
+        cratesTraded: 0,
+        healthGained: 0,
+        lockedSeconds: 0,
+      }
     : null
   // A wave is one room's second wave, however many drains it used or creatures it sent.
   const waved = new Set<number>()
@@ -161,14 +174,19 @@ export function runLevel(source: LevelSource, options: RunOptions): Run {
     telemetry.sample()
     if (!floor || !world.rooms) return
     for (const event of world.roomEvents) {
-      if (event.kind === 'chest') floor.chestsOpened++
       if (event.kind === 'bubble') waved.add(event.room)
     }
     if (world.rooms.fight >= 0) {
       floor.lockedSeconds += 1 / 60
     }
   })
-  if (floor) floor.waves = waved.size
+  if (floor) {
+    floor.waves = waved.size
+    floor.chestsOpened = world.crates.opened
+    floor.cratesTaken = world.crates.taken
+    floor.cratesTraded = world.crates.traded
+    floor.healthGained = world.crates.gained
+  }
   if (floor && world.rooms) floor.cleared = world.rooms.state.filter((r) => r === 'cleared').length
   const { sample: _, ...record } = telemetry
   return {

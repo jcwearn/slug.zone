@@ -20,8 +20,10 @@ export interface Pickup {
   x: number
   z: number
   taken: boolean
-  /** The room whose chest it came out of. */
+  /** The room whose crate it lies over. It is taken or traded at the crate, never by walking over it. */
   chest?: number
+  /** The clock it was shown rising out of its crate at, for the picture. */
+  riseFrom?: number
   /** Dropped by a kill with Salt spill, so it is no part of what the level held. */
   spill?: boolean
 }
@@ -50,10 +52,13 @@ export function resetPickups(pickups: Pickup[]): void {
   for (const pickup of pickups) pickup.taken = false
 }
 
-/** Every uncollected item a body of `radius` at (x,z) is standing on. */
+/** Every uncollected item a body of `radius` at (x,z) is standing on. What hovers over a crate is not on the floor. */
 export function pickupsTouching(pickups: Pickup[], x: number, z: number, radius: number): Pickup[] {
   return pickups.filter(
-    (p) => !p.taken && overlapsDisc(x, z, radius, [{ x: p.x, z: p.z, radius: PICKUP_RADIUS }]),
+    (p) =>
+      !p.taken &&
+      p.chest === undefined &&
+      overlapsDisc(x, z, radius, [{ x: p.x, z: p.z, radius: PICKUP_RADIUS }]),
   )
 }
 

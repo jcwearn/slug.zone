@@ -213,6 +213,11 @@ describe('pickupsTouching', () => {
     expect(PICKUP_RADIUS).toBeGreaterThan(PLAYER_RADIUS)
   })
 
+  it('leaves an item hovering over a crate alone: it is taken at the crate, not walked over', () => {
+    const over: Pickup = { ...item(0, 0), chest: 3 }
+    expect(pickupsTouching([over], 0, 0, PLAYER_RADIUS)).toHaveLength(0)
+  })
+
   it('ignores what has already been collected', () => {
     const items = [item(0, 0)]
     items[0].taken = true

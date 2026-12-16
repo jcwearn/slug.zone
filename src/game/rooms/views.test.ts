@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { parseLevel } from '../world/level.ts'
 import { generateLevelOne } from './generate.ts'
 import { createRooms, WAVE_DISTANCE } from './rooms.ts'
-import { ChestViews, DrainViews } from './views.ts'
+import { ChestViews, DrainViews, LAMP_PULSE, LID_SECONDS } from './views.ts'
 
 function disposals(group: THREE.Object3D) {
   const freed: THREE.BufferGeometry[] = []
@@ -16,28 +16,72 @@ function disposals(group: THREE.Object3D) {
   return { all, freed }
 }
 
-describe('a strongbox', () => {
+describe('an ammo crate', () => {
   const level = parseLevel(generateLevelOne(7).source)
   const room = level.plan!.rooms.find((r) => r.chest)!
 
-  it('frees the closed box when the lid comes up, and the open one with the level', () => {
+  it('frees everything it built with the level, glow and lamp included', () => {
     const chests = new ChestViews(level)
-    const closed = disposals(chests.group)
     chests.open(room.id, { x: 0, z: 1 })
-    expect(closed.freed.length, 'closed box left behind').toBeGreaterThan(0)
-
-    const opened = disposals(chests.group)
-    const glows: THREE.Material[] = []
+    const { all, freed } = disposals(chests.group)
+    const lights: THREE.Material[] = []
     chests.group.traverse((o) => {
       if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshBasicMaterial)
-        glows.push(o.material)
+        lights.push(o.material)
     })
-    let glowFreed = 0
-    for (const g of glows) g.addEventListener('dispose', () => glowFreed++)
+    let lightsFreed = 0
+    for (const m of lights) m.addEventListener('dispose', () => lightsFreed++)
     chests.dispose()
-    expect(glowFreed, 'glow material left behind').toBe(glows.length)
-    expect(glows.length).toBeGreaterThan(0)
-    expect(opened.freed.length).toBeGreaterThan(0)
+    expect(lights.length, 'a lamp and a glow for each crate').toBeGreaterThan(0)
+    expect(lightsFreed).toBe(lights.length)
+    expect(freed.length).toBe(all.length)
+  })
+
+  /** The colour of the lamp of the crate in `room` after setting it for this moment. */
+  function lampAt(state: 'waiting' | 'cleared', clock: number): THREE.Color {
+    const rooms = createRooms(level)!
+    rooms.state[room.id] = state
+    const chests = new ChestViews(level)
+    chests.sync(rooms, clock)
+    let colour: THREE.Color | null = null
+    chests.groupOf(room.id)!.traverse((o) => {
+      if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshBasicMaterial && o.visible)
+        if (o.geometry instanceof THREE.SphereGeometry) colour = o.material.color.clone()
+    })
+    if (!colour) throw new Error('no lamp is lit')
+    return colour
+  }
+
+  it('has a red lamp while its room is held and a green one that pulses once it is clear', () => {
+    const held = lampAt('waiting', 0)
+    expect(held.r).toBeGreaterThan(held.g * 3)
+    const dim = lampAt('cleared', 0)
+    const bright = lampAt('cleared', LAMP_PULSE / 4)
+    for (const lit of [dim, bright]) expect(lit.g).toBeGreaterThan(lit.r * 3)
+    expect(bright.g, 'the green does not pulse').toBeGreaterThan(dim.g * 1.2)
+  })
+
+  it('puts its lamp out once it is open, and swings the lid back in 0.4 seconds', () => {
+    const rooms = createRooms(level)!
+    rooms.state[room.id] = 'cleared'
+    const chests = new ChestViews(level)
+    chests.open(room.id, { x: 0, z: 1 }, 10)
+    const lid = (clock: number) => {
+      chests.sync(rooms, clock)
+      let angle = 0
+      let lamp = false
+      chests.groupOf(room.id)!.traverse((o) => {
+        if (o instanceof THREE.Mesh && o.geometry instanceof THREE.SphereGeometry) lamp = o.visible
+        if (o instanceof THREE.Group && o !== chests.groupOf(room.id)) angle = o.rotation.x || angle
+      })
+      return { angle, lamp }
+    }
+    expect(lid(10).angle).toBe(0)
+    expect(Math.abs(lid(10 + LID_SECONDS / 2).angle)).toBeGreaterThan(0.5)
+    const done = Math.abs(lid(10 + LID_SECONDS).angle)
+    expect(Math.abs(lid(11).angle)).toBeCloseTo(done)
+    expect(done).toBeGreaterThan(1.8)
+    expect(lid(11).lamp).toBe(false)
   })
 })
 

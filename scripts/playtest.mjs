@@ -5,6 +5,7 @@
 
 import { execFileSync } from 'node:child_process'
 import {
+  appendFileSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -123,6 +124,24 @@ async function runOnRef(ref) {
         filter: (path) => !path.endsWith('.test.ts'),
       })
       cpSync(join(ROOT, 'src/game/world/episode.ts'), join(root, 'src/game/world/episode.ts'))
+    }
+    // A ref from before crates opens its chests by itself, so the harness has no crate to work: give
+    // the rooms it keeps the names the harness imports, answering that none is ever shut or open.
+    const roomsFile = join(root, 'src/game/rooms/rooms.ts')
+    if (rooms && !readFileSync(roomsFile, 'utf8').includes('crateReady')) {
+      appendFileSync(
+        roomsFile,
+        [
+          'export const CRATE_REACH = 1.2',
+          'export const crateReady = () => false',
+          'export const crateHolds = () => false',
+          'export const crateAhead = () => -1',
+          'export const openCrate = () => null',
+          'export const takeCrate = () => ({ any: false })',
+          'export const tradeCrate = () => ({ gained: 0, items: 0, counts: false })',
+          'export const tradePays = () => 0',
+        ].join('\n'),
+      )
     }
     symlinkSync(join(ROOT, 'node_modules'), join(root, 'node_modules'), 'dir')
     const { runSuite } = await load(root, 'src/game/sim/suite.ts')

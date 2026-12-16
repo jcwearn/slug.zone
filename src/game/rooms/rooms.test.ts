@@ -17,7 +17,7 @@ import * as THREE from 'three'
 import { ITEMS } from '../pickups/definitions.ts'
 import { buildPickupView, posePickup } from '../pickups/render.ts'
 import type { Spot } from '../world/types.ts'
-import { ChestViews } from './views.ts'
+import { CRATE_BOX, ChestViews } from './views.ts'
 import { reachableAlive } from './stuck.ts'
 import {
   BUBBLE_SECONDS,
@@ -26,12 +26,19 @@ import {
   roomDoor,
   chestFacing,
   chestSpots,
+  crateAhead,
+  crateHolds,
+  crateReady,
   creaturesLeft,
   hatchesHere,
   occupants,
+  openCrate,
   payout,
   shotFired,
+  takeCrate,
   tickRooms,
+  tradeCrate,
+  tradePays,
   useful,
   type RoomEvent,
 } from './rooms.ts'
@@ -43,6 +50,13 @@ import {
  */
 
 const DT = 1 / 60
+
+/** Who a crate's items go to. */
+const holder = (world: SimWorld) => ({
+  health: world.health,
+  arsenal: world.arsenal,
+  keys: world.keys,
+})
 
 function floor(seed: number): SimWorld {
   return createSim(parseLevel(generateLevelOne(seed).source), seed)
@@ -543,11 +557,18 @@ describe('what a chest pays', () => {
     expect(payout('ammo', [], 0, health, arsenal)).toEqual(['armour'])
 
     health.armour = health.armourMax
+    // Health is never paid: it is bought by giving an item up.
     health.hp = 50
-    expect(payout('ammo', [], 0, health, arsenal)).toEqual(['medkit'])
-
-    health.hp = health.hpMax
     expect(payout('ammo', [], 0, health, arsenal)).toEqual(['armourshard'])
+  })
+
+  it('pays a pair of licks only as far as the player has room for them', () => {
+    const { health, arsenal } = kit()
+    arsenal.owned.add('saltlick')
+    arsenal.ammo.licks = 0
+    expect(payout('ammo', [], 0, health, arsenal)).toEqual(['lick', 'lick'])
+    arsenal.ammo.licks = arsenal.ammoMax.licks - 1
+    expect(payout('ammo', [], 0, health, arsenal)).toEqual(['lick'])
   })
 
   it('a weapon that takes no ammo is worth paying only until it is owned', () => {
@@ -587,14 +608,13 @@ describe('where an opened chest holds its items', () => {
   ]
 
   /**
-   * The opened strongbox as drawn, around the chest's middle in world space: the bounds of each part of the
+   * The opened crate as drawn, around the chest's middle in world space: the bounds of each part of the
    * box and grate, and the surface points of the lid, which leans, so its bounds would claim empty corners.
    */
   function drawn(facing: Spot): { parts: THREE.Box3[]; lid: THREE.Vector3[] } {
     const chests = new ChestViews(level)
     chests.open(room.id, facing)
-    // Opening adds the opened box last.
-    const opened = chests.group.children[chests.group.children.length - 1]
+    const opened = chests.groupOf(room.id)!
     opened.updateMatrixWorld(true)
     const middle = new THREE.Vector3(-opened.position.x, 0, -opened.position.z)
     const parts: THREE.Box3[] = []
@@ -614,6 +634,27 @@ describe('where an opened chest holds its items', () => {
     return { parts, lid }
   }
   const boxParts = (facing: Spot): THREE.Box3[] => drawn(facing).parts
+  /** The box itself with its light, without the lamp, latches and handles that stand off it, or the wider grate. */
+  const footprintOf = (facing: Spot): THREE.Box3 => {
+    const footprint = new THREE.Box3()
+    const [w, , d] = CRATE_BOX
+    const chests = new ChestViews(level)
+    chests.open(room.id, facing)
+    const group = chests.groupOf(room.id)!
+    group.updateMatrixWorld(true)
+    group.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || o.parent !== group) return
+      const g = o.geometry
+      if (g instanceof THREE.BoxGeometry && g.parameters.width === w && g.parameters.depth === d) {
+        footprint.union(
+          new THREE.Box3()
+            .setFromObject(o)
+            .translate(new THREE.Vector3(-group.position.x, 0, -group.position.z)),
+        )
+      }
+    })
+    return footprint
+  }
 
   /** The drawn body of an item hovering at a spot in cells from the chest's middle, at one moment of its spin and bob. */
   function bodyAt(id: string, spot: Spot, age: number): THREE.Box3 {
@@ -653,10 +694,7 @@ describe('where an opened chest holds its items', () => {
 
   it('holds every item over the box itself, inside its footprint, turned to any side', () => {
     for (const facing of faces) {
-      // The box and its light, not the wider grate it stands on or the raised lid.
-      const footprint = new THREE.Box3()
-      for (const part of boxParts(facing))
-        if (part.max.y > 0.2 && part.max.y < 1) footprint.union(part)
+      const footprint = footprintOf(facing)
       for (const count of [1, 2])
         for (const spot of chestSpots(facing, count, level.cellSize)) {
           const x = spot.x * level.cellSize
@@ -671,9 +709,7 @@ describe('where an opened chest holds its items', () => {
 
   it('hangs a single item as far past the front of the box as past the back', () => {
     for (const facing of faces) {
-      const footprint = new THREE.Box3()
-      for (const part of boxParts(facing))
-        if (part.max.y > 0.2 && part.max.y < 1) footprint.union(part)
+      const footprint = footprintOf(facing)
       const [spot] = chestSpots(facing, 1, level.cellSize)
       for (const id of payable) {
         const middle = bodyAt(id, spot, 0).getCenter(new THREE.Vector3())
@@ -686,9 +722,7 @@ describe('where an opened chest holds its items', () => {
 
   it('holds a pair of salt licks within the width of the box, give or take a sliver', () => {
     for (const facing of faces) {
-      const footprint = new THREE.Box3()
-      for (const part of boxParts(facing))
-        if (part.max.y > 0.2 && part.max.y < 1) footprint.union(part)
+      const footprint = footprintOf(facing)
       for (const spot of chestSpots(facing, 2, level.cellSize))
         for (let age = 0; age < 8; age += 1 / 6) {
           const body = bodyAt('lick', spot, age)
@@ -725,7 +759,7 @@ describe('where an opened chest holds its items', () => {
     }
   })
 
-  it('turns the opened chest to the side the player stands on, and pays at the spots on it', () => {
+  it('turns the opened crate to the side the player stands on, and pays at the spots on it', () => {
     // Each side is written out by hand: the player's offset from the chest, and the way the box must face.
     const sides: [Spot, Spot][] = [
       [
@@ -754,7 +788,8 @@ describe('where an opened chest holds its items', () => {
       world.player.x = target.chest!.x + 0.5 + offset.x
       world.player.z = target.chest!.z + 0.5 + offset.z
       empty(world, target.id)
-      const event = tick(world, 3).find((e) => e.kind === 'chest')
+      tick(world, 3)
+      const event = openCrate(world.rooms!, target.id, roomsContext(world))
       if (event?.kind !== 'chest') throw new Error('the room paid nothing')
       expect(event.facing).toEqual(expected)
       const spots = chestSpots(expected, event.items.length, world.level.cellSize)
@@ -766,8 +801,8 @@ describe('where an opened chest holds its items', () => {
   })
 })
 
-describe('a perk chest', () => {
-  /** Clear the first room of seed 7 that pays a perk, with the player beside the chest. */
+describe('a perk crate', () => {
+  /** Clear the first room of seed 7 that pays a perk, with the player beside the crate, and open it. */
   function open(configure: (world: SimWorld) => void = () => {}) {
     const world = floor(7)
     const target = world.level.plan!.rooms.find(
@@ -781,50 +816,211 @@ describe('a perk chest', () => {
     world.player.x = target.chest!.x + 0.5
     world.player.z = target.chest!.z + 2.5
     empty(world, target.id)
-    const events = tick(world, 3)
-    return { world, target, events, before }
+    tick(world, 3)
+    const event = openCrate(world.rooms!, target.id, roomsContext(world))
+    return { world, target, event, before }
   }
 
-  it('holds a perk item over the open box, like any other item a chest holds', () => {
-    const { world, target, events } = open()
-    const chest = events.find((e) => e.kind === 'chest')
-    if (chest?.kind !== 'chest') throw new Error('the chest did not open')
-    expect(chest.items.map((i) => i.def.id)).toEqual(['perk'])
+  it('holds a perk item over the open box, like any other item a crate holds', () => {
+    const { world, target, event } = open()
+    if (event?.kind !== 'chest') throw new Error('the crate did not open')
+    expect(event.items.map((i) => i.def.id)).toEqual(['perk'])
     expect(world.pickups.filter((p) => p.def.id === 'perk' && p.chest === target.id)).toHaveLength(
       1,
     )
   })
 
-  it('has nothing in the level that is a perk before the room is cleared', () => {
+  it('has nothing in the level that is a perk before the crate is opened', () => {
     expect(open().before).toBe(0)
   })
 
-  it('gives no perk until the item is picked up, and the item waits however long that takes', () => {
+  it('gives no perk until the item is taken at the crate, and the item waits however long that takes', () => {
     const { world, target } = open()
     const item = world.pickups.find((p) => p.def.id === 'perk')!
     for (let i = 0; i < 600; i++) advance(world, NONE)
     expect(item.taken).toBe(false)
     expect(world.arsenal.perks.size).toBe(0)
-    // Out of the room and back again.
+    // Out of the room and back again, and standing right on it.
     const home = middleOf(world, world.level.plan!.rooms[world.level.plan!.start])
     world.player.x = home.x
     world.player.z = home.z
     for (let i = 0; i < 60; i++) advance(world, NONE)
     expect(item.taken).toBe(false)
-    world.player.x = target.chest!.x + 0.5
-    world.player.z = target.chest!.z + 0.5
-    advance(world, NONE)
+    world.player.x = item.x
+    world.player.z = item.z
+    for (let i = 0; i < 10; i++) advance(world, NONE)
+    expect(item.taken, 'walking over it takes nothing').toBe(false)
+    const took = takeCrate(world.rooms!, target.id, holder(world))
+    expect(took.perk).toBe(true)
     expect(item.taken).toBe(true)
-    expect(world.arsenal.perks.size).toBe(1)
   })
 
-  it('pays an ordinary chest when every perk on offer is already held', () => {
-    const { events } = open((world) => {
+  it('pays an ordinary crate when every perk on offer is already held', () => {
+    const { event } = open((world) => {
       for (const perk of PERKS) world.arsenal.perks.add(perk.id)
     })
-    const chest = events.find((e) => e.kind === 'chest')
-    if (chest?.kind !== 'chest') throw new Error('the chest did not open')
-    expect(chest.items.some((i) => i.def.id === 'perk')).toBe(false)
+    if (event?.kind !== 'chest') throw new Error('the crate did not open')
+    expect(event.items.some((i) => i.def.id === 'perk')).toBe(false)
+  })
+})
+
+describe('a crate', () => {
+  /** A floor with the player in a fight room that pays `reward`, the room cleared by hand, beside the crate. */
+  function cleared(reward: string, seed = 7) {
+    for (let n = seed; n < seed + 100; n++) {
+      const world = floor(n)
+      const target = world.level.plan!.rooms.find(
+        (r) => r.reward === reward && r.chest && r.role === 'fight',
+      )
+      if (!target) continue
+      enter(world, target)
+      standIn(world, target)
+      tick(world, 3)
+      world.player.x = target.chest!.x + 0.5
+      world.player.z = target.chest!.z + 1.5
+      return { world, target }
+    }
+    throw new Error(`no floor pays ${reward}`)
+  }
+  const clear = (world: SimWorld, id: number) => {
+    empty(world, id)
+    tick(world, 3)
+  }
+
+  it('stays shut when its room clears, and opens only when it is asked after that', () => {
+    const { world, target } = cleared('ammo')
+    const rooms = world.rooms!
+    expect(openCrate(rooms, target.id, roomsContext(world)), 'room still held').toBeNull()
+    expect(crateReady(rooms, target.id)).toBe(false)
+    clear(world, target.id)
+    for (let i = 0; i < 600; i++) advance(world, NONE)
+    expect(rooms.state[target.id]).toBe('cleared')
+    expect(rooms.opened[target.id], 'it opened by itself').toBe(false)
+    expect(world.pickups.filter((p) => p.chest === target.id)).toEqual([])
+    expect(crateReady(rooms, target.id)).toBe(true)
+    expect(openCrate(rooms, target.id, roomsContext(world))).not.toBeNull()
+    expect(crateReady(rooms, target.id)).toBe(false)
+    expect(openCrate(rooms, target.id, roomsContext(world)), 'opened twice').toBeNull()
+  })
+
+  it('is within reach at 1.2 cells and in view, and not at 1.3 or looking away', () => {
+    const { world, target } = cleared('ammo')
+    const at = { x: target.chest!.x + 0.5, z: target.chest!.z + 0.5 }
+    const any = () => true
+    // Forward is (-sin yaw, -cos yaw): a player south of the crate (greater z) looks north at yaw 0.
+    const from = (gap: number, yaw: number) => ({ x: at.x, z: at.z + gap, yaw })
+    expect(crateAhead(world.rooms!, from(1.19, 0), any)).toBe(target.id)
+    expect(crateAhead(world.rooms!, from(1.3, 0), any)).toBe(-1)
+    expect(crateAhead(world.rooms!, from(1.0, Math.PI), any), 'back turned').toBe(-1)
+    expect(crateAhead(world.rooms!, from(1.0, 0.5), any), 'a little off').toBe(target.id)
+    expect(crateAhead(world.rooms!, from(1.0, 1.2), any), 'well off').toBe(-1)
+  })
+
+  it('holds what the room pays, taken together with a tap, and counts as one item found', () => {
+    const { world, target } = cleared('ammo')
+    clear(world, target.id)
+    const rooms = world.rooms!
+    world.arsenal.owned.add('grinder')
+    world.arsenal.ammo.coarse = 0
+    const event = openCrate(rooms, target.id, roomsContext(world))!
+    if (event.kind !== 'chest') throw new Error('no crate')
+    expect(event.items.map((i) => i.def.id)).toEqual(['coarsebox'])
+    expect(crateHolds(rooms, target.id)).toBe(true)
+    const took = takeCrate(rooms, target.id, holder(world))
+    expect(took).toMatchObject({ any: true, counts: true, message: 'GOT BOX OF COARSE' })
+    expect(world.arsenal.ammo.coarse).toBeGreaterThan(0)
+    expect(crateHolds(rooms, target.id)).toBe(false)
+    expect(takeCrate(rooms, target.id, holder(world)).any, 'taken twice').toBe(false)
+  })
+
+  it('pays 50 health at 34, 20 at 80 and nothing at 100, and leaves the item when it pays nothing', () => {
+    for (const [hp, pays] of [
+      [34, 50],
+      [80, 20],
+      [100, 0],
+    ] as const) {
+      const { world, target } = cleared('armour')
+      clear(world, target.id)
+      const rooms = world.rooms!
+      openCrate(rooms, target.id, roomsContext(world))
+      world.health.hp = hp
+      expect(tradePays(world.health), `offered at ${hp}`).toBe(pays)
+      const paid = tradeCrate(rooms, target.id, world.health)
+      expect(paid.gained).toBe(pays)
+      expect(world.health.hp).toBe(hp + pays)
+      expect(crateHolds(rooms, target.id), `item at ${hp}`).toBe(pays === 0)
+      expect(paid.counts).toBe(pays > 0)
+    }
+  })
+
+  // The reported fault: after creature hits health is fractional, and the line read
+  // "HOLD E 23.9076... HEALTH". The bar rounds health up, so 76.09 reads 77 and 23 more reads 100.
+  it('pays whole health counted from what the bar shows, and fills the bar exactly', () => {
+    for (const [hp, pays] of [
+      [76.0923768, 23],
+      [33.5, 50],
+      [99.2, 0],
+    ] as const) {
+      const { world, target } = cleared('armour')
+      clear(world, target.id)
+      const rooms = world.rooms!
+      openCrate(rooms, target.id, roomsContext(world))
+      world.health.hp = hp
+      expect(tradePays(world.health), `offered at ${hp}`).toBe(pays)
+      const paid = tradeCrate(rooms, target.id, world.health)
+      expect(paid.gained).toBe(pays)
+      expect(Number.isInteger(paid.gained)).toBe(true)
+      if (pays > 0 && hp > 50) expect(Math.ceil(world.health.hp)).toBe(100)
+    }
+  })
+
+  it('counts a traded item as found once, as a taken one is', () => {
+    const { world, target } = cleared('ammo')
+    clear(world, target.id)
+    const rooms = world.rooms!
+    openCrate(rooms, target.id, roomsContext(world))
+    world.health.hp = 10
+    expect(tradeCrate(rooms, target.id, world.health).counts).toBe(true)
+    expect(rooms.counted.has(target.id)).toBe(true)
+  })
+
+  it('takes a perk medal back as the medal, with no choice made and no perk held', () => {
+    const { world, target } = cleared('perk')
+    clear(world, target.id)
+    const rooms = world.rooms!
+    const event = openCrate(rooms, target.id, roomsContext(world))!
+    if (event.kind !== 'chest') throw new Error('no crate')
+    expect(event.items.map((i) => i.def.id)).toEqual(['perk'])
+    world.health.hp = 40
+    expect(tradeCrate(rooms, target.id, world.health).gained).toBe(50)
+    expect(world.arsenal.perks.size).toBe(0)
+    expect(event.items[0].taken).toBe(true)
+  })
+
+  it('puts a weapon given up back in the pool, for the next weapon crate to pay', () => {
+    const { world, target } = cleared('weapon')
+    clear(world, target.id)
+    const rooms = world.rooms!
+    const weapons = world.level.plan!.weapons
+    const first = payout('weapon', weapons, 0, world.health, world.arsenal)
+    const event = openCrate(rooms, target.id, roomsContext(world))!
+    if (event.kind !== 'chest') throw new Error('no crate')
+    expect(event.items.map((i) => i.def.id)).toEqual(first)
+    expect(rooms.weaponsPaid).toBe(1)
+    world.health.hp = 30
+    tradeCrate(rooms, target.id, world.health)
+    expect(world.arsenal.owned.has(first[0])).toBe(false)
+    expect(payout('weapon', weapons, rooms.weaponsPaid, world.health, world.arsenal)).toEqual(first)
+  })
+
+  it('is never paid as health, whatever the player is missing', () => {
+    const health = createHealth()
+    const arsenal = createArsenal()
+    health.hp = 5
+    health.armour = 0
+    for (const reward of ['ammo', 'armour', 'weapon', 'perk'] as const) {
+      expect(payout(reward, [], 0, health, arsenal), reward).not.toContain('medkit')
+    }
   })
 })
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NOTICE_STYLES } from './message.ts'
+import { NOTICE_STYLES, plateShift } from './message.ts'
 import { plate, PLATE_HEIGHT, plateWidth } from './paint.ts'
 import { ITEMS } from '../pickups/definitions.ts'
 
@@ -60,4 +60,17 @@ describe('a message plate', () => {
     ]
     for (const line of lines) expect(plateWidth(line), line).toBeLessThanOrEqual(320)
   })
+})
+
+// The reported fault: with the take and trade lines side by side, letters of the second came out
+// cut. The picture is sampled without smoothing, so a plate shifted by a part of a column loses columns.
+describe('a plate placed beside another', () => {
+  it.each([95.5, 96.25, 214.4, 160])(
+    'lands on a whole column of the picture when centred on %s',
+    (column) => {
+      const columns = plateShift(column) * 320
+      expect(columns).toBe(Math.round(columns))
+      expect(Math.abs(columns - (column - 160))).toBeLessThanOrEqual(0.5)
+    },
+  )
 })

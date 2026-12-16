@@ -3,8 +3,8 @@ import { isAlive, rouse } from '../enemies/fsm.ts'
 import { cellOf } from '../enemies/paths.ts'
 import { GATE, PLAYER_RADIUS } from '../engine/collision.ts'
 import { ITEMS } from '../pickups/definitions.ts'
-import type { Pickup } from '../pickups/pickups.ts'
-import type { PlayerHealth } from '../player/health.ts'
+import { collect, type Collector, type Pickup } from '../pickups/pickups.ts'
+import { heal, type PlayerHealth } from '../player/health.ts'
 import type { Arsenal } from '../weapons/arsenal.ts'
 import { available } from '../weapons/perks.ts'
 import type { Door } from '../world/doors.ts'
@@ -65,7 +65,10 @@ export interface Rooms {
   /** Seconds since the room locked or its last wave came. */
   since: number[]
   toldAt: number[]
+  /** The crate's lid is up. */
   opened: boolean[]
+  /** What each open crate holds, by room: everything it paid, taken or traded away together. */
+  held: Pickup[][]
   /** Chests already counted once in the level's item tally. */
   counted: Set<number>
   /** Weapons paid out so far. */
@@ -102,6 +105,7 @@ export function createRooms(level: Level): Rooms | null {
     since: Array(n).fill(0),
     toldAt: Array(n).fill(-Infinity),
     opened: Array(n).fill(false),
+    held: plan.rooms.map(() => []),
     counted: new Set(),
     weaponsPaid: 0,
     nextGroup: 0,
@@ -135,7 +139,7 @@ export type RoomEvent =
   /** A newcomer, for the caller to add to its roster. */
   | { kind: 'spawn'; room: number; enemy: Enemy }
   | { kind: 'clear'; room: number }
-  /** A chest has opened and these items now hover over it, already in `pickups`. */
+  /** A crate has opened and these items now hover over it, already in `pickups`. */
   | { kind: 'chest'; room: number; items: Pickup[]; facing: Spot }
 
 export interface RoomsContext {
@@ -421,7 +425,18 @@ export function ammoWanted(health: PlayerHealth, arsenal: Arsenal): string[] | n
   return best
 }
 
-/** The items a chest of this kind pays this player. Never ammo they cannot carry. */
+/**
+ * A pair of the same ammo, cut to what the player has room for: an item left in
+ * the crate for want of room would never be taken, and a tap takes everything.
+ */
+function fits(items: string[], arsenal: Arsenal): string[] {
+  const effect = ITEMS[items[0]].effect
+  if (effect.kind !== 'ammo') return items
+  const room = arsenal.ammoMax[effect.ammo] - arsenal.ammo[effect.ammo]
+  return items.filter((_, k) => room > k * effect.amount)
+}
+
+/** The items a crate of this kind pays this player. Never ammo they cannot carry, and never health: that is bought with the items. */
 export function payout(
   reward: Reward,
   weapons: readonly string[],
@@ -431,14 +446,13 @@ export function payout(
 ): string[] {
   const weapon = weapons.slice(paid).find((w) => !arsenal.owned.has(w))
   const choices: Record<Reward, (string[] | null)[]> = {
-    weapon: [weapon ? [weapon] : null, ammoWanted(health, arsenal), ['medkit'], ['armour']],
-    perk: [weapon ? [weapon] : null, ammoWanted(health, arsenal), ['medkit'], ['armour']],
-    ammo: [ammoWanted(health, arsenal), ['medkit'], ['armour']],
-    health: [['medkit'], ['armour'], ammoWanted(health, arsenal)],
-    armour: [['armour'], ['medkit'], ammoWanted(health, arsenal)],
+    weapon: [weapon ? [weapon] : null, ammoWanted(health, arsenal), ['armour']],
+    perk: [weapon ? [weapon] : null, ammoWanted(health, arsenal), ['armour']],
+    ammo: [ammoWanted(health, arsenal), ['armour']],
+    armour: [['armour'], ammoWanted(health, arsenal)],
   }
   for (const items of choices[reward]) {
-    if (items && useful(items[0], health, arsenal)) return items
+    if (items && useful(items[0], health, arsenal)) return fits(items, arsenal)
   }
   // Everything is full: the chest still pays, with the smallest thing.
   return ['armourshard']
@@ -469,19 +483,73 @@ export function chestSpots(facing: Spot, count: number, cellSize: number): Spot[
   })
 }
 
-function openChest(rooms: Rooms, room: number, ctx: RoomsContext, events: RoomEvent[]): void {
+/** How near the player stands to a crate to work it, cells from its middle. */
+export const CRATE_REACH = 1.2
+/** How far off the line to a crate's middle the player may look, radians. */
+export const CRATE_CONE = 0.6
+/** A press shorter than this takes what the crate holds. */
+export const TAP_SECONDS = 0.2
+/** A press held this long gives up what the crate holds for health. */
+export const TRADE_SECONDS = 0.6
+/** What giving an item up pays, at most. */
+export const TRADE_HEALTH = 50
+
+/** Whether a crate is shut but its room is clear, so E opens it. */
+export const crateReady = (rooms: Rooms, room: number): boolean =>
+  Boolean(rooms.level.plan!.rooms[room].chest) &&
+  !rooms.opened[room] &&
+  rooms.state[room] === 'cleared'
+
+/** Whether a crate is open with something still in it. */
+export const crateHolds = (rooms: Rooms, room: number): boolean =>
+  rooms.opened[room] && rooms.held[room].some((p) => !p.taken)
+
+/**
+ * The room whose crate the player is within reach of and looking at, or -1.
+ * `yaw` is the player's, whose forward is (-sin, -cos).
+ */
+export function crateAhead(
+  rooms: Rooms,
+  player: { x: number; z: number; yaw: number },
+  want: (room: number) => boolean,
+): number {
+  let best = -1
+  let nearest = Infinity
+  for (const room of rooms.level.plan!.rooms) {
+    if (!room.chest || !want(room.id)) continue
+    const dx = room.chest.x + 0.5 - player.x
+    const dz = room.chest.z + 0.5 - player.z
+    const gap = Math.hypot(dx, dz)
+    if (gap > CRATE_REACH || gap >= nearest) continue
+    // Standing over it, any way of facing is looking at it.
+    if (gap > 0.35) {
+      const off = Math.atan2(-dx, -dz) - player.yaw
+      if (Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) > CRATE_CONE) continue
+    }
+    best = room.id
+    nearest = gap
+  }
+  return best
+}
+
+/**
+ * Lift a crate's lid and put what the room pays over it. The payment is chosen
+ * now, by what the player holds, and only once the room is clear. Returns the
+ * event, or null when the crate cannot be opened.
+ */
+export function openCrate(rooms: Rooms, room: number, ctx: RoomsContext): RoomEvent | null {
+  if (!crateReady(rooms, room)) return null
   const plan = rooms.level.plan!
   const spec = plan.rooms[room]
-  if (rooms.opened[room] || !spec.chest || !spec.reward) return
   rooms.opened[room] = true
-  // A perk chest holds a perk item like any other chest holds its items, and the choice comes
-  // up only when it is picked up. With nothing left to offer it pays as a weapon chest does.
+  // A perk crate holds a perk item like any other crate holds its items, and the choice comes
+  // up only when it is taken. With nothing left to offer it pays as a weapon crate does.
   const ids =
     spec.reward === 'perk' && useful('perk', ctx.health, ctx.arsenal)
       ? ['perk']
-      : payout(spec.reward, plan.weapons, rooms.weaponsPaid, ctx.health, ctx.arsenal)
+      : payout(spec.reward!, plan.weapons, rooms.weaponsPaid, ctx.health, ctx.arsenal)
   if (ids.length === 1 && ITEMS[ids[0]].effect.kind === 'weapon') rooms.weaponsPaid++
-  const facing = chestFacing(spec.chest, ctx.player)
+  const facing = chestFacing(spec.chest!, ctx.player)
   const spots = chestSpots(facing, ids.length, rooms.level.cellSize)
   const items = ids.map((id, k): Pickup => {
     const pickup: Pickup = {
@@ -494,7 +562,73 @@ function openChest(rooms: Rooms, room: number, ctx: RoomsContext, events: RoomEv
     ctx.pickups.push(pickup)
     return pickup
   })
-  events.push({ kind: 'chest', room, items, facing })
+  rooms.held[room] = items
+  return { kind: 'chest', room, items, facing }
+}
+
+export interface Taken {
+  /** What was taken, for the message line. Empty when nothing was or the perk choice answers. */
+  message: string
+  /** Something was taken. */
+  any: boolean
+  /** One of them was a perk: the player is now to choose. */
+  perk: boolean
+  /** The level's tally takes one more item. */
+  counts: boolean
+}
+
+/** Take everything in an open crate. What would do nothing for the player stays in it. */
+export function takeCrate(rooms: Rooms, room: number, into: Collector): Taken {
+  const out: Taken = { message: '', any: false, perk: false, counts: false }
+  if (!crateHolds(rooms, room)) return out
+  for (const item of rooms.held[room]) {
+    if (item.taken) continue
+    const result = collect(item.def, into)
+    if (!result.taken) continue
+    item.taken = true
+    out.any = true
+    if (result.perk) out.perk = true
+    if (result.message) out.message = result.message
+  }
+  out.counts = out.any && countsChest(rooms, room)
+  return out
+}
+
+/**
+ * What giving an item up pays this player: 50, or what they are missing, in whole points counted
+ * from the health the bar shows (it rounds up). Health is fractional once a creature has hit, and a
+ * fractional payout would be read off the line as 23.9076... Zero when the bar already shows full.
+ */
+export const tradePays = (health: PlayerHealth): number =>
+  Math.max(0, Math.min(TRADE_HEALTH, health.hpMax - Math.ceil(health.hp)))
+
+export interface Traded {
+  /** Health paid, zero when the trade was not offered. */
+  gained: number
+  /** What was given up, for the break into salt. */
+  items: Pickup[]
+  counts: boolean
+}
+
+/**
+ * Give up everything in an open crate for health. Not offered at full health.
+ * A weapon given up goes back to the run's pool, and a perk is given up as the medal.
+ */
+export function tradeCrate(rooms: Rooms, room: number, health: PlayerHealth): Traded {
+  const none: Traded = { gained: 0, items: [], counts: false }
+  if (!crateHolds(rooms, room) || tradePays(health) === 0) return none
+  const gained = tradePays(health)
+  heal(health, gained)
+  const items = rooms.held[room].filter((p) => !p.taken)
+  const weapons = rooms.level.plan!.weapons
+  for (const item of items) {
+    item.taken = true
+    if (item.def.effect.kind === 'weapon') {
+      const at = weapons.indexOf(item.def.effect.weapon)
+      if (at >= 0) rooms.weaponsPaid = Math.min(rooms.weaponsPaid, at)
+    }
+  }
+  return { gained, items, counts: countsChest(rooms, room) }
 }
 
 /** Where each of the second wave climbs out, drawn when the drains start to bubble. */
@@ -597,7 +731,6 @@ export function tickRooms(rooms: Rooms, ctx: RoomsContext, dt: number): RoomEven
       rooms.group[r.id] = -1
       rooms.unaware[r.id] = false
       events.push({ kind: 'clear', room: r.id })
-      openChest(rooms, r.id, ctx, events)
     }
   }
 

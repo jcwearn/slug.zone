@@ -13,15 +13,23 @@ import {
   clearedCells,
   comingTotal,
   countsItem,
+  crateAhead,
+  crateHolds,
+  crateReady,
   creaturesLeft,
   exitCleared,
   hatchesHere,
   shotFired,
+  openCrate,
+  takeCrate,
   tickRooms,
   enterRoom,
   roomDoor,
+  tradeCrate,
+  tradePays,
   type RoomEvent,
 } from './rooms/rooms.ts'
+import { barFill, newHold, stepHold } from './rooms/crateuse.ts'
 import { lightWorld } from './world/lighting.ts'
 import { LEVELS, levelIndex } from './world/levels/index.ts'
 import { carryInto, onward, outroFor, type Onward } from './campaign.ts'
@@ -33,7 +41,7 @@ import { ScreenLayer } from './ui/screen.ts'
 import { NO_NOTICE, type Notice, type NoticeKind } from './ui/message.ts'
 import type { Expression } from './ui/face.ts'
 import { collect, pickupsTouching } from './pickups/pickups.ts'
-import { posePickup } from './pickups/render.ts'
+import { CHEST_HOVER, posePickup } from './pickups/render.ts'
 import { tickDoors, tryOpen, unseal, useHint, useTarget } from './world/doors.ts'
 import { revealFrom } from './world/explored.ts'
 import { Reveal } from './world/reveal.ts'
@@ -144,6 +152,7 @@ import {
   playDoor,
   playLocked,
   playSecret,
+  playTrade,
   playExit,
   playTallyTick,
   playTell,
@@ -248,6 +257,8 @@ let tally: Tally | null = null
 let choice: PerkChoice | null = null
 /** The developer menu is up: nothing else moves. */
 let devMenu: DevMenu | null = null
+/** The press of E at an open crate, whether it is a tap or a hold. */
+const useHold = newHold()
 /** The last level is behind the player: the win screen is up. */
 let won = false
 /**
@@ -374,9 +385,17 @@ function say(text: string, kind: NoticeKind): void {
  * A closed secret deliberately shows nothing -- `useHint` is where that lives.
  */
 function promptNow(): Notice {
-  // Same order as the use key: exit first, doors after.
+  // Same order as the use key: exit first, then a crate, doors after.
   if (atExit(world.level, player.x, player.z)) {
     return { text: 'FINISH THE LEVEL', kind: 'use' }
+  }
+  // A crate comes before a door: an open one has its own two lines instead.
+  const rooms = world.rooms
+  if (rooms) {
+    if (crateAhead(rooms, player, (r) => crateReady(rooms, r)) >= 0) {
+      return { text: 'OPEN', kind: 'use' }
+    }
+    if (crateAhead(rooms, player, (r) => crateHolds(rooms, r)) >= 0) return NO_NOTICE
   }
   const hint = useHint(world.level, world.doors, player.x, player.z, player.yaw, keys)
   if (hint.kind === 'open') {
@@ -478,6 +497,51 @@ function developerKeys(): void {
   }
 }
 
+/** The two lines at an open crate, and the item's name over them. Empty when none is in reach. */
+function crateLines(): { name: Notice; take: Notice; trade: Notice } {
+  const none = { name: NO_NOTICE, take: NO_NOTICE, trade: NO_NOTICE }
+  const rooms = world.rooms
+  if (!rooms) return none
+  const room = crateAhead(rooms, player, (r) => crateHolds(rooms, r))
+  if (room < 0) return none
+  const names = rooms.held[room].filter((p) => !p.taken).map((p) => p.def.name)
+  const pays = tradePays(health)
+  return {
+    name: { text: names.join(' + '), kind: 'pickup' },
+    take: { text: 'TAKE IT', kind: 'use' },
+    trade:
+      pays > 0
+        ? { text: `HOLD E ${pays} HEALTH`, kind: 'good', progress: barFill(useHold) }
+        : NO_NOTICE,
+  }
+}
+
+/** E at an open crate: a tap took what was in it, or a hold gave it up. */
+function workCrate(dt: number): void {
+  const rooms = world.rooms
+  if (!rooms) return
+  const room = crateAhead(rooms, player, (r) => crateHolds(rooms, r))
+  const use = stepHold(useHold, dt, input.isDown('use'), room >= 0, tradePays(health) > 0)
+  if (room < 0 || use === 'none') return
+  if (use === 'take') {
+    const took = takeCrate(rooms, room, { health, arsenal, keys })
+    if (!took.any) return
+    if (took.counts) session.items++
+    if (took.message) say(took.message, 'pickup')
+    playPickup()
+    if (took.perk) putChoice()
+    return
+  }
+  const paid = tradeCrate(rooms, room, health)
+  if (paid.gained === 0) return
+  if (paid.counts) session.items++
+  say(`TRADED FOR ${paid.gained} HEALTH`, 'good')
+  playTrade()
+  for (const item of paid.items) {
+    tracers.emitImpact(item.x * world.s, CHEST_HOVER, item.z * world.s, 0, 0, rng, undefined, 14)
+  }
+}
+
 /** Rooms report what happened; the sounds, bubbles, newcomers and chest pictures are drawn here. */
 function handleRooms(events: RoomEvent[]): void {
   for (const event of events) {
@@ -493,8 +557,9 @@ function handleRooms(events: RoomEvent[]): void {
       say('ROOM CLEAR', 'good')
       playDoor()
     } else {
+      for (const item of event.items) item.riseFrom = itemClock
       syncPickupViews(world, view.scene)
-      world.chestViews.open(event.room, event.facing)
+      world.chestViews.open(event.room, event.facing, itemClock)
       playSecret()
     }
   }
@@ -1248,6 +1313,9 @@ new Loop({
       say(`MUSIC ${volumePercent(next)}%`, 'pickup')
     }
 
+    // Read before the use key can open a lid, so the press that lifts it is neither a tap nor a hold.
+    workCrate(dt)
+
     if (input.consumeUse()) {
       // The exit wins, and standing on it is the whole test -- no aiming. It
       // is checked with the same `atExit` the prompt uses, in the same order,
@@ -1258,8 +1326,14 @@ new Loop({
         return
       }
 
-      const target = useTarget(world.level, player.x, player.z, player.yaw)
-      const room = target && world.rooms ? roomDoor(world.rooms, target, player) : null
+      // Then a crate: one in reach and in view is what E is for, so no door behind it opens.
+      const rooms = world.rooms
+      const ready = rooms ? crateAhead(rooms, player, (r) => crateReady(rooms, r)) : -1
+      const holding = rooms ? crateAhead(rooms, player, (r) => crateHolds(rooms, r)) : -1
+      if (rooms && ready >= 0) handleRooms([openCrate(rooms, ready, roomsContext())!])
+      const target =
+        ready >= 0 || holding >= 0 ? null : useTarget(world.level, player.x, player.z, player.yaw)
+      const room = target && rooms ? roomDoor(rooms, target, player) : null
       const result =
         target && room !== 'step'
           ? tryOpen(world.doors, target.x, target.z, keys)
@@ -1475,7 +1549,10 @@ new Loop({
       posePickup(world.pickupViews[i], pickup, world.s, world.level.wallHeight, itemClock, player)
     }
     world.doorViews.sync(world.doors, world.level)
-    if (world.rooms) world.drainViews.sync(world.rooms, world.rooms.clock)
+    if (world.rooms) {
+      world.drainViews.sync(world.rooms, world.rooms.clock)
+      world.chestViews.sync(world.rooms, itemClock)
+    }
     world.exitViews.update(dt, world.doors)
 
     // After the doors, so a door opened this frame charts what it opened onto
@@ -1496,12 +1573,14 @@ new Loop({
     snarlTimer = Math.max(0, snarlTimer - dt)
     noticeTimer = Math.max(0, noticeTimer - dt)
     if (noticeTimer === 0) notice = NO_NOTICE
+    const lines = crateLines()
+    screen.showCrate(lines.take, lines.trade)
     screen.update(
       health,
       arsenal,
       keys,
       expressionNow(),
-      notice,
+      notice.text ? notice : lines.name,
       promptNow(),
       clutchCount(),
       countLabel(),

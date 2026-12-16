@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { canvasQuad, type CanvasQuad } from './canvas.ts'
-import { plate, PLATES, PLATE_HEIGHT, type PlateStyle } from './paint.ts'
+import { fill, plate, plateWidth, PLATES, PLATE_HEIGHT, type PlateStyle } from './paint.ts'
 
 /**
  * A single centred message on its own dark plate and quad.
@@ -35,7 +35,12 @@ export const NOTICE_STYLES: Record<NoticeKind, PlateStyle> = {
 export interface Notice {
   text: string
   kind: NoticeKind
+  /** How full a bar along the plate's foot is, 0 to 1. Absent draws none. */
+  progress?: number
 }
+
+/** Steps a bar is drawn in, so a plate is not repainted for a change nobody can see. */
+const BAR_STEPS = 24
 
 export const NO_NOTICE: Notice = { text: '', kind: 'pickup' }
 
@@ -48,6 +53,9 @@ export const NO_NOTICE: Notice = { text: '', kind: 'pickup' }
  * reports what happened, the other offers something to do.
  */
 export const NOTICE_Y = 1
+
+/** How far from the middle of the screen, as a fraction of its width, a plate centred on `column` sits. */
+export const plateShift = (column: number): number => Math.round(column - WIDTH / 2) / WIDTH
 export const PROMPT_Y = 0.5 - 0.09
 
 export class MessageLine {
@@ -55,6 +63,14 @@ export class MessageLine {
   private readonly quad: CanvasQuad
   /** What was last painted, so an unchanged line is not repainted. */
   private drawn = ' '
+
+  /**
+   * Put the plate's middle at a column of the 320-wide picture. The shift is rounded to a whole
+   * column: a plate drawn between two columns is resampled, and its pixel letters come out cut.
+   */
+  setX(column: number): void {
+    this.mesh.position.x = 0.5 + plateShift(column)
+  }
 
   /** `centreY` is a fraction of screen height; 1 pins the band to the top. */
   constructor(centreY: number = NOTICE_Y) {
@@ -70,8 +86,10 @@ export class MessageLine {
   }
 
   /** Empty text hides the line rather than drawing an empty plate. */
-  update({ text, kind }: Notice): void {
-    const key = `${text}|${kind}`
+  update({ text, kind, progress }: Notice): void {
+    const filled =
+      progress === undefined ? -1 : Math.round(Math.min(1, Math.max(0, progress)) * BAR_STEPS)
+    const key = `${text}|${kind}|${filled}`
     if (key === this.drawn) return
     this.drawn = key
 
@@ -81,6 +99,17 @@ export class MessageLine {
     const ctx = this.quad.ctx
     ctx.clearRect(0, 0, WIDTH, HEIGHT)
     plate(ctx, text, WIDTH / 2, 1, NOTICE_STYLES[kind], { keyCap: kind === 'use' })
+    if (filled >= 0) {
+      // Along the plate's foot, inside its edge.
+      const w = plateWidth(text, kind === 'use') - 4
+      const x = Math.round(WIDTH / 2 - w / 2)
+      fill(ctx, { x, y: PLATE_HEIGHT - 2, w, h: 1 }, '#1c2a10')
+      fill(
+        ctx,
+        { x, y: PLATE_HEIGHT - 2, w: Math.round((w * filled) / BAR_STEPS), h: 1 },
+        NOTICE_STYLES.use.text,
+      )
+    }
     this.quad.texture.needsUpdate = true
   }
 

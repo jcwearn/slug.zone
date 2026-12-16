@@ -62,7 +62,7 @@ export interface EntitySpec {
  * weapon chest does when the player holds every perk on offer. Nothing on a door
  * or the map says which a room holds.
  */
-export type Reward = 'ammo' | 'health' | 'armour' | 'weapon' | 'perk'
+export type Reward = 'ammo' | 'armour' | 'weapon' | 'perk'
 
 export interface PlannedCreature {
   type: string

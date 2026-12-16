@@ -18,7 +18,8 @@ const HELP = `npm run playtest:live -- [options]
   --player <name>      still, hold or script (default hold)
   --script <file>      the same JSON steps the headless script player takes
   --doorway            on a generated floor, first walk into the first fight's doorway, open it and face in
-  --chest              after the doorway, walk to the first perk chest, fighting on the way
+  --chest <how>        after the doorway, walk to the first perk crate, fighting on the way, open it with E
+                       and then take (tap E), trade (hold E) or leave it
   --perks <ways>       how to take each perk choice that comes up: key, click or enter, comma separated
   --seconds <n>        how long to watch (default 12)
   --every <n>          seconds between frames (default 2)
@@ -35,7 +36,7 @@ const { values, positionals } = parseArgs({
     player: { type: 'string', default: 'hold' },
     script: { type: 'string' },
     doorway: { type: 'boolean' },
-    chest: { type: 'boolean' },
+    chest: { type: 'string' },
     perks: { type: 'string', default: '' },
     seconds: { type: 'string', default: '12' },
     every: { type: 'string', default: '2' },
@@ -134,9 +135,15 @@ if (values.doorway) {
 }
 
 if (values.chest) {
+  if (!['take', 'trade', 'leave'].includes(values.chest)) {
+    throw new Error(`--chest is take, trade or leave, not ${values.chest}`)
+  }
   const room = level.plan?.rooms.find((r) => r.reward === 'perk' && r.chest)
-  if (!room) throw new Error(`${values.level} has no perk chest to walk to`)
-  steps.push({ walk: [room.chest.x + 0.5, room.chest.z + 0.5], fight: true })
+  if (!room) throw new Error(`${values.level} has no perk crate to walk to`)
+  const at = [room.chest.x + 0.5, room.chest.z + 0.5]
+  // Stand in the crate's cell and look at it from a step off: a crate is open to whoever is within reach and looking.
+  steps.push({ walk: at, fight: true }, { wait: 1 }, { face: at }, { use: true }, { wait: 1 })
+  if (values.chest !== 'leave') steps.push({ [values.chest]: true })
 }
 // How each choice is taken, in the order they come up; the game puts the cards up for 0.4 s first.
 const ways = values.perks === '' ? [] : values.perks.split(',')
@@ -150,7 +157,6 @@ const server = await createServer({
 await server.listen()
 const browser = await launch()
 const size = { width: 1280, height: 800 }
-const mouse = { x: size.width / 2, y: size.height / 2 }
 const context = await browser.newContext({ viewport: size, recordVideo: { dir: out, size } })
 const page = await context.newPage()
 const errors = []
@@ -196,9 +202,16 @@ function state() {
 /** Turn with the mouse, as a person would; 0.0022 radians a pixel. */
 async function look(from, to) {
   const yaw = Math.atan2(Math.sin(to.yaw - from.yaw), Math.cos(to.yaw - from.yaw))
-  mouse.x -= yaw / 0.0022
-  mouse.y -= (to.pitch - from.pitch) / 0.0022
-  await page.mouse.move(mouse.x, mouse.y)
+  // The game reads `movementX` off a document mouse move. Sending that directly rather than moving
+  // the pointer keeps a long run of turns in one direction from carrying the pointer off the page,
+  // where moves are no longer delivered.
+  const dx = -yaw / 0.0022
+  const dy = -(to.pitch - from.pitch) / 0.0022
+  await page.evaluate(
+    ([movementX, movementY]) =>
+      document.dispatchEvent(new MouseEvent('mousemove', { movementX, movementY })),
+    [dx, dy],
+  )
   // The game takes the move in on its next tick, unless the player has died. A
   // second turn worked out from the old facing would add to this one.
   await page.waitForFunction((want) => {
@@ -348,6 +361,13 @@ async function drive() {
         if (step.weapon === 'saltsaw') {
           if (now.weapon !== 'saltsaw') await page.keyboard.press('KeyF')
         } else await page.keyboard.press(`Digit${slots.indexOf(step.weapon) + 1}`)
+        next()
+      } else if ('take' in step || 'trade' in step) {
+        // A tap is under 0.2 s and a hold is past 0.6 s.
+        await page.keyboard.up('KeyW')
+        await page.keyboard.down('KeyE')
+        await page.waitForTimeout('take' in step ? 80 : 900)
+        await page.keyboard.up('KeyE')
         next()
       } else {
         await page.keyboard.press('KeyE')
