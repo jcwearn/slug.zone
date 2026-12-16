@@ -61,6 +61,11 @@ export class MessageLine {
   /** What was last painted, so an unchanged line is not repainted. */
   private drawn = ' '
 
+  /** Move the plate's middle along the screen, as a fraction of its width. */
+  setX(centre: number): void {
+    this.mesh.position.x = centre
+  }
+
   /** `centreY` is a fraction of screen height; 1 pins the band to the top. */
   constructor(centreY: number = NOTICE_Y) {
     this.quad = canvasQuad(WIDTH, HEIGHT)

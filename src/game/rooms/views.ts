@@ -108,27 +108,20 @@ function ammoBox(): CrateParts {
   handle.position.set(0, 0.17, d / 2)
   lid.add(handle)
 
-  // The lamp: a post, three bars of cage and one bulb, in front of the right-hand end.
-  const lx = w / 2 - 0.1
-  const lz = d / 2 + 0.3
-  box(g, [0.1, 0.45, 0.1], 'iron', [lx, base + 0.225, lz])
+  // The lamp: a post standing up beside the front corner, so it reads from across a room, and
+  // a bulb in a cage of four bars at the top.
+  const lx = w / 2 + 0.15
+  const lz = d / 2 + 0.45
+  const top = base + 1.3
+  box(g, [0.1, 1.0, 0.1], 'iron', [lx, base + 0.5, lz])
   const bulbMaterial = new THREE.MeshBasicMaterial({ color: LAMP_RED, fog: false })
-  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), bulbMaterial)
-  lamp.position.set(lx, base + 0.62, lz)
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), bulbMaterial)
+  lamp.position.set(lx, top, lz)
   g.add(lamp)
-  for (const [ox, oz] of [
-    [-0.2, 0],
-    [0.2, 0],
-    [0, -0.2],
-    [0, 0.2],
-  ]) {
-    box(g, [oz === 0 ? 0.04 : 0.4, 0.4, oz === 0 ? 0.4 : 0.04], 'iron', [
-      lx + ox * 0.001,
-      base + 0.62,
-      lz,
-    ])
+  for (const ox of [-0.24, 0.24]) {
+    for (const oz of [-0.24, 0.24]) box(g, [0.04, 0.5, 0.04], 'iron', [lx + ox, top, lz + oz])
   }
-  box(g, [0.34, 0.05, 0.34], 'iron', [lx, base + 0.84, lz])
+  box(g, [0.56, 0.05, 0.56], 'iron', [lx, top + 0.27, lz])
 
   // The light that comes up out of an opened box, off until it is.
   const mouth = new THREE.Mesh(

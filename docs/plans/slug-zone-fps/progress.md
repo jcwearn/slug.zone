@@ -38,7 +38,7 @@ props nothing collides with. The six creatures are now slugs and snails with a
 body of their own each, in place of stacked spheres and boxes and the googly
 eyes: a leopard slug, a nudibranch, a sea hare, a reared banana slug, a whelk and
 a frilled Matriarch who loses her spined shell when enraged. The items followed:
-every pickup is a painted model of its own over a glow in its kind's colour (a chest's hovering items have none),
+every pickup is a painted model of its own over a glow in its kind's colour (what hovers over a crate has none),
 keycards face you in a shaft of theirs, and the six held weapons are painted and
 held in a bare hand. No person has played them yet.
 Levels then got an objective: salt every egg clutch or the exit stays sealed.
@@ -49,11 +49,15 @@ narrower to notice, a call reaches only those that can see the caller, a distant
 shot only turns a head, and each placed creature keeps to the ground round its
 post. No person has played it.
 Level one is now generated each run from hand-drawn room pieces, and each room
-with creatures locks until it is cleared, then opens a chest. Levels two to five
+with creatures locks until it is cleared, then its crate can be opened. Levels two to five
 stay hand-built. No person has played it.
-Cleared rooms that hold a perk chest (the farthest side room and the exit room)
-open it onto a medal item; picking that up offers one of three weapon perks, eighteen in all, which last until death and are
+Cleared rooms that hold a perk crate (the farthest side room and the exit room)
+let the player open it with E onto a medal item; taking that offers one of three weapon perks, eighteen in all, which last until death and are
 listed on the death and win screens. No person has played it.
+The chest is now a white steel ammo crate with one caged lamp, red until its room
+is clear and then green. The player opens it with E, sees the item, and taps E to
+take it or holds E for 0.6 s to give it up for 50 health (or what is missing); no
+crate holds health any more. Level one only. No person has played it.
 Before it notices anyone, each creature has a business of its own: Grubs graze,
 Spitters perch and look about, Slimebloats drift, Shellbacks and the Matriarch
 walk to and fro, and the Brute sleeps. No person has played it.

@@ -279,12 +279,12 @@ burn that costs health and nothing else, so a lit Slimebloat still bursts).
 replaces; `givePerk` refuses what is not on offer.
 
 **Perk chests are rooms, and nothing outside them says so.** The generator marks
-the farthest side room and the exit room `reward: 'perk'`; `openChest` opens such a
-chest like any other and puts one `perk` item over the box (`ITEMS.perk`, a brass
+the farthest side room and the exit room `reward: 'perk'`; `openCrate` opens such a
+crate like any other and puts one `perk` item over the box (`ITEMS.perk`, a brass
 medal, self-lit; it reads within a few cells and is hard to make out beyond that), or an ordinary payout when no perk is
-left to offer. Clearing the room never starts a choice and the item stays until
-taken, however often the player leaves and returns. Picking it up (`collect` sets
-`perk`) draws `offer` (weapons held, perks not held, Three-hole lid and Loose lid
+left to offer. Opening the crate never starts a choice and the item stays until
+taken, however often the player leaves and returns. Taking it with a tap of E
+(`takeCrate`, whose `collect` sets `perk`) draws `offer` (weapons held, perks not held, Three-hole lid and Loose lid
 excluding each other); with nothing on offer by then it is a salt plate. The door
 and the map look the same whatever a room pays. The choice stops the game (the module-level `choice` in main.ts, which the update loop checks; it also silences the saw's motor and hides the held weapon): 1-3 take one,
 the wheel, the mouse sideways, A and D or the arrows move the light, and Enter or
@@ -743,9 +743,25 @@ newcomers and the chest's picture are the caller's. A room is `waiting`,
   reached without (`must`), because the spare link can make the rest optional.
 - A clutch hatches only for a player in the awake room it is in, or its hallway
   (`hatchesHere`, passed to `updateCreatures` as `hatching`).
-- `payout` never gives ammo the player cannot carry: it falls through to the next
-  useful thing and ends at an armour shard. Chest items are ordinary pickups with
-  `chest` set, counted once each in the level's item tally by `countsItem`.
+- `payout` never gives ammo the player cannot carry, trims a pair of licks to the
+  room left for them, and never gives health: it falls through to armour and ends
+  at an armour shard. Health is bought with the items (below).
+- **A crate is opened by the player, and nothing opens it by itself.** `tickRooms`
+  clears a room and does nothing to its crate; `openCrate` (E, within `CRATE_REACH`
+  1.2 cells of its middle and within `CRATE_CONE` of looking at it, `crateAhead`) pays
+  by `payout` into `pickups` with `chest` set and the items in `rooms.held`. E serves
+  the exit first, then a crate, then a door, in main.ts's `promptNow` and use branch
+  alike. An item over a crate is not on the floor: `pickupsTouching` leaves it out, so
+  walking over it takes nothing. At an open crate `rooms/crateuse.ts` reads the key every
+  frame: released under `TAP_SECONDS` (0.2) is `takeCrate`, everything in it; held to
+  `TRADE_SECONDS` (0.6) is `tradeCrate`, which pays `tradePays` (50, or what is missing,
+  nothing at full health) and breaks the items into salt. A press belongs to the crate
+  only if it BEGAN there, which is what keeps the press that lifted the lid from being a
+  tap: `workCrate` runs before the use key can open anything. A weapon given up lowers
+  `weaponsPaid` so the next weapon crate offers it again; a perk is given up as the
+  medal, before `offer`. Taken or traded counts once, by `countsChest`. The lamp
+  (`ChestViews.sync`: red while the room is held, green and pulsing once clear, out once
+  open) and the lid are picture only.
 
 **Creatures of a generated room face away from its doors**, chosen by
 `faceAway` in `generate.ts` as the heading farthest from every door they can be
@@ -757,7 +773,9 @@ standing still in the first doorway within five seconds of the door opening, whi
 after 0 and after 8 seconds in the hallway, more than two thirds were seen moving first. Changing the weight, a creature's cone or the routines moves it.
 
 **The bot and the sims play rooms.** `toFight` heads for the creatures of the
-locked fight, `toLoot` for a chest's items, `toDoorstep` for the seal when the
+locked fight, `toCrate` for a cleared room's shut crate (`workCrates` in `sim/world.ts` then faces
+it, opens it, looks for half a second and takes everything, or gives it up when at or
+under `TRADE_BELOW` health; script steps `take` and `trade` do the same by hand), `toDoorstep` for the seal when the
 exit is shut. `rooms/nolock.*.test.ts` watch every tick for a player locked in
 with nothing left to kill. `hold` and `still` stay in the start room, which is
 cleared, so they never lock anything; `runLevel`'s `doorway` option (and
