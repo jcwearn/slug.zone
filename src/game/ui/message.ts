@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { canvasQuad, type CanvasQuad } from './canvas.ts'
-import { plate, PLATES, PLATE_HEIGHT, type PlateStyle } from './paint.ts'
+import { fill, plate, plateWidth, PLATES, PLATE_HEIGHT, type PlateStyle } from './paint.ts'
 
 /**
  * A single centred message on its own dark plate and quad.
@@ -35,7 +35,12 @@ export const NOTICE_STYLES: Record<NoticeKind, PlateStyle> = {
 export interface Notice {
   text: string
   kind: NoticeKind
+  /** How full a bar along the plate's foot is, 0 to 1. Absent draws none. */
+  progress?: number
 }
+
+/** Steps a bar is drawn in, so a plate is not repainted for a change nobody can see. */
+const BAR_STEPS = 24
 
 export const NO_NOTICE: Notice = { text: '', kind: 'pickup' }
 
@@ -70,8 +75,10 @@ export class MessageLine {
   }
 
   /** Empty text hides the line rather than drawing an empty plate. */
-  update({ text, kind }: Notice): void {
-    const key = `${text}|${kind}`
+  update({ text, kind, progress }: Notice): void {
+    const filled =
+      progress === undefined ? -1 : Math.round(Math.min(1, Math.max(0, progress)) * BAR_STEPS)
+    const key = `${text}|${kind}|${filled}`
     if (key === this.drawn) return
     this.drawn = key
 
@@ -81,6 +88,17 @@ export class MessageLine {
     const ctx = this.quad.ctx
     ctx.clearRect(0, 0, WIDTH, HEIGHT)
     plate(ctx, text, WIDTH / 2, 1, NOTICE_STYLES[kind], { keyCap: kind === 'use' })
+    if (filled >= 0) {
+      // Along the plate's foot, inside its edge.
+      const w = plateWidth(text, kind === 'use') - 4
+      const x = Math.round(WIDTH / 2 - w / 2)
+      fill(ctx, { x, y: PLATE_HEIGHT - 2, w, h: 1 }, '#1c2a10')
+      fill(
+        ctx,
+        { x, y: PLATE_HEIGHT - 2, w: Math.round((w * filled) / BAR_STEPS), h: 1 },
+        NOTICE_STYLES.use.text,
+      )
+    }
     this.quad.texture.needsUpdate = true
   }
 

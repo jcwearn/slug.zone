@@ -16,6 +16,10 @@ import type { PlayerHealth } from '../player/health.ts'
 import type { Arsenal } from '../weapons/arsenal.ts'
 import { FaceSheet, type Expression } from './face.ts'
 
+/** Where the two lines of an open crate sit, low enough to leave the item over the box and the box's plate clear. */
+export const TAKE_Y = 0.36
+export const TRADE_Y = 0.295
+
 /**
  * The screen-space layer: the status bar, the message plates, the full-screen
  * screens and the damage flash.
@@ -39,6 +43,8 @@ export class ScreenLayer {
   private readonly hud = new Hud(this.faces)
   private readonly message = new MessageLine()
   private readonly prompt = new MessageLine(PROMPT_Y)
+  private readonly take = new MessageLine(TAKE_Y)
+  private readonly trade = new MessageLine(TRADE_Y)
   private readonly intermission = new Intermission(this.faces)
   private readonly gate = new GateScreen(this.faces)
   private readonly perks = new PerkScreen()
@@ -50,7 +56,13 @@ export class ScreenLayer {
   constructor(level: Level) {
     this.minimap = new Minimap(level)
     this.behind.add(this.minimap.mesh)
-    this.play.add(this.hud.mesh, this.message.mesh, this.prompt.mesh)
+    this.play.add(
+      this.hud.mesh,
+      this.message.mesh,
+      this.prompt.mesh,
+      this.take.mesh,
+      this.trade.mesh,
+    )
     this.scene.add(this.play)
     this.scene.add(this.intermission.mesh)
     this.scene.add(this.perks.mesh)
@@ -91,6 +103,12 @@ export class ScreenLayer {
     // screen transition.
     this.flashMaterial.opacity = Math.min(0.55, health.painFlash * 0.55)
     this.flash.visible = this.flashMaterial.opacity > 0.002
+  }
+
+  /** The two lines at an open crate: take it, and give it up. Empty text puts one away. */
+  showCrate(take: Notice = NO_NOTICE, trade: Notice = NO_NOTICE): void {
+    this.take.update(take)
+    this.trade.update(trade)
   }
 
   /**
@@ -184,6 +202,8 @@ export class ScreenLayer {
     this.hud.dispose()
     this.message.dispose()
     this.prompt.dispose()
+    this.take.dispose()
+    this.trade.dispose()
     this.intermission.dispose()
     this.gate.dispose()
     this.perks.dispose()

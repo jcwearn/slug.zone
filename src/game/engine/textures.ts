@@ -451,6 +451,23 @@ const inCross = (x: number, y: number, arm: number, half: number) => {
 const gloss = (x: number, width = SIZE) => Math.sin((x / width) * Math.PI * 4 + 0.6)
 
 const SKINS: Record<string, Painter> = {
+  // The ammo box: white enamelled steel, the one thing on a floor that is neither a creature's
+  // colour nor its shape. Rims and rivets are dark steel so its edges read through fog.
+  ammobox: fill((x, y, grain) => {
+    const edge = Math.min(x, y, 63 - x, 63 - y)
+    if (edge < 5) return ['steel', edge < 2 ? 2.5 : 4]
+    const rivet = (x % 32 === 9 || x % 32 === 23) && (y === 12 || y === 51)
+    if (rivet) return ['steel', 3]
+    return ['salt', 5.5 + (grain(x, y) - 0.5) * 0.9 + (y > 54 ? -1.4 : 0)]
+  }),
+  // A stencilled plate on the box's front: a yellow band over lines of print.
+  ammolabel: fill((x, y, grain) => {
+    if (x < 2 || x > 61 || y < 2 || y > 61) return ['steel', 3]
+    if (y < 22) return ['card', YELLOW]
+    const print = y > 28 && y < 52 && y % 10 < 5 && x > 8 && x < 55 && x % 12 < 9
+    if (print) return ['grey', 1]
+    return ['salt', 5.8 + (grain(x, y) - 0.5) * 0.6]
+  }),
   tin: fill((x, y, grain) => {
     if (inCross(x, y, 20, 7)) return ['card', RED]
     const rim = y < 5 || y > 58 || x < 3 || x > 60

@@ -78,6 +78,15 @@ describe('the generated level one', () => {
     }
   })
 
+  it('holds no health in any crate: it is bought by giving an item up', () => {
+    const paid = new Set(['ammo', 'armour', 'weapon', 'perk'])
+    for (const { seed, plan } of floors) {
+      for (const room of plan.rooms) {
+        if (room.reward) expect(paid.has(room.reward), `seed ${seed} room ${room.id}`).toBe(true)
+      }
+    }
+  })
+
   it('puts the weapon chest and the clutch on the way, and keeps the start quiet', () => {
     for (const { seed, plan } of floors) {
       const start = plan.rooms[plan.start]

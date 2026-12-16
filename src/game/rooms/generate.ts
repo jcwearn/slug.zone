@@ -570,7 +570,8 @@ function draw(rng: () => number): { source: LevelSource; plan: FloorPlan } {
   reward.set(sides[0], 'perk')
   reward.set(rooms[exit], 'perk')
   if (ways.length) reward.set(ways[0], 'weapon')
-  const rest: Reward[] = ['health', 'ammo', 'armour', 'health', 'ammo']
+  // No crate holds health: it is bought by giving an item up. Armour and ammo take its place.
+  const rest: Reward[] = ['armour', 'ammo', 'armour', 'armour', 'ammo']
   for (const room of [...sides.slice(1), ...ways.slice(1)]) {
     const r = rest.shift()
     if (r) reward.set(room, r)

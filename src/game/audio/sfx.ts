@@ -374,6 +374,41 @@ export function playSquelch(variation = 0, big = false): void {
   mod.stop(now + 0.36)
 }
 
+/**
+ * An item given up at a crate: a dry crunch of salt falling apart, then a short
+ * rising two-note chime for the health it bought. Neither sound is used elsewhere.
+ */
+export function playTrade(): void {
+  const a = audio()
+  if (!a) return
+  const { ac, out, now } = a
+  const src = noiseSource(ac)
+  if (src) {
+    const filter = ac.createBiquadFilter()
+    filter.type = 'highpass'
+    filter.frequency.value = 2400
+    const gain = ac.createGain()
+    gain.gain.setValueAtTime(0.3, now)
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22)
+    src.connect(filter).connect(gain).connect(out)
+    src.start(now)
+    src.stop(now + 0.24)
+  }
+  ;[392, 587].forEach((hz, i) => {
+    const at = now + 0.12 + i * 0.1
+    const osc = ac.createOscillator()
+    osc.type = 'triangle'
+    osc.frequency.setValueAtTime(hz, at)
+    const gain = ac.createGain()
+    gain.gain.setValueAtTime(0.0001, at)
+    gain.gain.exponentialRampToValueAtTime(0.12, at + 0.01)
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.2)
+    osc.connect(gain).connect(out)
+    osc.start(at)
+    osc.stop(at + 0.22)
+  })
+}
+
 /** A wet burst for a gib. Louder, lower, with a noise splatter over it. */
 export function playGib(): void {
   const a = audio()

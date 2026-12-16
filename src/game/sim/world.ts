@@ -8,13 +8,21 @@ import {
   chestsTotal,
   comingTotal,
   countsItem,
+  CRATE_REACH,
+  crateAhead,
+  crateHolds,
+  crateReady,
   createRooms,
   enterRoom,
   roomDoor,
   exitCleared,
   hatchesHere,
+  openCrate,
   shotFired,
+  takeCrate,
   tickRooms,
+  tradeCrate,
+  tradePays,
   type RoomEvent,
   type Rooms,
   type RoomsContext,
@@ -106,6 +114,12 @@ export interface SimWorld {
   droplets: Droplets
   blocks: Droplets
   puddles: Puddles
+  /** What the player has done at crates this run. */
+  crates: { opened: number; taken: number; traded: number; gained: number }
+  /** Crates worked to the end, by room: one the player could not use at the time is not walked back to. */
+  cratesDone: Set<number>
+  /** Seconds the player has stood at an open crate. */
+  crateWait: number
   /** Whether a perk chest's choice is taken, so a run can be played with perks off for comparison. */
   takesPerks: boolean
   session: Session
@@ -151,6 +165,9 @@ export function buildSim(level: Level, rng: () => number, enemies: Enemy[]): Sim
     droplets: new Droplets(),
     blocks: new Droplets(),
     puddles: new Puddles(),
+    crates: { opened: 0, taken: 0, traded: 0, gained: 0 },
+    cratesDone: new Set(),
+    crateWait: 0,
     takesPerks: true,
     session: createSession(
       level,
@@ -351,9 +368,95 @@ export function roomsContext(world: SimWorld): RoomsContext {
   }
 }
 
-/** Open whatever shut thing the player is facing and can open. */
+/** A test player gives an item up for health at or below this much. */
+export const TRADE_BELOW = 50
+/** Seconds a test player looks at what a crate holds before it chooses, as a person reads the lines. */
+const CRATE_LOOK = 0.5
+
+/**
+ * Work the crate the player stands at: face it, lift the lid, look, then take
+ * everything or give it up for health when low. True while it is busy there,
+ * so the caller stands still for the tick. The player is never asked for a
+ * crate it cannot see from where it is.
+ */
+export function workCrates(world: SimWorld): boolean {
+  const { rooms, player, health } = world
+  if (!rooms) return false
+  for (const room of rooms.level.plan!.rooms) {
+    if (!room.chest || world.cratesDone.has(room.id)) continue
+    const dx = room.chest.x + 0.5 - player.x
+    const dz = room.chest.z + 0.5 - player.z
+    if (Math.hypot(dx, dz) > CRATE_REACH - 0.2) continue
+    if (!crateReady(rooms, room.id) && !crateHolds(rooms, room.id)) continue
+    player.yaw = facing(player.x, player.z, room.chest.x + 0.5, room.chest.z + 0.5)
+    player.pitch = 0
+    if (crateAhead(rooms, player, (r) => r === room.id) !== room.id) continue
+
+    if (crateReady(rooms, room.id)) {
+      openAt(world, room.id)
+      world.crateWait = 0
+      return true
+    }
+    world.crateWait += STEP
+    if (world.crateWait < CRATE_LOOK) return true
+    world.cratesDone.add(room.id)
+    world.crateWait = 0
+    if (health.hp <= TRADE_BELOW && tradePays(health) > 0) giveUp(world, room.id)
+    else takeFrom(world, room.id)
+    return true
+  }
+  return false
+}
+
+function openAt(world: SimWorld, room: number): boolean {
+  if (!world.rooms || !openCrate(world.rooms, room, roomsContext(world))) return false
+  world.crates.opened++
+  return true
+}
+
+/** A tap at a crate: everything in it. */
+function takeFrom(world: SimWorld, room: number): boolean {
+  const { rooms, health, arsenal, keys, crates } = world
+  if (!rooms) return false
+  const took = takeCrate(rooms, room, { health, arsenal, keys })
+  if (took.any) crates.taken++
+  if (took.counts) world.session.items++
+  if (took.perk) chooseAtRandom(world)
+  return took.any
+}
+
+/** A hold at a crate: the item given up for health. */
+function giveUp(world: SimWorld, room: number): boolean {
+  if (!world.rooms) return false
+  const paid = tradeCrate(world.rooms, room, world.health)
+  if (paid.gained === 0) return false
+  world.crates.traded++
+  world.crates.gained += paid.gained
+  if (paid.counts) world.session.items++
+  return true
+}
+
+/** The crate the player is within reach of and looking at, for those that `want` it, or -1. */
+const crateInView = (world: SimWorld, want: (rooms: Rooms, room: number) => boolean): number =>
+  world.rooms ? crateAhead(world.rooms, world.player, (r) => want(world.rooms!, r)) : -1
+
+/** Take everything in the open crate the player is facing. */
+export function takeAhead(world: SimWorld): boolean {
+  const room = crateInView(world, crateHolds)
+  return room >= 0 && takeFrom(world, room)
+}
+
+/** Give up what is in the open crate the player is facing, for health. */
+export function tradeAhead(world: SimWorld): boolean {
+  const room = crateInView(world, crateHolds)
+  return room >= 0 && giveUp(world, room)
+}
+
+/** Open whatever shut thing the player is facing and can open: a crate first, then a door. */
 export function openAhead(world: SimWorld): boolean {
   const { player, level } = world
+  const crate = crateInView(world, crateReady)
+  if (crate >= 0) return openAt(world, crate)
   const ahead = useTarget(level, player.x, player.z, player.yaw)
   if (!ahead) return false
   const room = world.rooms ? roomDoor(world.rooms, ahead, player) : null

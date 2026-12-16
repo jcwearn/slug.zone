@@ -106,9 +106,10 @@ function rooms(runs: Run[]): string {
 function floorLine(runs: Run[]): string {
   const floors = runs.flatMap((r) => (r.floor ? [r.floor] : []))
   if (floors.length === 0) return ''
-  const per = (of: (f: FloorRecord) => number) =>
-    (floors.reduce((n, f) => n + of(f), 0) / floors.length).toFixed(1)
-  return `rooms cleared ${per((f) => f.cleared)} of ${per((f) => f.rooms)}, chests opened ${per((f) => f.chestsOpened)}, second waves ${per((f) => f.waves)}, seconds locked in ${per((f) => f.lockedSeconds)}`
+  // A run recorded before crates existed has no such fields.
+  const per = (of: (f: FloorRecord) => number | undefined) =>
+    (floors.reduce((n, f) => n + (of(f) ?? 0), 0) / floors.length).toFixed(1)
+  return `rooms cleared ${per((f) => f.cleared)} of ${per((f) => f.rooms)}, crates opened ${per((f) => f.chestsOpened)}, taken ${per((f) => f.cratesTaken)}, given up ${per((f) => f.cratesTraded)} for ${per((f) => f.healthGained)} health, second waves ${per((f) => f.waves)}, seconds locked in ${per((f) => f.lockedSeconds)}`
 }
 
 const saltLine = (entry: SuiteEntry) =>

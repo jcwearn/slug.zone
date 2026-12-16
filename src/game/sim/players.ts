@@ -7,7 +7,7 @@ import { WEAPONS } from '../weapons/definitions.ts'
 import { targetable, type Enemy } from '../enemies/enemy.ts'
 import { isAlive } from '../enemies/fsm.ts'
 import { cellOf, roomOf } from '../enemies/paths.ts'
-import { fightCells, useful } from '../rooms/rooms.ts'
+import { crateReady, fightCells } from '../rooms/rooms.ts'
 import { route } from './route.ts'
 import { gapTo } from '../weapons/melee.ts'
 import {
@@ -16,7 +16,10 @@ import {
   openAhead,
   shoot,
   SPIN_LEAD,
+  workCrates,
   STEP,
+  takeAhead,
+  tradeAhead,
   type SimWorld,
   type Tick,
 } from './world.ts'
@@ -256,14 +259,16 @@ function toFight(world: SimWorld, from: number): number[] | null {
   return route(world.level, from, (i) => at.has(i), world.keys)
 }
 
-/** Out to what a cleared room's chest paid, if the player could use it. */
-function toLoot(world: SimWorld, from: number): number[] | null {
-  const { level, pickups, health, arsenal, keys } = world
-  const wanted = pickups.filter(
-    (p) => !p.taken && p.chest !== undefined && useful(p.def.id, health, arsenal),
+/** Out to a crate in a room the player has cleared and not yet opened. */
+function toCrate(world: SimWorld, from: number): number[] | null {
+  const { level, rooms, keys } = world
+  if (!rooms) return null
+  const at = new Set(
+    level
+      .plan!.rooms.filter((r) => r.chest && crateReady(rooms, r.id) && !world.cratesDone.has(r.id))
+      .map((r) => r.chest!.z * level.width + r.chest!.x),
   )
-  if (wanted.length === 0) return null
-  const at = new Set(wanted.map((p) => cellOf(level, p.x, p.z)))
+  if (at.size === 0) return null
   return route(level, from, (i) => at.has(i), keys)
 }
 
@@ -296,9 +301,9 @@ function bot(): Tester {
         const from = cellOf(level, player.x, player.z)
         const toExit = route(level, from, (i) => exitAt(world, i), keys)
         walk.plan(
-          // Locked in with creatures, they come first; then what the room paid.
+          // Locked in with creatures, they come first; then its crate.
           toFight(world, from) ??
-            toLoot(world, from) ??
+            toCrate(world, from) ??
             // While the way out is sealed, somewhere to shoot a nest from comes first.
             toNest(world, from) ??
             toExit ??
@@ -322,6 +327,10 @@ function bot(): Tester {
       roomWas = world.rooms?.here ?? -1
       walk.unstick(world, held)
       const threat = engage(world)
+      if (!threat && workCrates(world)) {
+        held.clear()
+        return held
+      }
       if (!walkingAt(world, threat)) walk.steer(world, held, Boolean(threat))
       openAhead(world)
       return held
@@ -373,7 +382,7 @@ function explore(): Tester {
       errand = true
       return fight
     }
-    const loot = toLoot(world, from)
+    const loot = toCrate(world, from)
     if (loot) {
       errand = true
       return loot
@@ -416,6 +425,10 @@ function explore(): Tester {
       if (world.rooms && world.roomEvents.length > 0) replan = 0
       walk.unstick(world, held)
       const threat = engage(world)
+      if (!threat && workCrates(world)) {
+        held.clear()
+        return held
+      }
       if (!walkingAt(world, threat)) walk.steer(world, held, Boolean(threat))
       openAhead(world)
       return held
@@ -454,8 +467,12 @@ export type ScriptStep =
   | { fire: number; at?: 'nearest' }
   | { weapon: string }
   | { use: true }
+  /** Take everything in the open crate ahead, as a tap of E does. */
+  | { take: true }
+  /** Give up what is in the open crate ahead for health, as a hold of E does. */
+  | { trade: true }
 
-const VERBS = ['walk', 'face', 'turn', 'wait', 'fire', 'weapon', 'use']
+const VERBS = ['walk', 'face', 'turn', 'wait', 'fire', 'weapon', 'use', 'take', 'trade']
 /** A walk or a switch still unfinished after this long is given up, seconds. */
 const STEP_LIMIT = 60
 
@@ -543,6 +560,12 @@ function script(steps: ScriptStep[]): Tester {
         if (arsenal.current === step.weapon && arsenal.phase === 'ready') next()
         else if (spent > STEP_LIMIT) return fail('could not switch')
         else selectWeapon(arsenal, step.weapon)
+      } else if ('take' in step) {
+        if (!takeAhead(world)) return fail('no open crate ahead holding anything to take')
+        next()
+      } else if ('trade' in step) {
+        if (!tradeAhead(world)) return fail('no open crate ahead to give up, or health is full')
+        next()
       } else {
         openAhead(world)
         next()
