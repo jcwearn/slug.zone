@@ -1240,7 +1240,7 @@ new Loop({
     // kill is still marked when its death is read.
     landDroplets(dt)
     landLicks(dt)
-    puddles.step(dt, creatures())
+    puddles.step(world.level, dt, creatures())
 
     const events = updateCreatures(
       {

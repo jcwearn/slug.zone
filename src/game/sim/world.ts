@@ -60,7 +60,6 @@ import { activeDef, isAlive } from '../enemies/fsm.ts'
 import { nestsLeft, sealHolds } from '../enemies/objective.ts'
 import { createAmbushes, type Ambush } from '../enemies/spawner.ts'
 import { nearestHit, verticalAutoAim } from '../enemies/hitscan.ts'
-import { raycast } from '../engine/collision.ts'
 import { Globs } from '../enemies/projectiles.ts'
 import { atExit, createSession, tickRun, type Session } from '../session.ts'
 
@@ -432,7 +431,7 @@ export function advance(world: SimWorld, held: ReadonlySet<Action>): Tick {
     damagePlayer(health, self)
     if (push) pushPlayer(player, push.x, push.z)
   }
-  world.puddles.step(STEP, enemies)
+  world.puddles.step(level, STEP, enemies)
   world.watch?.('struck', [])
 
   const events = updateCreatures(

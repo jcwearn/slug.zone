@@ -1,4 +1,5 @@
-import { isAlive } from '../enemies/fsm.ts'
+import { PERKS } from '../weapons/perks.ts'
+import { isAlive, shrivelled } from '../enemies/fsm.ts'
 import { cellOf, pathsFor } from '../enemies/paths.ts'
 import { PLAYER_RADIUS, circleFits } from '../engine/collision.ts'
 import { mulberry32 } from '../engine/math.ts'
@@ -29,6 +30,8 @@ export interface Audit {
   shotFromOutside: string[]
   /** The same, left out because a dying Slimebloat's burst, which passes through walls, hurt it. */
   excused: string[]
+  /** The same, left out because a creature that dried up beside it spread Spreading rot, which reaches through walls. */
+  rotted: string[]
   /** Rooms opened and creatures first hurt, to say the run did something. */
   opened: number
   hurt: number
@@ -40,6 +43,7 @@ export interface Audit {
 const GRACE = 0.5
 /** How far from a dying Slimebloat a creature may be hurt by its burst, which passes through walls. */
 const BURST = 3
+const ROT_REACH = PERKS.find((p) => p.id === 'rot')!.over.mods!.rot!
 
 /**
  * A player with no sense: random steps, turns toward doors and creatures, shots and use. It
@@ -101,6 +105,7 @@ export function audit(who: PlayerName | 'mash', seed: number, seconds: number): 
     outside: 0,
     shotFromOutside: [],
     excused: [],
+    rotted: [],
     opened: 0,
     hurt: 0,
     seconds: 0,
@@ -136,7 +141,12 @@ export function audit(who: PlayerName | 'mash', seed: number, seconds: number): 
       )
       if (!couldWalkAway(world, at)) continue
       const line = `seed ${seed}, ${who}: ${e.def.id} at ${world.t.toFixed(1)}s`
+      // The perk's reach is `mods.rot` cells from the edge of a creature that dried up.
+      const rot = world.enemies.some(
+        (o) => shrivelled(o.mind) && Math.hypot(o.x - e.x, o.z - e.z) - e.def.radius <= ROT_REACH,
+      )
       if (burst) result.excused.push(line)
+      else if (rot) result.rotted.push(line)
       else result.shotFromOutside.push(line)
     }
     const group = rooms.fight

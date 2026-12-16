@@ -233,7 +233,7 @@ export function useTarget(
   yaw: number,
 ): { x: number; z: number } | null {
   const dir = aimDirection(yaw, 0)
-  // A hallway's door stands at its far end, a cell nearer the doorway than the way in: reach is
+  // A hallway's door stands at its far end, most of a cell beyond the way in: reach is
   // measured to where the ray enters the doorway's square, or the step-in prompt would only show
   // with the player already almost inside. Any other face is measured where it stands.
   const hit = raycast(level, x, z, dir.x, dir.z, USE_RANGE + HALLWAY)

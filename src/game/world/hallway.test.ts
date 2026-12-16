@@ -14,6 +14,7 @@ import {
 } from '../engine/collision.ts'
 import { createSim, type SimWorld } from '../sim/world.ts'
 import { generateLevelOne } from '../rooms/generate.ts'
+import { Puddles } from '../weapons/puddles.ts'
 import { Droplets } from '../weapons/droplets.ts'
 import { explode } from '../weapons/blast.ts'
 import { WEAPONS } from '../weapons/definitions.ts'
@@ -221,6 +222,26 @@ describe('a shut door or bars stop', () => {
     const cover = findCover(level(hall), enemy, player.x, player.z, 6)
     const inside = cover ? along(hall, cover.cover) : null
     expect(inside === null || inside < -0.5, `cover at ${inside} cells into the hallway`).toBe(true)
+  })
+
+  it('a puddle, which burns only what it has a clear line to', () => {
+    const hall = hallway()
+    const burns = (puddleAt: number, creatureAt: number) => {
+      const p = at(hall, puddleAt)
+      const c = at(hall, creatureAt)
+      const puddles = new Puddles()
+      puddles.add(p.x, p.z, 5)
+      const creature = spawnEnemy('grub', c.x, c.z)
+      puddles.step(level(hall), 1 / 60, [creature])
+      return creature.mind.brine > 0
+    }
+    set(hall, false, false)
+    expect(burns(0.2, 0.8), 'an open hallway').toBe(true)
+    set(hall, true, false)
+    expect(burns(0.2, 0.8), 'behind the shut door').toBe(false)
+    expect(burns(0.2, -0.1), 'in the same hallway').toBe(true)
+    set(hall, false, true)
+    expect(burns(-0.2, -0.8), 'behind the fallen bars').toBe(false)
   })
 
   it('a creature walking, and a shot it would hear', () => {

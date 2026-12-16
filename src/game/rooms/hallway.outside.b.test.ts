@@ -19,6 +19,9 @@ it.each(['explore', 'bot'] as const)(
     // Over 200 floors one hit of each player was a burst's: more than that means shots leak through the excuse.
     const excused = runs.flatMap((r) => r.excused)
     expect(excused.length, excused.join('\n')).toBeLessThanOrEqual(2)
+    // Spreading rot reaches through walls on its own, so its hits are named, not counted as shots.
+    const rotted = runs.flatMap((r) => r.rotted)
+    expect(rotted.length, rotted.join('\n')).toBeLessThanOrEqual(2)
   },
   900_000,
 )

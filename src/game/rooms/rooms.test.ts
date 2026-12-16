@@ -8,7 +8,7 @@ import { tickDoors, tryOpen, type Door } from '../world/doors.ts'
 import { GATE, PLAYER_RADIUS } from '../engine/collision.ts'
 import { parseLevel } from '../world/level.ts'
 import type { RoomPlan } from '../world/types.ts'
-import { advance, createSim, roomsContext, shoot, type SimWorld } from '../sim/world.ts'
+import { advance, createSim, roomsContext, type SimWorld } from '../sim/world.ts'
 import type { Action } from '../engine/input.ts'
 
 const NONE = new Set<Action>()
@@ -775,7 +775,7 @@ describe('a perk chest', () => {
     )!
     configure(world)
     const before = world.pickups.filter((p) => p.def.id === 'perk').length
-    openAll(doorsOf(world, target))
+    enter(world, target)
     standIn(world, target)
     tick(world, 3)
     world.player.x = target.chest!.x + 0.5
