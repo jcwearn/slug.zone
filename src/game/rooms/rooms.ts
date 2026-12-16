@@ -413,11 +413,13 @@ export function payout(
 
 /**
  * Where a chest holds its items, in world units from its middle: a row across
- * the box's width, hovering over its front half, inside its footprint. The raised lid stands at the
- * back, so a row over the middle would run through it.
+ * the box's width, hovering over its middle with a small lean to the front. The
+ * open lid lies back past the box's rear edge, which leaves room for the widest
+ * item over the middle.
  */
-const CHEST_FRONT = 0.3
-const CHEST_SPREAD = 1.6
+const CHEST_FRONT = 0.05
+/** Two items a little less than the box's width apart, so each is centred over a half of it. */
+const CHEST_SPREAD = 0.9
 
 /** The side of a chest facing a player: along whichever axis they are farther off on. */
 export function chestFacing(chest: Spot, player: { x: number; z: number }): Spot {

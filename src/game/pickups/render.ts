@@ -156,11 +156,10 @@ export function posePickup(
 
   // Sizes in world units, so a tall item does not throw a bigger light.
   view.glow.scale.setScalar(GLOW_SIZE / scale)
-  // A floor disc under a hovering item shows as a coloured wedge cutting across
-  // the open box; the chest's own light is what lights it.
+  // Under a hovering item the floor disc would show as a coloured wedge across the open box.
   view.glow.visible = pickup.chest === undefined
   const plinth = pickup.chest === undefined ? 0 : CHEST_HOVER
-  view.glow.position.y = (plinth + GLOW_LIFT) / scale
+  view.glow.position.y = GLOW_LIFT / scale
   view.shaft?.scale.set(SHAFT_WIDTH / scale, SHAFT_HEIGHT / scale, SHAFT_WIDTH / scale)
 
   view.body.rotation.y =

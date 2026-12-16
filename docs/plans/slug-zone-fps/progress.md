@@ -37,7 +37,7 @@ props nothing collides with. The six creatures are now slugs and snails with a
 body of their own each, in place of stacked spheres and boxes and the googly
 eyes: a leopard slug, a nudibranch, a sea hare, a reared banana slug, a whelk and
 a frilled Matriarch who loses her spined shell when enraged. The items followed:
-every pickup is a painted model of its own over a glow in its kind's colour,
+every pickup is a painted model of its own over a glow in its kind's colour (a chest's hovering items have none),
 keycards face you in a shaft of theirs, and the six held weapons are painted and
 held in a bare hand. No person has played them yet.
 Levels then got an objective: salt every egg clutch or the exit stays sealed.

@@ -40,7 +40,6 @@ describe.each(Object.values(ITEMS).map((d) => [d.id, d] as const))('%s', (_id, d
   })
 
   it("shows its floor glow on the floor but not under a chest's hovering item", () => {
-    // Captain's report: a red wedge showed beneath a hovering health item.
     const view = buildPickupView(def)
     posePickup(view, pickup(), CELL, ROOM, 0, VIEWER)
     expect(view.glow.visible).toBe(true)

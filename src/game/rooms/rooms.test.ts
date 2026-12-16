@@ -577,24 +577,34 @@ describe('where an opened chest holds its items', () => {
     { x: -1, z: 0 },
   ]
 
-  /** Every drawn part of the opened strongbox as world-space bounds around the chest's middle. */
-  function boxParts(facing: Spot): THREE.Box3[] {
+  /**
+   * The opened strongbox as drawn, around the chest's middle in world space: the bounds of each part of the
+   * box and grate, and the surface points of the lid, which leans, so its bounds would claim empty corners.
+   */
+  function drawn(facing: Spot): { parts: THREE.Box3[]; lid: THREE.Vector3[] } {
     const chests = new ChestViews(level)
     chests.open(room.id, facing)
     // Opening adds the opened box last.
     const opened = chests.group.children[chests.group.children.length - 1]
     opened.updateMatrixWorld(true)
+    const middle = new THREE.Vector3(-opened.position.x, 0, -opened.position.z)
     const parts: THREE.Box3[] = []
+    const lid: THREE.Vector3[] = []
     opened.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return
-      parts.push(
-        new THREE.Box3()
-          .setFromObject(o)
-          .translate(new THREE.Vector3(-opened.position.x, 0, -opened.position.z)),
-      )
+      if (o.parent === opened) {
+        parts.push(new THREE.Box3().setFromObject(o).translate(middle))
+        return
+      }
+      const at = o.geometry.getAttribute('position')
+      for (let i = 0; i < at.count; i++)
+        lid.push(
+          new THREE.Vector3().fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld).add(middle),
+        )
     })
-    return parts
+    return { parts, lid }
   }
+  const boxParts = (facing: Spot): THREE.Box3[] => drawn(facing).parts
 
   /** The drawn body of an item hovering at a spot in cells from the chest's middle, at one moment of its spin and bob. */
   function bodyAt(id: string, spot: Spot, age: number): THREE.Box3 {
@@ -609,18 +619,20 @@ describe('where an opened chest holds its items', () => {
 
   it('holds every item an opened chest can pay clear of every drawn part of the box, turned to any side', () => {
     for (const facing of faces) {
-      const parts = boxParts(facing)
+      const { parts, lid } = drawn(facing)
       for (const count of [1, 2]) {
         const spots = chestSpots(facing, count, level.cellSize)
-        for (const id of payable) {
+        // Only the salt lick is ever paid in a pair.
+        for (const id of count === 2 ? ['lick'] : payable) {
           for (const spot of spots)
             for (let age = 0; age < 8; age += 1 / 6) {
               const body = bodyAt(id, spot, age)
-              for (const part of parts)
-                expect(
-                  part.intersectsBox(body),
-                  `${id} of ${count} facing ${facing.x},${facing.z} at ${age.toFixed(2)}`,
-                ).toBe(false)
+              const at = `${id} of ${count} facing ${facing.x},${facing.z} at ${age.toFixed(2)}`
+              for (const part of parts) expect(part.intersectsBox(body), at).toBe(false)
+              expect(
+                lid.filter((point) => body.containsPoint(point)),
+                `${at} against the lid`,
+              ).toEqual([])
             }
           const bodies = spots.map((spot) => bodyAt(id, spot, 0))
           if (bodies.length === 2)
@@ -648,7 +660,45 @@ describe('where an opened chest holds its items', () => {
     }
   })
 
-  it('hovers what it paid above the open box and its light, through every bob', () => {
+  it('hangs a single item no further past the front of the box than past the back', () => {
+    for (const facing of faces) {
+      const footprint = new THREE.Box3()
+      for (const part of boxParts(facing))
+        if (part.max.y > 0.2 && part.max.y < 1) footprint.union(part)
+      const [spot] = chestSpots(facing, 1, level.cellSize)
+      for (const id of payable) {
+        const body = bodyAt(id, spot, 0)
+        const front =
+          facing.x * (body.max.x - footprint.max.x) + facing.z * (body.max.z - footprint.max.z)
+        const back =
+          facing.x * (footprint.min.x - body.min.x) + facing.z * (footprint.min.z - body.min.z)
+        // The sign flips for a facing toward negative: the extents swap ends.
+        const [near, far] = facing.x + facing.z > 0 ? [front, back] : [back, front]
+        expect(Math.abs(near - far), `${id} facing ${facing.x},${facing.z}`).toBeLessThan(0.2)
+      }
+    }
+  })
+
+  it('holds a pair of salt licks within the width of the box, give or take a sliver', () => {
+    for (const facing of faces) {
+      const footprint = new THREE.Box3()
+      for (const part of boxParts(facing))
+        if (part.max.y > 0.2 && part.max.y < 1) footprint.union(part)
+      for (const spot of chestSpots(facing, 2, level.cellSize))
+        for (let age = 0; age < 8; age += 1 / 6) {
+          const body = bodyAt('lick', spot, age)
+          // Two licks are wider together than the box is, so a sliver of each may overhang an end.
+          // Across the width is the axis the box is not facing along.
+          const [lo, hi] = facing.x === 0 ? ['x', 'x'] : ['z', 'z']
+          expect(body.min[lo as 'x' | 'z'], `facing ${facing.x},${facing.z}`).toBeGreaterThan(
+            footprint.min[lo as 'x' | 'z'] - 0.1,
+          )
+          expect(body.max[hi as 'x' | 'z']).toBeLessThan(footprint.max[hi as 'x' | 'z'] + 0.1)
+        }
+    }
+  })
+
+  it('hovers what it paid above the open box, through every bob', () => {
     const parts = boxParts({ x: 0, z: 1 })
     const rim = Math.max(...parts.filter((p) => p.max.y < 1).map((p) => p.max.y))
     for (const id of payable) {
@@ -658,7 +708,6 @@ describe('where an opened chest holds its items', () => {
         posePickup(view, pickup, level.cellSize, level.wallHeight, age, { x: 0, z: 0 })
         view.group.updateMatrixWorld(true)
         expect(new THREE.Box3().setFromObject(view.body).min.y, id).toBeGreaterThan(rim)
-        expect(new THREE.Box3().setFromObject(view.glow).min.y, `${id} glow`).toBeGreaterThan(rim)
       }
     }
   })
