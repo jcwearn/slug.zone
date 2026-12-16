@@ -12,6 +12,14 @@ import type { ItemDef } from './types.ts'
  * pickups are here to do.
  */
 export const ITEMS: Record<string, ItemDef> = {
+  perk: {
+    id: 'perk',
+    name: 'PERK',
+    effect: { kind: 'perk' },
+    // Larger than the rest of what a chest holds: it is the reason to open one.
+    height: 0.3,
+  },
+
   health: {
     id: 'health',
     name: 'MEDIKIT',

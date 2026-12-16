@@ -6,11 +6,14 @@ import { WEAPONS } from '../weapons/definitions.ts'
 import { isUnaware } from '../enemies/fsm.ts'
 import { createHealth } from '../player/health.ts'
 import { createArsenal } from '../weapons/arsenal.ts'
-import { PERK_BY_ID, PERKS } from '../weapons/perks.ts'
+import { PERKS } from '../weapons/perks.ts'
 import { tickDoors, type Door } from '../world/doors.ts'
 import { parseLevel } from '../world/level.ts'
 import type { RoomPlan } from '../world/types.ts'
 import { advance, createSim, roomsContext, shoot, type SimWorld } from '../sim/world.ts'
+import type { Action } from '../engine/input.ts'
+
+const NONE = new Set<Action>()
 import { generateLevelOne } from './generate.ts'
 import * as THREE from 'three'
 import { ITEMS } from '../pickups/definitions.ts'
@@ -760,43 +763,63 @@ describe('where an opened chest holds its items', () => {
 
 describe('a perk chest', () => {
   /** Clear the first room of seed 7 that pays a perk, with the player beside the chest. */
-  function open(configure: (world: SimWorld) => void = () => {}): RoomEvent[] {
+  function open(configure: (world: SimWorld) => void = () => {}) {
     const world = floor(7)
     const target = world.level.plan!.rooms.find(
       (r) => r.reward === 'perk' && r.chest && r.role === 'fight',
     )!
     configure(world)
+    const before = world.pickups.filter((p) => p.def.id === 'perk').length
     openAll(doorsOf(world, target))
     standIn(world, target)
     tick(world, 3)
     world.player.x = target.chest!.x + 0.5
-    world.player.z = target.chest!.z + 1.5
+    world.player.z = target.chest!.z + 2.5
     empty(world, target.id)
-    return tick(world, 3)
+    const events = tick(world, 3)
+    return { world, target, events, before }
   }
 
-  it('offers three perks to pick from and drops no item', () => {
-    const events = open()
-    const event = events.find((e) => e.kind === 'perk')
-    if (event?.kind !== 'perk') throw new Error('the room offered no perk')
-    expect(event.choices).toHaveLength(3)
-    expect(new Set(event.choices).size).toBe(3)
-    expect(events.some((e) => e.kind === 'chest')).toBe(false)
+  it('holds a perk item over the open box, like any other item a chest holds', () => {
+    const { world, target, events } = open()
+    const chest = events.find((e) => e.kind === 'chest')
+    if (chest?.kind !== 'chest') throw new Error('the chest did not open')
+    expect(chest.items.map((i) => i.def.id)).toEqual(['perk'])
+    expect(world.pickups.filter((p) => p.def.id === 'perk' && p.chest === target.id)).toHaveLength(
+      1,
+    )
   })
 
-  it('offers a perk only for a weapon the player holds', () => {
-    const event = open().find((e) => e.kind === 'perk')
-    if (event?.kind !== 'perk') throw new Error('the room offered no perk')
-    for (const id of event.choices)
-      expect(['saltshaker', 'saltsaw']).toContain(PERK_BY_ID.get(id)!.weapon)
+  it('has nothing in the level that is a perk before the room is cleared', () => {
+    expect(open().before).toBe(0)
+  })
+
+  it('gives no perk until the item is picked up, and the item waits however long that takes', () => {
+    const { world, target } = open()
+    const item = world.pickups.find((p) => p.def.id === 'perk')!
+    for (let i = 0; i < 600; i++) advance(world, NONE)
+    expect(item.taken).toBe(false)
+    expect(world.arsenal.perks.size).toBe(0)
+    // Out of the room and back again.
+    const home = middleOf(world, world.level.plan!.rooms[world.level.plan!.start])
+    world.player.x = home.x
+    world.player.z = home.z
+    for (let i = 0; i < 60; i++) advance(world, NONE)
+    expect(item.taken).toBe(false)
+    world.player.x = target.chest!.x + 0.5
+    world.player.z = target.chest!.z + 0.5
+    advance(world, NONE)
+    expect(item.taken).toBe(true)
+    expect(world.arsenal.perks.size).toBe(1)
   })
 
   it('pays an ordinary chest when every perk on offer is already held', () => {
-    const events = open((world) => {
+    const { events } = open((world) => {
       for (const perk of PERKS) world.arsenal.perks.add(perk.id)
     })
-    expect(events.some((e) => e.kind === 'perk')).toBe(false)
-    expect(events.some((e) => e.kind === 'chest')).toBe(true)
+    const chest = events.find((e) => e.kind === 'chest')
+    if (chest?.kind !== 'chest') throw new Error('the chest did not open')
+    expect(chest.items.some((i) => i.def.id === 'perk')).toBe(false)
   })
 })
 

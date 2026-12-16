@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { createChoice, DRIFT_STEP, idForKey, litId, moveLight, steer } from './perkchoice.ts'
+import {
+  createChoice,
+  DRIFT_STEP,
+  idForKey,
+  litId,
+  moveLight,
+  READ_BEAT,
+  readable,
+  steer,
+  stepChoice,
+  stillOffered,
+} from './perkchoice.ts'
 import {
   body,
   CARD_GAP,
@@ -64,8 +75,29 @@ describe('the perk choice', () => {
     expect(litId(c)).toBe('rocksalt')
   })
 
-  it('starts unarmed, so the fire button held for the last kill takes nothing', () => {
-    expect(choice().armed).toBe(false)
+  it('takes no key and no click during the reading beat, even with the button up', () => {
+    const c = choice()
+    stepChoice(c, READ_BEAT / 2, false)
+    expect(readable(c)).toBe(false)
+    expect(c.armed).toBe(false)
+  })
+
+  it('arms the click only once the beat is over and the button is up', () => {
+    const c = choice()
+    stepChoice(c, READ_BEAT * 2, true)
+    expect(readable(c)).toBe(true)
+    expect(c.armed).toBe(false)
+    stepChoice(c, 1 / 60, false)
+    expect(c.armed).toBe(true)
+  })
+
+  it('offers a second chest’s perks again, without what the first took or what clashes', () => {
+    const owned = new Set(['saltshaker', 'saltsaw'])
+    const drawn = ['threehole', 'looselid', 'chilli']
+    expect(stillOffered(drawn, owned, new Set(['threehole']), () => 0)).toEqual(['chilli'])
+    const fresh = stillOffered(['threehole'], owned, new Set(['threehole']), () => 0)
+    expect(fresh).not.toContain('threehole')
+    expect(fresh.length).toBeGreaterThan(0)
   })
 
   it('cannot be opened with nothing to choose', () => {

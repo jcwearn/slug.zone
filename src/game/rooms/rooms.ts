@@ -5,7 +5,7 @@ import { ITEMS } from '../pickups/definitions.ts'
 import type { Pickup } from '../pickups/pickups.ts'
 import type { PlayerHealth } from '../player/health.ts'
 import type { Arsenal } from '../weapons/arsenal.ts'
-import { offer } from '../weapons/perks.ts'
+import { available } from '../weapons/perks.ts'
 import { dropGate, liftGate, type Door } from '../world/doors.ts'
 import type { Level } from '../world/level.ts'
 import type { Reward, Spot } from '../world/types.ts'
@@ -116,8 +116,6 @@ export type RoomEvent =
   | { kind: 'clear'; room: number }
   /** A chest has opened and these items now hover over it, already in `pickups`. */
   | { kind: 'chest'; room: number; items: Pickup[]; facing: Spot }
-  /** A perk chest has opened: the player is to take one of these, by id. */
-  | { kind: 'perk'; room: number; choices: string[]; facing: Spot }
 
 export interface RoomsContext {
   enemies: Enemy[]
@@ -366,6 +364,8 @@ export const useful = (id: string, health: PlayerHealth, arsenal: Arsenal): bool
       return health.armour < health.armourMax
     case 'ammo':
       return arsenal.ammo[effect.ammo] < arsenal.ammoMax[effect.ammo]
+    case 'perk':
+      return available(arsenal.owned, arsenal.perks).length > 0
     case 'weapon':
       return (
         !arsenal.owned.has(effect.weapon) ||
@@ -445,14 +445,12 @@ function openChest(rooms: Rooms, room: number, ctx: RoomsContext, events: RoomEv
   const spec = plan.rooms[room]
   if (rooms.opened[room] || !spec.chest || !spec.reward) return
   rooms.opened[room] = true
-  if (spec.reward === 'perk') {
-    const choices = offer(ctx.arsenal.owned, ctx.arsenal.perks, ctx.rng).map((p) => p.id)
-    if (choices.length > 0) {
-      events.push({ kind: 'perk', room, choices, facing: chestFacing(spec.chest, ctx.player) })
-      return
-    }
-  }
-  const ids = payout(spec.reward, plan.weapons, rooms.weaponsPaid, ctx.health, ctx.arsenal)
+  // A perk chest holds a perk item like any other chest holds its items, and the choice comes
+  // up only when it is picked up. With nothing left to offer it pays as a weapon chest does.
+  const ids =
+    spec.reward === 'perk' && useful('perk', ctx.health, ctx.arsenal)
+      ? ['perk']
+      : payout(spec.reward, plan.weapons, rooms.weaponsPaid, ctx.health, ctx.arsenal)
   if (ids.length === 1 && ITEMS[ids[0]].effect.kind === 'weapon') rooms.weaponsPaid++
   const facing = chestFacing(spec.chest, ctx.player)
   const spots = chestSpots(facing, ids.length, rooms.level.cellSize)

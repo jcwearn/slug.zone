@@ -104,7 +104,7 @@ export function landBlocks(
     const went = piece ? pieceOf(weapon) : weapon
     explode(went, level, x, z, enemies, rng)
     if (!piece && weapon.mods.crumble > 0) {
-      blocks.crumble(weapon, contact, weapon.mods.crumble, weapon.damage * PIECE_SHARE, rng)
+      blocks.crumble(weapon, contact, weapon.mods.crumble, rng)
     }
     const hurt = blastDamage(went, level, x, z, thrower.x, thrower.z, thrower.radius)
     if (!weapon.mods.jump || hurt <= 0)

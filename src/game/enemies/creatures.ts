@@ -57,6 +57,8 @@ export type CreatureEvent =
   | { kind: 'tell'; tell: Tell; enemy: Enemy; told?: Enemy[] }
   /** Brine has just finished it. */
   | { kind: 'shrivel'; enemy: Enemy }
+  /** Died during its own step without brine or a shot: a burn, or the wall a shove met. */
+  | { kind: 'perish'; enemy: Enemy }
   /** What cost the player health, and where from: the creature's own spot. */
   | { kind: 'hurt'; died: boolean; amount: number; x: number; z: number }
   /** A newcomer, for the caller to add to `enemies` before the next tick. */
@@ -102,6 +104,8 @@ export function updateCreatures(world: CreatureWorld, dt: number): CreatureEvent
     // Alive before its own step and brined after means the brine finished it.
     if (wasAlive && !wasShrivelled && shrivelled(enemy.mind)) {
       events.push({ kind: 'shrivel', enemy })
+    } else if (wasAlive && !isAlive(enemy.mind)) {
+      events.push({ kind: 'perish', enemy })
     }
     if (enemy.tell) {
       if (enemy.tell === 'chitter') enemy.chatterTime = TELL_SECONDS

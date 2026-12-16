@@ -12,6 +12,7 @@ import { ITEMS } from './definitions.ts'
 import e1m3 from '../world/levels/e1m3.ts'
 import { createHealth } from '../player/health.ts'
 import { createArsenal, tickArsenal, type Arsenal } from '../weapons/arsenal.ts'
+import { available, PERKS } from '../weapons/perks.ts'
 import { PLAYER_RADIUS } from '../engine/collision.ts'
 import { parseLevel } from '../world/level.ts'
 import type { LevelSource } from '../world/types.ts'
@@ -52,6 +53,31 @@ describe('collect', () => {
     into.health.hp = 90
     expect(collect(ITEMS.health, into).taken).toBe(true)
     expect(into.health.hp).toBe(100)
+  })
+
+  it('a perk item asks for the choice and gives nothing itself', () => {
+    const into = target()
+    const result = collect(ITEMS.perk, into)
+    expect(result.taken).toBe(true)
+    expect(result.perk).toBe(true)
+    expect(into.health.armour).toBe(0)
+  })
+
+  it('a perk item is salt plate once every perk on offer is held', () => {
+    const into = target()
+    for (const perk of PERKS) into.arsenal.perks.add(perk.id)
+    expect(available(into.arsenal.owned, into.arsenal.perks)).toEqual([])
+    const result = collect(ITEMS.perk, into)
+    expect(result.perk).toBeUndefined()
+    expect(result.taken).toBe(true)
+    expect(into.health.armour).toBe(15)
+  })
+
+  it('a perk item with nothing to give is left where it lies', () => {
+    const into = target()
+    for (const perk of PERKS) into.arsenal.perks.add(perk.id)
+    into.health.armour = into.health.armourMax
+    expect(collect(ITEMS.perk, into).taken).toBe(false)
   })
 
   it('refuses armour at the cap and takes it below', () => {
@@ -155,7 +181,8 @@ describe('collect', () => {
     const into = target()
     for (const def of Object.values(ITEMS)) {
       const result = collect(def, { ...into, health: createHealth(), arsenal: createArsenal() })
-      if (result.taken) expect(result.message).not.toBe('')
+      // The choice of perks is what answers a perk item, so it has no line of its own.
+      if (result.taken && !result.perk) expect(result.message).not.toBe('')
     }
   })
 })

@@ -15,15 +15,10 @@ export interface EpisodeOptions {
   seed: number
   /** Whether it takes a perk at each chest. */
   perks: boolean
-  /** Health the player has in full, to make a run one the bot can lose. */
-  hpMax?: number
 }
 
 export interface Episode {
-  /** Levels finished, up to the number in the episode. */
-  levels: number
   finished: boolean
-  perks: string[]
 }
 
 /**
@@ -31,10 +26,9 @@ export interface Episode {
  * floor the run's seed draws, as in the game; what each level leaves the player
  * with is `carryInto`'s, which is what keeps perks until death.
  */
-export function playEpisode({ seed, perks, hpMax }: EpisodeOptions): Episode {
+export function playEpisode({ seed, perks }: EpisodeOptions): Episode {
   const run = createRun(1, seed)
   let carried: { health: PlayerHealth; arsenal: Arsenal } | null = null
-  let levels = 0
   for (let index = 0; index < LEVELS.length; index++) {
     const world = createSim(parseLevel(levelFor(run, index)), levelSeed(run, index))
     world.takesPerks = perks
@@ -43,17 +37,12 @@ export function playEpisode({ seed, perks, hpMax }: EpisodeOptions): Episode {
       world.arsenal = carried.arsenal
       carryInto(world.health, world.arsenal, world.keys)
     } else {
-      if (hpMax !== undefined) {
-        world.health.hpMax = hpMax
-        world.health.hp = hpMax
-      }
       // The sim's own armed start is for a level played alone; a run arrives by its own route.
+      arm(world, false)
     }
-    if (!carried) arm(world, false)
     const ending = play(world, createTester('bot'), TIME_LIMIT)
-    if (ending !== 'exit') return { levels, finished: false, perks: [...world.arsenal.perks] }
-    levels++
+    if (ending !== 'exit') return { finished: false }
     carried = { health: world.health, arsenal: world.arsenal }
   }
-  return { levels, finished: true, perks: [...(carried?.arsenal.perks ?? [])] }
+  return { finished: true }
 }

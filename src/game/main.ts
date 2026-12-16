@@ -12,7 +12,6 @@ import {
   chestsTotal,
   clearedCells,
   comingTotal,
-  countsChest,
   countsItem,
   creaturesLeft,
   exitCleared,
@@ -39,6 +38,9 @@ import { Reveal } from './world/reveal.ts'
 import { atExit, createSession, finishLevel, tickRun } from './session.ts'
 import {
   createChoice,
+  readable,
+  stepChoice,
+  stillOffered,
   idForKey,
   litId,
   moveLight,
@@ -89,7 +91,7 @@ import {
 } from './weapons/arsenal.ts'
 import { bounce } from './weapons/bounce.ts'
 import { refundFor, spillFor, spreadRot } from './weapons/perkfx.ts'
-import { PERK_BY_ID } from './weapons/perks.ts'
+import { PERK_BY_ID, offer } from './weapons/perks.ts'
 import { Puddles, PuddleViews } from './weapons/puddles.ts'
 import type { WeaponDef } from './weapons/types.ts'
 import {
@@ -231,6 +233,8 @@ setMusicVolume(settings.musicVolume)
 let tally: Tally | null = null
 /** A perk chest is open and its three perks are on screen: nothing else moves. */
 let choice: PerkChoice | null = null
+/** Perk chests opened while one choice is still up: each is put once the one before is taken. */
+const choiceQueue: PerkChoice[] = []
 /** The last level is behind the player: the win screen is up. */
 let won = false
 /**
@@ -389,11 +393,23 @@ function roomsContext() {
 /** The player has picked one of the three: it is theirs until they die. */
 function takePerk(id: string): void {
   if (!choice || !givePerk(arsenal, id)) return
-  if (world.rooms && countsChest(world.rooms, choice.room)) session.items++
   say(PERK_BY_ID.get(id)!.name.toUpperCase(), 'pickup')
   playPickup()
-  choice = null
-  screen.showPerks(null)
+  choice = choiceQueue.shift() ?? null
+  if (choice) choice.ids = stillOffered(choice.ids, arsenal.owned, arsenal.perks, rng)
+  screen.showPerks(choice)
+}
+
+/** The perk item is in hand: the game stops on a choice of three. */
+function putChoice(): void {
+  const ids = offer(arsenal.owned, arsenal.perks, rng).map((p) => p.id)
+  const next = createChoice(0, ids)
+  if (choice) choiceQueue.push(next)
+  else choice = next
+  // Anything pressed on the way here belongs to the walk, not the choice.
+  input.consumeSlots()
+  input.consumeWheel()
+  input.consumeLook()
 }
 
 /** Rooms report what happened; the sounds, bubbles, newcomers and chest pictures are drawn here. */
@@ -410,14 +426,6 @@ function handleRooms(events: RoomEvent[]): void {
     } else if (event.kind === 'clear') {
       say('ROOM CLEAR', 'good')
       playDoor()
-    } else if (event.kind === 'perk') {
-      world.chestViews.open(event.room, event.facing)
-      choice = createChoice(event.room, event.choices)
-      // Anything pressed on the way here belongs to the fight, not the choice.
-      input.consumeSlots()
-      input.consumeWheel()
-      input.consumeLook()
-      playSecret()
     } else {
       syncPickupViews(world, view.scene)
       world.chestViews.open(event.room, event.facing)
@@ -490,6 +498,7 @@ function beginLevel(): void {
   resetSession()
   tally = null
   choice = null
+  choiceQueue.length = 0
   after = null
   screen.hideTally()
 }
@@ -506,6 +515,7 @@ function newRun(): void {
   run = createRun(run.number + 1, runSeed())
   won = false
   choice = null
+  choiceQueue.length = 0
   Object.assign(health, createHealth())
   Object.assign(arsenal, createArsenal())
   keys.clear()
@@ -713,6 +723,18 @@ function shootPellet(angleOffset: number): PelletHit | null {
           shield,
         }
       }
+      // Missed again: its second burst is where it landed, on that face.
+      tracers.emitImpact(
+        second.end.x,
+        second.end.y,
+        second.end.z,
+        second.normal.x,
+        second.normal.z,
+        rng,
+        def.grain,
+      )
+      playImpact()
+      return null
     }
   }
 
@@ -940,6 +962,8 @@ if (import.meta.env.DEV && playtest) {
     keys,
     engaged: input.isEngaged,
     rooms: world.rooms,
+    choice,
+    perks: [...arsenal.perks],
   }))
 }
 
@@ -957,13 +981,13 @@ new Loop({
     // Death stays up over a released mouse: it is what the next click answers.
     const gate = health.dead ? 'death' : won ? 'win' : input.isEngaged ? null : 'title'
     screen.showGate(gate, dt, gate === 'death' || gate === 'win' ? runSummary() : null)
-    viewmodel.showInPlay(gate === null && !tally)
+    viewmodel.showInPlay(gate === null && !tally && !choice)
     if (!input.isEngaged) return setSawMotor(null)
 
     // One tick behind whatever changed it, so no other path has to remember to.
     cueMusic()
 
-    if (health.dead || tally) setSawMotor(null)
+    if (health.dead || tally || choice) setSawMotor(null)
 
     if (health.dead) {
       session.phase = 'dead'
@@ -1013,9 +1037,9 @@ new Loop({
     }
 
     if (choice) {
-      if (!input.isDown('fire')) choice.armed = true
+      stepChoice(choice, dt, input.isDown('fire'))
       for (const slot of input.consumeSlots()) {
-        const id = choice ? idForKey(choice, slot) : null
+        const id = choice && readable(choice) ? idForKey(choice, slot) : null
         if (id) takePerk(id)
       }
       if (choice) {
@@ -1106,9 +1130,10 @@ new Loop({
       if (!result.taken) continue
       item.taken = true
       if (countsItem(world.rooms, item)) session.items++
-      say(result.message, 'pickup')
+      if (result.message) say(result.message, 'pickup')
       if (item.def.effect.kind === 'key') playKeyPickup()
       else playPickup()
+      if (result.perk) putChoice()
     }
 
     // Use, before the exit check: a door opened on the tick you step onto the
@@ -1237,6 +1262,8 @@ new Loop({
         showHit({ amount: event.amount, x: event.x, z: event.z }, event.died)
       } else if (event.kind === 'shrivel') {
         playShrivel(rng())
+      } else if (event.kind === 'perish') {
+        if (!event.enemy.def.deathBurst) playSquelch(rng())
       } else if (event.kind === 'alert') {
         playAlert(rng())
       } else if (event.kind === 'call') {
@@ -1283,7 +1310,12 @@ new Loop({
 
     // A wisp every fourth tick off anything still brined, corpses excepted.
     for (const { enemy } of world.live) {
-      if (enemy.mind.brine <= 0 || !isAlive(enemy.mind) || ++sizzleTick % 4 !== 0) continue
+      if (
+        (enemy.mind.brine <= 0 && enemy.mind.burn <= 0) ||
+        !isAlive(enemy.mind) ||
+        ++sizzleTick % 4 !== 0
+      )
+        continue
       const spread = enemy.def.radius * world.s
       tracers.emitSizzle(
         enemy.x * world.s + (rng() - 0.5) * spread * 1.6,

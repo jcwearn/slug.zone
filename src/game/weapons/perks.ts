@@ -82,9 +82,9 @@ export const PERKS: Perk[] = [
     id: 'oiledcrank',
     weapon: 'grinder',
     name: 'Oiled crank',
-    text: ['FIRES HALF AGAIN', 'AS FAST'],
+    text: ['FIRES HALF AGAIN AS FAST', 'WITH FIVE GRAINS IN A', 'WIDER SPRAY'],
     mark: 'O',
-    over: { cooldown: 0.7167 },
+    over: { cooldown: 0.5333, pellets: 5, spread: 0.2 },
   },
   {
     id: 'wallslam',
@@ -100,9 +100,9 @@ export const PERKS: Perk[] = [
     id: 'finenozzle',
     weapon: 'sprinkler',
     name: 'Fine nozzle',
-    text: ['NO SPIN-UP', 'THE STREAM STAYS NARROW'],
+    text: ['NO SPIN-UP', 'THE STREAM STAYS NARROW', 'EACH GRAIN HITS LIGHTER'],
     mark: 'F',
-    over: { bloom: null, spinUp: 0.12 },
+    over: { bloom: null, spinUp: 0, damage: 4 },
   },
   {
     id: 'topup',

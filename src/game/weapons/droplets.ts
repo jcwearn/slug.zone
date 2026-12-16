@@ -247,7 +247,7 @@ export class Droplets {
    * from it, each going off where it lands. They fly in a ring from a random
    * start, so the three do not always fan out the same way.
    */
-  crumble(def: WeaponDef, at: Point, count: number, damage: number, rng: () => number): void {
+  crumble(def: WeaponDef, at: Point, count: number, rng: () => number): void {
     const { gravity } = def.lob!
     const turn = rng() * Math.PI * 2
     for (let i = 0; i < count; i++) {
@@ -262,7 +262,7 @@ export class Droplets {
       piece.vz = Math.sin(heading) * PIECE_SPEED
       piece.vy = PIECE_LIFT
       piece.gravity = gravity
-      piece.damage = damage
+      piece.damage = def.damage
       piece.life = LOB_LIFE
       piece.piece = true
     }

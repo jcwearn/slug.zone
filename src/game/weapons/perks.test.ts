@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { mulberry32 } from '../engine/math.ts'
 import { parseLevel } from '../world/level.ts'
 import e1m1 from '../world/levels/e1m1.ts'
-import { ignite } from '../enemies/fsm.ts'
+import { ignite, isAlive } from '../enemies/fsm.ts'
 import { ENEMIES, NESTS } from '../enemies/definitions.ts'
 import { spawnEnemy, type Enemy } from '../enemies/enemy.ts'
 import { advance, buildSim, shoot, STEP, type SimWorld } from '../sim/world.ts'
@@ -270,9 +270,18 @@ describe('Salt Grinder perks', () => {
   })
 
   it('Oiled crank: fires more often than the plain crank', () => {
-    const plain = shotsIn([], 'grinder', 4)
-    const oiled = shotsIn(['oiledcrank'], 'grinder', 4)
-    expect(oiled / plain).toBeGreaterThan(1.05)
+    const plain = shotsIn([], 'grinder', 12)
+    const oiled = shotsIn(['oiledcrank'], 'grinder', 12)
+    // The card says half again as fast.
+    expect(oiled / plain).toBeGreaterThan(1.4)
+    expect(oiled / plain).toBeLessThan(1.6)
+  })
+
+  it('Oiled crank: pays for it with fewer grains a shot, so one shot does less', () => {
+    const arsenal = createArsenal()
+    arsenal.owned.add('grinder')
+    givePerk(arsenal, 'oiledcrank')
+    expect(weaponOf(arsenal, 'grinder').pellets).toBeLessThan(WEAPONS.grinder.pellets)
   })
 
   it('Wall slam: a creature knocked into a wall takes damage, and not without the perk', () => {
@@ -311,19 +320,22 @@ describe('Sprinkler perks', () => {
       }
       return Infinity
     }
-    expect(spinTime(['finenozzle'])).toBeLessThan(spinTime([]))
+    expect(spinTime(['finenozzle'])).toBe(0)
+    expect(spinTime([])).toBeGreaterThan(0)
+    expect(definition(sprinkler(['finenozzle'])).damage).toBeLessThan(WEAPONS.sprinkler.damage)
     expect(definition(sprinkler(['finenozzle'])).bloom).toBeNull()
   })
 
   it('Fan spray: three streams side by side that cost three grains between them', () => {
     const arsenal = sprinkler(['finenozzle', 'fanspray'])
-    for (let i = 0; i < 20 && arsenal.pulled === false; i++) tickArsenal(arsenal, STEP)
+    let before = arsenal.ammo.fine
     let shot = fire(arsenal, mulberry32(1))
-    for (let i = 0; i < 20 && !shot.fired; i++) {
+    for (let i = 0; i < 40 && !shot.fired; i++) {
       tickArsenal(arsenal, STEP)
+      before = arsenal.ammo.fine
       shot = fire(arsenal, mulberry32(1))
     }
-    const before = arsenal.ammo.fine + 3
+    expect(shot.fired).toBe(true)
     expect(shot.angles).toHaveLength(3)
     expect(shot.angles![0]).toBeLessThan(shot.angles![1])
     expect(shot.angles![1]).toBeLessThan(shot.angles![2])
@@ -510,5 +522,20 @@ describe('Salt saw perks', () => {
     const settled = grub.mind.hp
     run(world, 1)
     expect(grub.mind.hp, 'it stops burning after two seconds').toBe(settled)
+  })
+
+  it('Chilli oil: a creature the burn kills is announced as perishing, so it dies with a sound', () => {
+    const grub = spawnEnemy('grub', 10.5, 8.5)
+    grub.mind.asleep = true
+    grub.mind.hp = 3
+    const world = armed('saltsaw', ['chilli'], [grub])
+    const kinds: string[] = []
+    world.watch = (phase, events) => {
+      if (phase === 'thought') kinds.push(...events.map((e) => e.kind))
+    }
+    ignite(grub.mind, 2)
+    run(world, 1)
+    expect(isAlive(grub.mind)).toBe(false)
+    expect(kinds.filter((k) => k === 'perish')).toHaveLength(1)
   })
 })

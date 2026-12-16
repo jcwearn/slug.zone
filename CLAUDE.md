@@ -279,14 +279,19 @@ burn that costs health and nothing else, so a lit Slimebloat still bursts).
 replaces; `givePerk` refuses what is not on offer.
 
 **Perk chests are rooms, and nothing outside them says so.** The generator marks
-the farthest side room and the exit room `reward: 'perk'`; `openChest` turns that
-into a `perk` room event of up to three choices (`offer`: weapons held, perks not
-held, Three-hole lid and Loose lid excluding each other), or an ordinary payout
-when nothing is left to offer. The door and the map look the same whatever a room
-pays. The choice stops the game (`state === 'choice'` in main.ts): 1-3 take one,
+the farthest side room and the exit room `reward: 'perk'`; `openChest` opens such a
+chest like any other and puts one `perk` item over the box (`ITEMS.perk`, a brass
+medal self-lit so it reads across a room), or an ordinary payout when no perk is
+left to offer. Clearing the room never starts a choice and the item stays until
+taken, however often the player leaves and returns. Picking it up (`collect` sets
+`perk`) draws `offer` (weapons held, perks not held, Three-hole lid and Loose lid
+excluding each other); with nothing on offer by then it is a salt plate. The door
+and the map look the same whatever a room pays. The choice stops the game (the module-level `choice` in main.ts, which the update loop checks; it also silences the saw's motor and hides the held weapon): 1-3 take one,
 the wheel or the mouse sideways moves the light, the click takes the lit one. The
-click is `armed` only once the button has been up, or the fire button held for the
-last kill takes a perk unseen. The scripted players take a random offered perk from
+cards take no key and no click for `READ_BEAT` seconds, and a click is `armed` only
+once the button has then been up, or the fire button held for the last kill takes a
+perk unseen. Chests opened while a choice is up queue behind it, and `stillOffered`
+redraws the next one once the first is taken, since it may now repeat or clash. The scripted players take a random offered perk from
 the world's own stream, or none when `takesPerks` is off, which is how
 `perkruns.test.ts` plays the same floors with and without. The bar's empty
 keycard slots show the perk marks of the weapon in hand, because level one has no
@@ -294,15 +299,18 @@ keycards; the hand-built levels still do, and a card takes its slot first.
 
 **The perk numbers are held by the duel matrix, not by the lab that proposed them.**
 `playthrough.test.ts` fights each perk's weapon again with the perk on and asks
-that every weapon still wins somewhere and none beats another everywhere. Four of
-the lab's numbers broke it by taking another weapon's only win: Three-hole lid,
-Rock salt, Oiled crank and Fine nozzle each beat the Salt Shaker's kill of a Grub
-from 12 cells, which is a hair's width ahead, and Long bar tied the Sprinkler's
-swarm. Chilli oil as brine stopped a Slimebloat's fuse, so it is a burn instead.
-Salt jump takes the Ice Melter's Slimebloat and the Sprinkler's swarm at 3 cells
-whatever its numbers, because being unhurt is the perk, so the perk matrix also
-fights the swarm at 6 and the Slimebloat at 2, the two the plan names as theirs. A
-change to a base weapon moves the same hair; run that file first.
+that every weapon still wins somewhere and none beats another everywhere. Several of
+the lab's numbers broke it by taking another weapon's only win: Rock salt and Fine
+nozzle beat the Salt Shaker's kill of a Grub from 12 cells, which is a hair's width
+ahead; Three-hole lid and Oiled crank took the Sprinkler's swarm; and Long bar
+tied the Sprinkler's swarm. Oiled crank and Fine nozzle keep their cards' full
+effect (half again as fast, no spin-up) and pay for it in the shot: five grains in
+a wider spray, and 4 damage a grain against 5. Chilli oil as brine stopped a
+Slimebloat's fuse, so it is a burn instead. Salt jump takes the Ice Melter's
+Slimebloat and the Sprinkler's swarm at 3 cells whatever its numbers, because
+being unhurt is the perk, so the perk matrix also fights the swarm at 6 and the
+Slimebloat at 2, the two the plan names as theirs: with Salt jump those two are
+held there, at 6 and 2 cells, and no closer. A change to a base weapon moves the same hair; run that file first.
 
 **A weapon's cooldown is compared against an epsilon.** 0.05 s is three ticks,
 and three subtractions of 1/60 leave a positive residue, which made the Ice

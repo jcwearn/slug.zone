@@ -8,7 +8,6 @@ import {
   blockedBy,
   chestsTotal,
   comingTotal,
-  countsChest,
   countsItem,
   createRooms,
   exitCleared,
@@ -37,6 +36,7 @@ import {
   type Arsenal,
 } from '../weapons/arsenal.ts'
 import { bounce } from '../weapons/bounce.ts'
+import { offer } from '../weapons/perks.ts'
 import { refundFor, spillFor, spreadRot } from '../weapons/perkfx.ts'
 import { Puddles } from '../weapons/puddles.ts'
 import type { WeaponDef } from '../weapons/types.ts'
@@ -327,11 +327,11 @@ export function closeIn(world: SimWorld, target: Enemy, held?: Set<Action>): { c
  * A scripted player takes one of the three perks a chest offers, at random,
  * from the world's own stream: it has no preference of its own to measure.
  */
-function chooseAtRandom(world: SimWorld, event: Extract<RoomEvent, { kind: 'perk' }>): void {
+function chooseAtRandom(world: SimWorld): void {
   if (!world.takesPerks) return
-  const id = event.choices[Math.floor(world.rng() * event.choices.length)]
-  if (!givePerk(world.arsenal, id)) return
-  if (world.rooms && countsChest(world.rooms, event.room)) world.session.items++
+  const choices = offer(world.arsenal.owned, world.arsenal.perks, world.rng)
+  if (choices.length === 0) return
+  givePerk(world.arsenal, choices[Math.floor(world.rng() * choices.length)].id)
 }
 
 /** What the rooms read of the world. */
@@ -383,8 +383,10 @@ export function advance(world: SimWorld, held: ReadonlySet<Action>): Tick {
 
   let picked = false
   for (const item of pickupsTouching(world.pickups, player.x, player.z, PLAYER_RADIUS)) {
-    if (!collect(item.def, { health, arsenal, keys }).taken) continue
+    const result = collect(item.def, { health, arsenal, keys })
+    if (!result.taken) continue
     item.taken = true
+    if (result.perk) chooseAtRandom(world)
     if (countsItem(world.rooms, item)) session.items++
     picked = true
   }
@@ -446,7 +448,6 @@ export function advance(world: SimWorld, held: ReadonlySet<Action>): Tick {
   const roomEvents = world.rooms ? tickRooms(world.rooms, roomsContext(world), STEP) : []
   for (const event of roomEvents) {
     if (event.kind === 'spawn') enemies.push(event.enemy)
-    if (event.kind === 'perk') chooseAtRandom(world, event)
   }
   world.roomEvents = roomEvents
   world.watch?.('thought', events)
