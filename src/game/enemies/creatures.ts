@@ -42,6 +42,8 @@ export interface CreatureWorld {
   rng: () => number
   /** The level's ambushes and the cards that may trip them. */
   ambush?: { list: Ambush[]; keys: ReadonlySet<string> }
+  /** Whether a clutch may hatch now. Without it every one hatches for a player it can see. */
+  hatching?: (nest: Enemy) => boolean
 }
 
 export type CreatureEvent =
@@ -187,6 +189,7 @@ export function updateCreatures(world: CreatureWorld, dt: number): CreatureEvent
 
   const arrivals: Enemy[] = []
   for (const enemy of enemies) {
+    if (world.hatching && !world.hatching(enemy)) continue
     const children = hatch(enemy, level, enemies, player, rng, dt)
     // A nest hatches in silence; a mother is seen and heard laying.
     if (children.length > 0 && !enemy.def.rooted) {

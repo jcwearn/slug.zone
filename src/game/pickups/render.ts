@@ -24,6 +24,8 @@ const SWAY_SPEED = 1.3
 /** Glow and shaft sizes, in world units. */
 const GLOW_SIZE = 2
 const GLOW_LIFT = 0.02
+/** How far above the floor an opened chest holds what it paid, so the lowest point of a bob is clear of the box's rim. */
+export const CHEST_HOVER = 1.15
 const SHAFT_WIDTH = 0.8
 const SHAFT_HEIGHT = 2.6
 
@@ -154,6 +156,9 @@ export function posePickup(
 
   // Sizes in world units, so a tall item does not throw a bigger light.
   view.glow.scale.setScalar(GLOW_SIZE / scale)
+  // Under a hovering item the floor disc would show as a coloured wedge across the open box.
+  view.glow.visible = pickup.chest === undefined
+  const plinth = pickup.chest === undefined ? 0 : CHEST_HOVER
   view.glow.position.y = GLOW_LIFT / scale
   view.shaft?.scale.set(SHAFT_WIDTH / scale, SHAFT_HEIGHT / scale, SHAFT_WIDTH / scale)
 
@@ -164,5 +169,6 @@ export function posePickup(
   // Shifted sine, so the trough of the bob is the resting height rather than
   // half a bob below it. A centred sine sinks every item into the floor for
   // half of every cycle.
-  view.body.position.y = view.restY + (Math.sin(age * BOB_SPEED) * 0.5 + 0.5) * BOB_HEIGHT
+  view.body.position.y =
+    view.restY + plinth / scale + (Math.sin(age * BOB_SPEED) * 0.5 + 0.5) * BOB_HEIGHT
 }

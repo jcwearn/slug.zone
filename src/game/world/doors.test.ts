@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   buildDoors,
   doorAt,
+  dropGate,
+  liftGate,
   OPEN_TIME,
   PASSABLE_AT,
   resetDoors,
@@ -420,5 +422,59 @@ describe('useHint', () => {
         if (hint.kind === 'locked') expect(acted, `z=${z} from x=${from}`).toBe('locked')
       }
     }
+  })
+})
+
+describe('a gate', () => {
+  const plain = (doors: ReturnType<typeof buildDoors>) => doors.find((d) => !d.key && !d.secret)!
+
+  it('brings an open door down, and raises it again when lifted', () => {
+    const { level, doors } = world()
+    const door = plain(doors)
+    tryOpen(doors, door.x, door.z, new Set())
+    openFully(level, doors)
+
+    dropGate(door)
+    for (let t = 0; t < OPEN_TIME * 2; t += STEP) tickDoors(doors, level, STEP)
+    expect(door.openness).toBe(0)
+    expect(door.phase).toBe('closed')
+
+    liftGate(door)
+    for (let t = 0; t < OPEN_TIME * 2; t += STEP) tickDoors(doors, level, STEP)
+    expect(door.openness).toBe(1)
+  })
+
+  it('refuses use while it holds, even on a door that opens freely', () => {
+    const { doors } = world()
+    const door = plain(doors)
+    dropGate(door)
+    expect(tryOpen(doors, door.x, door.z, new Set()).outcome).toBe('gated')
+    expect(door.phase).toBe('closed')
+  })
+
+  it('leaves a door that was shut when it dropped shut when it lifts', () => {
+    const { level, doors } = world()
+    const door = plain(doors)
+    dropGate(door)
+    liftGate(door)
+    tickDoors(doors, level, OPEN_TIME)
+    expect(door.openness).toBe(0)
+  })
+
+  it('stops coming down while something stands in the doorway', () => {
+    const { level, doors } = world()
+    const door = plain(doors)
+    tryOpen(doors, door.x, door.z, new Set())
+    openFully(level, doors)
+    dropGate(door)
+    tickDoors(doors, level, OPEN_TIME / 2)
+    const halfway = door.openness
+    expect(halfway).toBeGreaterThan(0)
+    expect(halfway).toBeLessThan(1)
+
+    tickDoors(doors, level, OPEN_TIME, () => true)
+    expect(door.openness).toBe(halfway)
+    tickDoors(doors, level, OPEN_TIME)
+    expect(door.openness).toBe(0)
   })
 })

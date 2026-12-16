@@ -1,4 +1,7 @@
 import * as THREE from 'three'
+import { createRooms, type Rooms } from '../rooms/rooms.ts'
+import { postingOf } from '../rooms/posting.ts'
+import { ChestViews, DrainViews } from '../rooms/views.ts'
 import { spawnEnemy, type Enemy } from '../enemies/enemy.ts'
 import { createAmbushes, type Ambush } from '../enemies/spawner.ts'
 import { buildEnemyView, disposeEnemyView, type EnemyView } from '../enemies/render.ts'
@@ -51,6 +54,10 @@ export interface World {
   doors: Door[]
   doorViews: DoorViews
   exitViews: ExitViews
+  /** The rooms of a generated floor, or null on a hand-built level. */
+  rooms: Rooms | null
+  chestViews: ChestViews
+  drainViews: DrainViews
   pickups: Pickup[]
   /** Parallel to `pickups` by index, built here so the two cannot drift. */
   pickupViews: PickupView[]
@@ -82,6 +89,12 @@ export function loadWorld(level: Level, scene: THREE.Scene, seed: number): World
   const exitViews = new ExitViews(level)
   scene.add(exitViews.group)
 
+  const rooms = createRooms(level)
+  const chestViews = new ChestViews(level)
+  scene.add(chestViews.group)
+  const drainViews = new DrainViews(level)
+  scene.add(drainViews.group)
+
   const pickups = createPickups(level)
   const pickupViews = pickups.map((pickup) => {
     const view = buildPickupView(pickup.def)
@@ -99,6 +112,9 @@ export function loadWorld(level: Level, scene: THREE.Scene, seed: number): World
     doors,
     doorViews,
     exitViews,
+    rooms,
+    chestViews,
+    drainViews,
     pickups,
     pickupViews,
     live: [],
@@ -108,6 +124,15 @@ export function loadWorld(level: Level, scene: THREE.Scene, seed: number): World
   }
   populate(world, scene, seed)
   return world
+}
+
+/** Give every pickup that has none a view: a chest pays out into `pickups` as it opens. */
+export function syncPickupViews(world: World, scene: THREE.Scene): void {
+  for (let i = world.pickupViews.length; i < world.pickups.length; i++) {
+    const view = buildPickupView(world.pickups[i].def)
+    scene.add(view.group)
+    world.pickupViews.push(view)
+  }
 }
 
 /** Give a creature a body and put it on the roster. */
@@ -120,8 +145,11 @@ export function addCreature(world: World, scene: THREE.Scene, enemy: Enemy): voi
 function populate(world: World, scene: THREE.Scene, seed: number): void {
   for (const entity of rollEntities(world.level, seed)) {
     if (entity.type === 'pickup') continue
-    const posting = { level: world.level, angle: entity.angle, holds: entity.holds, seed }
-    addCreature(world, scene, spawnEnemy(entity.type, entity.x, entity.z, posting))
+    addCreature(
+      world,
+      scene,
+      spawnEnemy(entity.type, entity.x, entity.z, postingOf(world.level, entity, seed)),
+    )
   }
   world.ambushes = createAmbushes(world.level)
 }
@@ -161,6 +189,11 @@ export function unloadWorld(world: World, scene: THREE.Scene): void {
 
   scene.remove(world.exitViews.group)
   world.exitViews.dispose()
+
+  scene.remove(world.chestViews.group)
+  world.chestViews.dispose()
+  scene.remove(world.drainViews.group)
+  world.drainViews.dispose()
 
   for (const view of world.pickupViews) scene.remove(view.group)
   clearCreatures(world, scene)

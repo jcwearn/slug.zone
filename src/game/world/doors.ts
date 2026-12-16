@@ -12,7 +12,7 @@ import { cellAt, type Cell, type Level } from './level.ts'
  * sight goes through `isSolid`, so one write here reaches all of them.
  */
 
-export type DoorPhase = 'closed' | 'opening' | 'open'
+export type DoorPhase = 'closed' | 'opening' | 'open' | 'closing'
 
 export interface Door {
   x: number
@@ -28,6 +28,13 @@ export interface Door {
   phase: DoorPhase
   /** 0 shut, 1 fully risen. */
   openness: number
+  /**
+   * A room holds it shut until the room is cleared. Only `dropGate` and
+   * `liftGate` write it, and no hand opens a door that has one.
+   */
+  gate: boolean
+  /** It stood open when the gate came down, so it goes back up with it. */
+  raise: boolean
 }
 
 /** Seconds for a leaf to travel its full height. */
@@ -67,6 +74,8 @@ export function buildDoors(level: Level): Door[] {
         texture: cell.door.seal ? 'seal' : 'door',
         phase: 'closed',
         openness: 0,
+        gate: false,
+        raise: false,
       })
     } else if (cell.secretWall) {
       // The secret keeps the texture of the wall it is hiding among: the leaf
@@ -80,6 +89,8 @@ export function buildDoors(level: Level): Door[] {
         texture: cell.secretWall,
         phase: 'closed',
         openness: 0,
+        gate: false,
+        raise: false,
       })
     }
   }
@@ -90,7 +101,7 @@ export function doorAt(doors: Door[], x: number, z: number): Door | undefined {
   return doors.find((d) => d.x === x && d.z === z)
 }
 
-export type UseOutcome = 'opened' | 'locked' | 'sealed' | 'already' | 'none'
+export type UseOutcome = 'opened' | 'locked' | 'sealed' | 'gated' | 'already' | 'none'
 
 export interface UseResult {
   outcome: UseOutcome
@@ -111,6 +122,7 @@ export interface UseResult {
 export function peekUse(doors: Door[], x: number, z: number, keys: ReadonlySet<string>): UseResult {
   const door = doorAt(doors, x, z)
   if (!door) return { outcome: 'none' }
+  if (door.gate) return { outcome: 'gated', door }
   if (door.phase !== 'closed') return { outcome: 'already', door }
   if (door.seal) return { outcome: 'sealed', door }
   if (door.key !== null && !keys.has(door.key)) return { outcome: 'locked', door }
@@ -132,19 +144,45 @@ export function unseal(doors: Door[]): boolean {
 }
 
 /**
- * Advance every rising leaf and publish passability onto the level's cells.
- *
- * There is no `closing` phase. Doom's auto-closing doors need crush logic --
- * never shut on a body -- and buy nothing here: E1M1 is one connected space,
- * and a door dropping behind you only creates a way to be squashed. Adding it
- * later is one more `DoorPhase` and one more branch, and `PASSABLE_AT` stays
- * meaningful because openness is currently monotone.
+ * Hold a door shut until `liftGate`. Only a room's gates close: a door the
+ * player opens stays open. `closing` is the other way round from `opening`
+ * and the leaf comes down at the same speed.
  */
-export function tickDoors(doors: Door[], level: Level, dt: number): void {
+export function dropGate(door: Door): void {
+  if (door.gate) return
+  door.gate = true
+  door.raise = door.phase !== 'closed'
+  if (door.phase === 'opening' || door.phase === 'open') door.phase = 'closing'
+}
+
+/** Let go of a gate and raise it, so the way is open to whoever cleared the room. */
+export function liftGate(door: Door): void {
+  if (!door.gate) return
+  door.gate = false
+  if (door.raise && !door.seal) door.phase = door.openness >= 1 ? 'open' : 'opening'
+}
+
+/**
+ * Advance every moving leaf and publish passability onto the level's cells.
+ *
+ * A closing leaf stops where it is while `blocked` says something stands in
+ * its doorway, so a gate never comes down on a body. `blocked` is read for
+ * every closing door on every tick, not only when the gate is dropped: a
+ * creature can walk into a doorway while the leaf is half down.
+ */
+export function tickDoors(
+  doors: Door[],
+  level: Level,
+  dt: number,
+  blocked?: (door: Door) => boolean,
+): void {
   for (const door of doors) {
     if (door.phase === 'opening') {
       door.openness = Math.min(1, door.openness + dt / OPEN_TIME)
       if (door.openness >= 1) door.phase = 'open'
+    } else if (door.phase === 'closing' && !blocked?.(door)) {
+      door.openness = Math.max(0, door.openness - dt / OPEN_TIME)
+      if (door.openness <= 0) door.phase = 'closed'
     }
     publish(level, door)
   }
@@ -155,6 +193,8 @@ export function resetDoors(doors: Door[], level: Level): void {
   for (const door of doors) {
     door.phase = 'closed'
     door.openness = 0
+    door.gate = false
+    door.raise = false
     publish(level, door)
   }
 }
@@ -207,7 +247,11 @@ export function useTarget(
  * people to look for them.
  */
 export type UseHint =
-  { kind: 'none' } | { kind: 'open' } | { kind: 'sealed' } | { kind: 'locked'; key: string }
+  | { kind: 'none' }
+  | { kind: 'open' }
+  | { kind: 'sealed' }
+  | { kind: 'gated' }
+  | { kind: 'locked'; key: string }
 
 export function useHint(
   level: Level,
@@ -222,6 +266,7 @@ export function useHint(
 
   const result = peekUse(doors, target.x, target.z, keys)
   if (result.door?.secret) return { kind: 'none' }
+  if (result.outcome === 'gated') return { kind: 'gated' }
 
   if (result.outcome === 'opened') return { kind: 'open' }
   if (result.outcome === 'sealed') return { kind: 'sealed' }

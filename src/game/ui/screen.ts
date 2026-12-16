@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { Hud } from './hud.ts'
+import { Hud, type CountLabel } from './hud.ts'
 import { MessageLine, NO_NOTICE, PROMPT_Y, type Notice } from './message.ts'
 import { GateScreen, type Gate } from './gate.ts'
 import { Intermission, type Outro } from './intermission.ts'
@@ -74,8 +74,9 @@ export class ScreenLayer {
     notice: Notice = NO_NOTICE,
     prompt: Notice = NO_NOTICE,
     clutches: number | null = null,
+    label: CountLabel = 'CLUTCHES',
   ): void {
-    this.hud.update(health, arsenal, keys, expression, clutches)
+    this.hud.update(health, arsenal, keys, expression, clutches, label)
     this.message.update(notice)
     this.prompt.update(prompt)
     // Capped well below 1: the flash should read as being hit, not as a
@@ -95,8 +96,9 @@ export class ScreenLayer {
     yaw: number,
     charted: number,
     clutches: readonly { x: number; z: number }[] = [],
+    cleared: ReadonlySet<number> | null = null,
   ): void {
-    this.minimap.update(level, explored, x, z, yaw, charted, clutches)
+    this.minimap.update(level, explored, x, z, yaw, charted, clutches, cleared)
   }
 
   /** Wipe the map for a fresh run. */

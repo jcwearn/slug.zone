@@ -9,6 +9,7 @@ import {
   douse,
   isAlive,
   rouse,
+  SEARCH_SECONDS,
   shrivelled,
   step,
   type EnemyMind,
@@ -671,5 +672,40 @@ describe('brine', () => {
     damage(dry, grub, grub.gibThreshold, never)
     expect(dry.gibbed).toBe(true)
     expect(shrivelled(dry)).toBe(false)
+  })
+})
+
+describe('a creature penned in a locked room', () => {
+  const searching = (penned: boolean): EnemyMind => {
+    const m = createMind(grub)
+    m.state = 'search'
+    m.timer = SEARCH_SECONDS
+    m.penned = penned
+    return m
+  }
+
+  it('goes home and stands guard when a search comes to nothing, as it always did', () => {
+    const m = searching(false)
+    advance(m, blind, SEARCH_SECONDS + 0.5)
+    expect(m.state).toBe('return')
+    expect(m.guard).toBe(true)
+  })
+
+  it('begins the search again instead, having nowhere to go home to', () => {
+    const m = searching(true)
+    advance(m, blind, SEARCH_SECONDS * 3)
+    expect(m.state).toBe('search')
+    expect(m.guard).toBe(false)
+  })
+
+  it('searches instead of walking home from a watch or a return', () => {
+    for (const state of ['watch', 'return'] as const) {
+      const m = createMind(grub)
+      m.state = state
+      m.timer = 0.1
+      m.penned = true
+      advance(m, blind, 1)
+      expect(m.state, `from ${state}`).toBe('search')
+    }
   })
 })

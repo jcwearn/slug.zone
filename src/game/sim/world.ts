@@ -3,6 +3,21 @@ import type { Action } from '../engine/input.ts'
 import { mulberry32 } from '../engine/math.ts'
 import type { Level } from '../world/level.ts'
 import { buildDoors, tickDoors, tryOpen, unseal, useTarget, type Door } from '../world/doors.ts'
+import { postingOf } from '../rooms/posting.ts'
+import {
+  blockedBy,
+  chestsTotal,
+  comingTotal,
+  countsItem,
+  createRooms,
+  exitCleared,
+  hatchesHere,
+  shotFired,
+  tickRooms,
+  type RoomEvent,
+  type Rooms,
+  type RoomsContext,
+} from '../rooms/rooms.ts'
 import { rollEntities } from '../world/roll.ts'
 import { worldSpace, type WorldSpace } from '../world/space.ts'
 import { createPlayer, EYE_HEIGHT, updatePlayer, type PlayerState } from '../player/controller.ts'
@@ -74,6 +89,8 @@ export interface SimWorld {
   arsenal: Arsenal
   keys: Set<string>
   doors: Door[]
+  /** The rooms of a generated level, or null for a hand-built one. */
+  rooms: Rooms | null
   pickups: Pickup[]
   enemies: Enemy[]
   ambushes: Ambush[]
@@ -85,6 +102,8 @@ export interface SimWorld {
   t: number
   /** Health and armour lost so far. */
   damageTaken: number
+  /** What the rooms did on the last tick. */
+  roomEvents: RoomEvent[]
   /** Told after each thing that can change a creature, for telemetry. */
   watch?: (phase: 'struck' | 'thought', events: readonly CreatureEvent[]) => void
 }
@@ -96,7 +115,7 @@ export function createSim(level: Level, seed: number): SimWorld {
     mulberry32(seed),
     rollEntities(level, seed)
       .filter((e) => e.type !== 'pickup')
-      .map((e) => spawnEnemy(e.type, e.x, e.z, { level, angle: e.angle, holds: e.holds, seed })),
+      .map((e) => spawnEnemy(e.type, e.x, e.z, postingOf(level, e, seed))),
   )
 }
 
@@ -112,6 +131,7 @@ export function buildSim(level: Level, rng: () => number, enemies: Enemy[]): Sim
     arsenal: createArsenal(),
     keys: new Set<string>(),
     doors: buildDoors(level),
+    rooms: createRooms(level),
     pickups,
     enemies,
     ambushes: createAmbushes(level),
@@ -120,12 +140,15 @@ export function buildSim(level: Level, rng: () => number, enemies: Enemy[]): Sim
     blocks: new Droplets(),
     session: createSession(
       level,
-      enemies.filter(countsAsKill).length + level.ambushes.flatMap((a) => a.creatures).length,
-      pickups.length,
+      enemies.filter(countsAsKill).length +
+        level.ambushes.flatMap((a) => a.creatures).length +
+        comingTotal(level),
+      pickups.length + chestsTotal(level),
       nestsLeft(enemies),
     ),
     t: 0,
     damageTaken: 0,
+    roomEvents: [],
   }
 }
 
@@ -168,6 +191,7 @@ export function shoot(world: SimWorld, { autoAim, behind }: ShotOptions): boolea
   const { player, level, arsenal, rng } = world
   const result = fire(arsenal, rng)
   if (!result.fired) return false
+  if (world.rooms) shotFired(world.rooms, roomsContext(world))
   const weapon = result.def!
   const alive = targetable(world.enemies)
   makeNoise(world.enemies, level, player.x, player.z, weapon.noise)
@@ -242,6 +266,19 @@ export function closeIn(world: SimWorld, target: Enemy, held?: Set<Action>): { c
   return { cutting: gap <= melee.reach + SPIN_LEAD }
 }
 
+/** What the rooms read of the world. */
+export function roomsContext(world: SimWorld): RoomsContext {
+  return {
+    enemies: world.enemies,
+    player: world.player,
+    doors: world.doors,
+    pickups: world.pickups,
+    health: world.health,
+    arsenal: world.arsenal,
+    rng: world.rng,
+  }
+}
+
 /** Open whatever shut thing the player is facing and can open. */
 export function openAhead(world: SimWorld): boolean {
   const { player, level } = world
@@ -262,7 +299,7 @@ export function advance(world: SimWorld, held: ReadonlySet<Action>): Tick {
   const { level, player, health, arsenal, keys, rng, enemies, session } = world
   const space = world.space
 
-  tickDoors(world.doors, level, STEP)
+  tickDoors(world.doors, level, STEP, blockedBy(enemies, player))
   const blockers: Disc[] = targetable(enemies).map((e) => ({
     x: e.x,
     z: e.z,
@@ -280,7 +317,7 @@ export function advance(world: SimWorld, held: ReadonlySet<Action>): Tick {
   for (const item of pickupsTouching(world.pickups, player.x, player.z, PLAYER_RADIUS)) {
     if (!collect(item.def, { health, arsenal, keys }).taken) continue
     item.taken = true
-    session.items++
+    if (countsItem(world.rooms, item)) session.items++
     picked = true
   }
 
@@ -310,6 +347,7 @@ export function advance(world: SimWorld, held: ReadonlySet<Action>): Tick {
       globs: world.globs,
       rng,
       ambush: { list: world.ambushes, keys },
+      hatching: world.rooms ? hatchesHere(world.rooms) : undefined,
     },
     STEP,
   )
@@ -317,8 +355,14 @@ export function advance(world: SimWorld, held: ReadonlySet<Action>): Tick {
     if (event.kind === 'spawn') enemies.push(event.enemy)
     if (event.kind === 'death' && countsAsKill(event.enemy)) session.kills++
   }
+  const roomEvents = world.rooms ? tickRooms(world.rooms, roomsContext(world), STEP) : []
+  for (const event of roomEvents) if (event.kind === 'spawn') enemies.push(event.enemy)
+  world.roomEvents = roomEvents
   world.watch?.('thought', events)
-  const unsealed = !sealHolds(level, enemies, world.ambushes) && unseal(world.doors)
+  const unsealed =
+    !sealHolds(level, enemies, world.ambushes) &&
+    (!world.rooms || exitCleared(world.rooms)) &&
+    unseal(world.doors)
 
   for (const outcome of world.globs.step(
     level,

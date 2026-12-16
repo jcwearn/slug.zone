@@ -5,7 +5,21 @@ import { Input } from './engine/input.ts'
 import { mulberry32 } from './engine/math.ts'
 import { PLAYER_RADIUS, raycast, type Disc } from './engine/collision.ts'
 import { parseLevel } from './world/level.ts'
-import { addCreature, loadWorld, unloadWorld } from './world/scene.ts'
+import { addCreature, loadWorld, syncPickupViews, unloadWorld } from './world/scene.ts'
+import { levelFor } from './world/episode.ts'
+import {
+  blockedBy,
+  chestsTotal,
+  clearedCells,
+  comingTotal,
+  countsItem,
+  creaturesLeft,
+  exitCleared,
+  hatchesHere,
+  shotFired,
+  tickRooms,
+  type RoomEvent,
+} from './rooms/rooms.ts'
 import { lightWorld } from './world/lighting.ts'
 import { LEVELS, levelIndex } from './world/levels/index.ts'
 import { carryInto, onward, outroFor, type Onward } from './campaign.ts'
@@ -170,7 +184,7 @@ const START = playtest?.level ?? 0
  * rebuild thirteen of fourteen things and ship the fourteenth stale. See
  * `world/scene.ts`.
  */
-let world = loadWorld(parseLevel(LEVELS[START]), view.scene, levelSeed(run, START))
+let world = loadWorld(parseLevel(levelFor(run, START)), view.scene, levelSeed(run, START))
 applyLevelStyling()
 
 /**
@@ -220,8 +234,8 @@ function resetSession(): void {
     session,
     createSession(
       world.level,
-      enemies.filter(countsAsKill).length + ambushed,
-      world.pickups.length,
+      enemies.filter(countsAsKill).length + ambushed + comingTotal(world.level),
+      world.pickups.length + chestsTotal(world.level),
       nestsLeft(enemies),
     ),
   )
@@ -237,10 +251,17 @@ function runSummary() {
   )
 }
 
-/** Clutches still to salt, or null on a level that never had any. */
+/**
+ * The count under the arms: creatures left in the fight on a generated floor, clutches
+ * still to salt on a hand-built level that has them, or nothing.
+ */
 function clutchCount(): number | null {
-  return session.nestsTotal > 0 ? nestsLeft(world.live.map((l) => l.enemy)) : null
+  const enemies = world.live.map((l) => l.enemy)
+  if (world.rooms) return creaturesLeft(world.rooms, enemies)
+  return session.nestsTotal > 0 ? nestsLeft(enemies) : null
 }
+
+const countLabel = (): 'CLUTCHES' | 'LEFT' => (world.rooms ? 'LEFT' : 'CLUTCHES')
 
 /**
  * Which portrait frame to show.
@@ -322,10 +343,63 @@ function promptNow(): Notice {
   const hint = useHint(world.level, world.doors, player.x, player.z, player.yaw, keys)
   if (hint.kind === 'open') return { text: 'OPEN', kind: 'use' }
   if (hint.kind === 'sealed') return { text: sealedMessage(), kind: 'locked' }
+  if (hint.kind === 'gated') return { text: 'CLEAR THE ROOM', kind: 'locked' }
   if (hint.kind === 'locked') {
     return { text: `${hint.key.toUpperCase()} KEYCARD REQUIRED`, kind: 'locked' }
   }
   return NO_NOTICE
+}
+
+const creatures = () => world.live.map((l) => l.enemy)
+
+/** What the rooms read of the game. */
+function roomsContext() {
+  return {
+    enemies: creatures(),
+    player,
+    doors: world.doors,
+    pickups: world.pickups,
+    health,
+    arsenal,
+    rng,
+  }
+}
+
+/** Rooms report what happened; the sounds, bubbles, newcomers and chest pictures are drawn here. */
+function handleRooms(events: RoomEvent[]): void {
+  for (const event of events) {
+    if (event.kind === 'lock') {
+      say('THE GATES DROP', 'locked')
+      playLocked()
+    } else if (event.kind === 'bubble') {
+      playSquelch(rng(), true)
+      tracers.emitImpact(event.x * world.s, world.space.eyeY(0.3), event.z * world.s, 0, 0, rng)
+    } else if (event.kind === 'spawn') {
+      addCreature(world, view.scene, event.enemy)
+    } else if (event.kind === 'clear') {
+      say('ROOM CLEAR', 'good')
+      playDoor()
+    } else {
+      syncPickupViews(world, view.scene)
+      world.chestViews.open(event.room, event.facing)
+      playSecret()
+    }
+  }
+}
+
+let clearedFor: object | null = null
+let clearedCount = -1
+let clearedSet: Set<number> | null = null
+/** The cleared rooms' floor, rebuilt only when a room clears. */
+function clearedOnMap(): ReadonlySet<number> | null {
+  if (!world.rooms) return null
+  const count = world.rooms.state.filter((st) => st === 'cleared').length
+  if (clearedFor !== world.rooms || count !== clearedCount || !clearedSet) {
+    clearedFor = world.rooms
+    clearedCount = count
+    clearedSet = clearedCells(world.rooms)
+  }
+  return clearedSet
 }
 
 const input = new Input(canvas, () => {
@@ -393,7 +467,7 @@ function newRun(): void {
   Object.assign(health, createHealth())
   Object.assign(arsenal, createArsenal())
   keys.clear()
-  loadLevel(LEVELS[0])
+  loadLevel(levelFor(run, 0))
 }
 
 /**
@@ -434,7 +508,10 @@ function loadLevel(next: LevelSource): void {
 
 /** Why the way out is still shut. */
 function sealedMessage(): string {
-  return clutchCount() ? 'SALT THE CLUTCHES FIRST' : 'SOMETHING STILL GUARDS THE WAY'
+  if (world.rooms && !exitCleared(world.rooms)) return 'CLEAR THE ROOM FIRST'
+  return nestsLeft(world.live.map((l) => l.enemy)) > 0
+    ? 'SALT THE CLUTCHES FIRST'
+    : 'SOMETHING STILL GUARDS THE WAY'
 }
 
 /** The card a locked door wants, phrased for the message line. */
@@ -763,6 +840,7 @@ if (import.meta.env.DEV && playtest) {
     weapon: arsenal.current,
     keys,
     engaged: input.isEngaged,
+    rooms: world.rooms,
   }))
 }
 
@@ -801,7 +879,16 @@ new Loop({
         newRun()
       }
       tickHealth(health, dt)
-      screen.update(health, arsenal, keys, 'neutral', undefined, undefined, clutchCount())
+      screen.update(
+        health,
+        arsenal,
+        keys,
+        'neutral',
+        undefined,
+        undefined,
+        clutchCount(),
+        countLabel(),
+      )
       return
     }
 
@@ -813,7 +900,16 @@ new Loop({
         newRun()
         return
       }
-      screen.update(health, arsenal, keys, 'neutral', undefined, undefined, clutchCount())
+      screen.update(
+        health,
+        arsenal,
+        keys,
+        'neutral',
+        undefined,
+        undefined,
+        clutchCount(),
+        countLabel(),
+      )
       return
     }
 
@@ -844,10 +940,19 @@ new Loop({
       }
 
       screen.showTally(world.level.name, tally, outroFor(after), faceBucket(health))
-      screen.update(health, arsenal, keys, 'neutral', undefined, undefined, clutchCount())
+      screen.update(
+        health,
+        arsenal,
+        keys,
+        'neutral',
+        undefined,
+        undefined,
+        clutchCount(),
+        countLabel(),
+      )
       // Doors keep moving so a leaf caught mid-rise is not frozen behind the
       // tally, and the enemies are deliberately left where they stood.
-      tickDoors(world.doors, world.level, dt)
+      tickDoors(world.doors, world.level, dt, blockedBy(creatures(), player))
       world.doorViews.sync(world.doors, world.level)
       return
     }
@@ -871,7 +976,7 @@ new Loop({
       const result = collect(item.def, { health, arsenal, keys })
       if (!result.taken) continue
       item.taken = true
-      session.items++
+      if (countsItem(world.rooms, item)) session.items++
       say(result.message, 'pickup')
       if (item.def.effect.kind === 'key') playKeyPickup()
       else playPickup()
@@ -917,6 +1022,9 @@ new Loop({
           playSecret()
           reveal.burst(world.level, result.door, player, tracers, rng)
         }
+      } else if (result.outcome === 'gated') {
+        say('CLEAR THE ROOM', 'locked')
+        playLocked()
       } else if (result.outcome === 'sealed') {
         // No notice: the line under the crosshair is already saying why.
         playLocked()
@@ -928,7 +1036,7 @@ new Loop({
       }
     }
 
-    tickDoors(world.doors, world.level, dt)
+    tickDoors(world.doors, world.level, dt, blockedBy(creatures(), player))
 
     for (const slot of input.consumeSlots()) selectSlot(arsenal, slot)
     if (input.consumeMelee()) toggleMelee(arsenal)
@@ -938,6 +1046,7 @@ new Loop({
     if (input.isDown('fire')) {
       const result = fire(arsenal, rng)
       if (result.fired) {
+        if (world.rooms) handleRooms(shotFired(world.rooms, roomsContext()))
         // Before the shot lands, so what it hits and what only hears it are
         // told the same place.
         makeNoise(
@@ -985,6 +1094,7 @@ new Loop({
         globs,
         rng,
         ambush: { list: world.ambushes, keys },
+        hatching: world.rooms ? hatchesHere(world.rooms) : undefined,
       },
       dt,
     )
@@ -1026,8 +1136,13 @@ new Loop({
     for (const type of calls) playCall(type)
     for (const tell of tells) playTell(tell)
 
+    if (world.rooms) handleRooms(tickRooms(world.rooms, roomsContext(), dt))
     const roster = world.live.map((l) => l.enemy)
-    if (!sealHolds(world.level, roster, world.ambushes) && unseal(world.doors)) {
+    if (
+      !sealHolds(world.level, roster, world.ambushes) &&
+      (!world.rooms || exitCleared(world.rooms)) &&
+      unseal(world.doors)
+    ) {
       say('THE WAY OUT IS OPEN', 'good')
       playDoor()
       playSecret()
@@ -1097,6 +1212,7 @@ new Loop({
       posePickup(world.pickupViews[i], pickup, world.s, world.level.wallHeight, itemClock, player)
     }
     world.doorViews.sync(world.doors, world.level)
+    if (world.rooms) world.drainViews.sync(world.rooms, world.rooms.clock)
     world.exitViews.update(dt, world.doors)
 
     // After the doors, so a door opened this frame charts what it opened onto
@@ -1110,13 +1226,23 @@ new Loop({
       player.yaw,
       world.charted,
       targetable(world.live.map((l) => l.enemy)).filter((e) => e.def.rooted),
+      clearedOnMap(),
     )
 
     tickHealth(health, dt)
     snarlTimer = Math.max(0, snarlTimer - dt)
     noticeTimer = Math.max(0, noticeTimer - dt)
     if (noticeTimer === 0) notice = NO_NOTICE
-    screen.update(health, arsenal, keys, expressionNow(), notice, promptNow(), clutchCount())
+    screen.update(
+      health,
+      arsenal,
+      keys,
+      expressionNow(),
+      notice,
+      promptNow(),
+      clutchCount(),
+      countLabel(),
+    )
     previousYaw = player.yaw
     viewmodel.update(arsenal, dt, player.bobPhase, moving)
     tickFeel(feel, dt)

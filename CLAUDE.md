@@ -201,6 +201,8 @@ level put it on for a reason, `holds` on the entity keeps it there, as E1M5's
 antechamber Shellback is kept off the corridor line. A creature spawned without
 a level, or arriving mid-level, has no routine.
 
+**A drain's boil has to be seen from where the wave is made to climb out.** `DrainViews` draws four bubbles and a glow over each drain a wave is about to use, and `WAVE_DISTANCE` puts the wave at least 3.5 cells from the player. Bubbles of radius 0.08 were one or two pixels at that range in the 320x200 picture and the warning went unseen; `views.test.ts` holds the smallest bubble at four rows from `WAVE_DISTANCE`, worked out from the camera's field of view rather than read from the drawing code.
+
 **Every shot that lands goes through `hitEnemy`.** It applies the damage, starts
 the white flash and pushes the creature by `WeaponDef.knockback` per point of
 damage, divided by its radius squared; `updateEnemy` plays the push out as a
@@ -403,11 +405,13 @@ spotting you -- once, and again only after losing you, three seconds apart at
 least -- and the call gives your position to those within six cells of walking
 **that can see the caller**, who take their reaction beat before coming. Closed
 doors stop both, so **an undivided space is still one encounter**: E1M3's
-bulkhead and E1M1's wing doors exist to split fights, and removing either joins
+bulkhead and the hand-built E1M1's wing doors exist to split fights, and removing either joins
 them.
 
 **A placed creature keeps to an area round its post**: `EnemyDef.area` path
-cells, or its room for the Matriarch. At the edge it stops, watches and attacks
+cells, or its room for the Matriarch and for the creatures of a generated room
+(`Posting.area` is the room's own cells there, and a shot from a doorway or any hit from outside clears it).
+At the edge it stops, watches and attacks
 if it can reach; three seconds after losing you out there it goes home on guard.
 Backing off, running and ducking may carry it out, and it walks back after; all
 three end with the hunt, or it would never settle at its post. A
@@ -447,8 +451,8 @@ one -- were each fought alone.
 
 **Chargers need a room, not a corridor.** The Brute's lunge travels a fixed
 line, so it is dodged by stepping sideways; putting one in a one-cell channel
-designs the dodge out of it. E1M1's one Brute is in the north wing's east
-room.
+designs the dodge out of it. The hand-built E1M1's one Brute is in the north
+wing's east room.
 
 **Levels are a registry, and the world is rebuilt per level.**
 `world/levels/index.ts` holds the episode in order and position in that array
@@ -606,30 +610,86 @@ the vault it gated, and three entities buried in rock — all on the first level
 written. `visibility.test.ts` additionally holds that the starting encounter is
 visible from spawn, because reachable is not the same as findable.
 
-**E1M1 is built to the level rules; the other four are not yet.**
-`world/rebuilt.ts` lists the rebuilt levels, each with the number of Salt Shaker
-starts in forty it failed before its rebuild. `rules.test.ts` holds each to them
-over sixteen rolls -- no dead end without a purpose, no finishing without passing
-three quarters of the floor, two thirds of creature spots on the way -- and
-`playthrough.test.ts` plays each over sixteen rolls and forty Salt starts. Add a
-level to the list when rebuilding it. `world/routes.ts` measures these and is
-imported by tests only.
+**Level one is generated, and the other four are hand-built.**
+`world/episode.ts` `levelFor(run, 0)` draws it from the run's seed with
+`rooms/generate.ts` `generateLevelOne`: pieces from `rooms/pieces.ts` (hand-drawn,
+a whole number of 9x7 places each, mirrored at random) laid on a 3x4 board of
+places, rooms joined by doors, `LevelSource.plan` holding the rooms, doors,
+creatures and chests. The generated floor keeps id `e1m1` and the hand-built
+cellar's name, music and cell size, so `levelIndex` still reads 0. `LEVELS[0]`
+is that hand-built cellar, which the tests and the playtest's comparison with an
+earlier build still read and the game never plays. The same seed gives the same
+floor; `generate.test.ts` holds every layout finishable, with no stranded floor,
+inside 33x33, every side room paying, over a thousand seeds. A layout that fails
+is redrawn from the same stream, not repaired.
 
-**The bot's Salt Shaker runs are decided by small things on a rebuilt level.**
-Moving one health pickup, or a Shellback that walks into a doorway, can turn a
-level it always finishes into one it does not. Re-run the playthrough after any
-edit to E1M1, however small.
+**The rooms are one state machine, in `rooms/rooms.ts`, and the game and the sim
+both call it.** `createRooms(level)` is null on a hand-built level. `tickRooms`
+runs once a tick AFTER `updateCreatures`; `shotFired` runs when the player fires;
+both return events (`lock`, `bubble`, `spawn`, `clear`, `chest`) and sounds,
+newcomers and the chest's picture are the caller's. A room is `waiting`,
+`locked` or `cleared`, and the start room is cleared from the first tick.
 
-**E1M1's opening creatures face down the hall, away from the spawn.** With no
-`angle` a creature looks at the middle of the floor within six cells of it. On
-E1M1 that is across the hall, with the spawn just inside a Grub's cone, so one
-notices the player on the first tick, before any routine step, and its call
-brings the others. `encounters.test.ts` holds that most of those hunting a still
-player in the first five seconds moved first. E1M2 to E1M5 are not turned: there
-one creature sees the spawn on the first tick while the rest mostly face
-sideways or away and join on its call, so they are not busy first. One facing
-rule for all of them delays that first notice, lets neighbours graze into call
-range, and breaks the `inView + 1` bound; their rebuild gives each its own.
+- A creature counts for the room it STANDS in, a doorway counting for both sides.
+  A hatchling that wandered out of its clutch's room once left that room unable
+  to clear; the first version counted the room a creature was born in.
+- Locking: the player is inside a waiting room and further than `CLEAR_OF_DOOR`
+  from every doorway. A shot fired from a doorway locks BOTH rooms as one fight
+  (`group`) and sets the shot-at room's creatures free of their area. So does
+  ANY hit on a creature in a waiting room, from wherever the player stands --
+  bullet, droplet or block, landing ticks after the trigger -- and the rooms on
+  the way between join too, or a gate between could shut the player in with
+  nothing to kill. `tickRooms` reads it off the creature's health and brine
+  (`struckFromOutside`), so a new weapon needs no call.
+  Only an open way counts: a Slimebloat's burst reaches through a wall, and a
+  fight whose creatures sit behind one could never be cleared, so a hit on a
+  creature no open door leads to starts nothing, and that old wound does not start
+  it when a door opens later. Rooms behind a SHUT door beside the player stay out
+  too. `stuck.ts` counts only the creatures a player can reach.
+- Gates: a door is shut when exactly one side is in the player's locked group.
+  The door between the two rooms of one fight stays open; shutting it was a
+  deadlock. A gate drops only while `bodyInDoorway` is false and stops mid-fall
+  when something steps in (`blockedBy` into `tickDoors`). `Door.gate` and
+  `Door.raise` are written only through `dropGate`/`liftGate` in `doors.ts`; the
+  seal door is not a gate and unseals only once the exit room is cleared.
+- A room of five or more holds back its second wave. It starts when one creature
+  is left in the whole fight (both rooms of a shot-in fight count together,
+  `fightRooms`), bubbles for `BUBBLE_SECONDS` while its grates boil
+  (`DrainViews`), and climbs out at least `WAVE_DISTANCE` from the player or at
+  the farthest drain. The room is not clear until it has come and been killed.
+  With two or fewer left for `TOLD_AFTER` seconds the rest are told where the
+  player is and set hunting (`hunt`: `tell` plus `rouse`; `tell` alone moves a
+  goal an idle, asleep or searching creature ignores).
+- The gates dropping, a shot from a doorway, or a hit from outside, sets every creature of the
+  room hunting at once, whatever it was doing: the plan's "the gate's clang ends
+  them". The bar's count is the creatures left in that fight and its wave, and
+  nothing outside one. A dropped gate is drawn as iron bars (`DoorViews`).
+- `EnemyMind.penned` is set each tick on a creature standing in a locked room: a
+  search that comes to nothing begins again, and a chase never gives up, because
+  nowhere in a locked room is home.
+- The clutch and the weapon chest are drawn only from rooms the exit cannot be
+  reached without (`must`), because the spare link can make the rest optional.
+- A clutch hatches only for a player in its own room, or in the doorway between
+  the rooms of its fight (`hatchesHere`, passed to `updateCreatures` as `hatching`).
+- `payout` never gives ammo the player cannot carry: it falls through to the next
+  useful thing and ends at an armour shard. Chest items are ordinary pickups with
+  `chest` set, counted once each in the level's item tally by `countsItem`.
+
+**Creatures of a generated room face away from its doors**, chosen by
+`faceAway` in `generate.ts` as the heading farthest from every door they can be
+seen from, with the door the player comes in by counting double. A mean of the
+doors points sideways at one of them, inside a Grub's cone, and a creature that
+sees the player on the first tick has not done anything the player could watch.
+`rooms/doorway.test.ts` holds that of the creatures that come for a player
+standing still in the first doorway within five seconds, more than two thirds were
+seen moving first. Changing the weight, a creature's cone or the routines moves it.
+
+**The bot and the sims play rooms.** `toFight` heads for the creatures of the
+locked fight, `toLoot` for a chest's items, `toDoorstep` for the seal when the
+exit is shut. `rooms/nolock.*.test.ts` watch every tick for a player locked in
+with nothing left to kill. `hold` and `still` stay in the start room, which is
+cleared, so they never lock anything; `runLevel`'s `doorway` option (and
+`--doorway` on the playtest) starts them in the first fight's doorway.
 
 **Creature spots are rolled per attempt.** A creature with `or` spots stands on
 one of them: `rollEntities(level, seed)` picks through `mulberry32`, and the
@@ -663,7 +723,7 @@ A change to creatures, levels or weapons is played before and after, with the
 
 ```sh
 npm run playtest -- --level all --player bot,hold,still,explore --against main
-npm run playtest:live -- --level e1m1 --player hold
+npm run playtest:live -- --level e1m1 --player hold --doorway
 ```
 
 Open two replays, run the live check, and put a playtest report in the pull

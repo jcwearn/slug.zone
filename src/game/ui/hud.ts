@@ -57,6 +57,8 @@ export const SLOT_WIDTH = 8
 export const SLOT_PITCH = 9
 export const SLOTS = 6
 export const CLUTCH_GAP = 3
+/** What the count under the arms counts: clutches on a hand-built level, creatures left on a generated one. */
+export type CountLabel = 'CLUTCHES' | 'LEFT'
 const CLUTCH_Y = WELL_Y + 17
 
 const LIT = css(RAMPS.lime[5])
@@ -122,6 +124,7 @@ export class Hud {
     keys: Set<string>,
     expression: Expression = 'neutral',
     clutches: number | null = null,
+    label: CountLabel = 'CLUTCHES',
   ): void {
     const def = definition(arsenal)
     const ammo = def.ammo === null ? -1 : arsenal.ammo[def.ammo]
@@ -135,11 +138,12 @@ export class Hud {
       expression,
       [...keys].sort().join(''),
       clutches,
+      label,
     ].join('|')
 
     if (signature === this.signature) return
     this.signature = signature
-    this.draw(health, arsenal, keys, expression, clutches)
+    this.draw(health, arsenal, keys, expression, clutches, label)
   }
 
   private draw(
@@ -148,6 +152,7 @@ export class Hud {
     keys: Set<string>,
     expression: Expression,
     clutches: number | null,
+    label: CountLabel,
   ): void {
     this.drawSteel()
 
@@ -167,7 +172,7 @@ export class Hud {
 
     this.drawKeys(keys)
     this.drawFace(faceBucket(health), expression)
-    this.drawArms(arsenal, clutches)
+    this.drawArms(arsenal, clutches, label)
     this.drawAmmo(arsenal)
 
     this.quad.texture.needsUpdate = true
@@ -241,7 +246,7 @@ export class Hud {
     })
   }
 
-  private drawArms(arsenal: Arsenal, clutches: number | null): void {
+  private drawArms(arsenal: Arsenal, clutches: number | null, label: CountLabel): void {
     const ctx = this.quad.ctx
     this.drawCaption(SEGMENTS.arms, 'ARMS')
     const rect = this.drawWell(SEGMENTS.arms)
@@ -259,10 +264,10 @@ export class Hud {
 
     // Clutches still to salt, on a level that has them.
     if (clutches !== null) {
-      const word = measureText('CLUTCHES')
+      const word = measureText(label)
       const width = word + CLUTCH_GAP + measureText(`${clutches}`)
       const x = rect.x + Math.floor((rect.w - width) / 2)
-      drawText(ctx, 'CLUTCHES', x, CLUTCH_Y, DIM)
+      drawText(ctx, label, x, CLUTCH_Y, DIM)
       drawText(ctx, `${clutches}`, x + word + CLUTCH_GAP, CLUTCH_Y, clutches > 0 ? BONE : LIT)
     }
   }

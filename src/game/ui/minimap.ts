@@ -30,6 +30,8 @@ export const FRAME = 3
 const UNSEEN = 'rgba(0, 0, 0, 0)'
 const WALL = '#2c7a06'
 const FLOOR = '#0e2405'
+/** A cleared room's floor, lifted from the rest so what is done reads at a glance. */
+const CLEARED = '#1f6a3c'
 const EXIT = '#54e508'
 const DOOR = '#a8783c'
 /** Gold for what stands between the player and the way out. */
@@ -167,9 +169,11 @@ export class Minimap {
     yaw: number,
     charted: number,
     clutches: readonly { x: number; z: number }[] = [],
+    cleared: ReadonlySet<number> | null = null,
   ) {
     const signature = [
       charted,
+      cleared?.size ?? 0,
       Math.round(x * this.scale),
       Math.round(z * this.scale),
       // Sixteen headings is finer than the arrow can actually draw.
@@ -178,7 +182,7 @@ export class Minimap {
     ].join('|')
     if (signature === this.signature) return
     this.signature = signature
-    this.draw(level, explored, x, z, yaw, clutches)
+    this.draw(level, explored, x, z, yaw, clutches, cleared)
   }
 
   /** Forget what was painted, so a restart repaints an empty map. */
@@ -193,6 +197,7 @@ export class Minimap {
     z: number,
     yaw: number,
     clutches: readonly { x: number; z: number }[],
+    cleared: ReadonlySet<number> | null,
   ): void {
     const ctx = this.ctx
     const s = this.scale
@@ -213,7 +218,7 @@ export class Minimap {
         // is drawn in -- so a red block on the map is the red door.
         colour = cell.door.key ? colourOf(cell.door.key) : DOOR
       } else if (cell.wall ?? cell.secretWall) colour = WALL
-      else colour = FLOOR
+      else colour = cleared?.has(cell.z * level.width + cell.x) ? CLEARED : FLOOR
 
       ctx.fillStyle = colour
       ctx.fillRect(cell.x * s, cell.z * s, s, s)

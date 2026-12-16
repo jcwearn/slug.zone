@@ -22,7 +22,7 @@
 | New creatures                 | Complete    | 2026-12-14 | Six slug and snail models, painted skins, attack tells, salt-crusted deaths                                     |
 | Item repaint                  | Complete    | 2026-12-14 | Painted pickups over floor glows, keycards in shafts of light, painted weapons in a bare hand                   |
 | Enemy brain                   | Complete    | 2026-12-14 | Paths, hearing, memory, calls, personalities, and the Matriarch's brood, roar and charge                        |
-| Level objectives              | In Progress | 2026-12-14 | Clutches, ambushes, rolled spots, exit seal; E1M1 rebuilt, E1M2–E1M5 follow                                     |
+| Level objectives              | In Progress | 2026-12-14 | Clutches, ambushes, rolled spots, exit seal; level one is now generated rooms, E1M2–E1M5 hand-built             |
 | G9. Mobile controls           | Not Started | —          | —                                                                                                               |
 | G10. Polish                   | Not Started | —          | —                                                                                                               |
 | Final. DNS cutover            | Not Started | —          | Blocked on the friend who controls DNS                                                                          |
@@ -37,7 +37,7 @@ props nothing collides with. The six creatures are now slugs and snails with a
 body of their own each, in place of stacked spheres and boxes and the googly
 eyes: a leopard slug, a nudibranch, a sea hare, a reared banana slug, a whelk and
 a frilled Matriarch who loses her spined shell when enraged. The items followed:
-every pickup is a painted model of its own over a glow in its kind's colour,
+every pickup is a painted model of its own over a glow in its kind's colour (a chest's hovering items have none),
 keycards face you in a shaft of theirs, and the six held weapons are painted and
 held in a bare hand. No person has played them yet.
 Levels then got an objective: salt every egg clutch or the exit stays sealed.
@@ -47,6 +47,9 @@ Creatures no longer all come at once. One still at its post is slower and
 narrower to notice, a call reaches only those that can see the caller, a distant
 shot only turns a head, and each placed creature keeps to the ground round its
 post. No person has played it.
+Level one is now generated each run from hand-drawn room pieces, and each room
+with creatures locks until it is cleared, then opens a chest. Levels two to five
+stay hand-built. No person has played it.
 Before it notices anyone, each creature has a business of its own: Grubs graze,
 Spitters perch and look about, Slimebloats drift, Shellbacks and the Matriarch
 walk to and fro, and the Brute sleeps. No person has played it.

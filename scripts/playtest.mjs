@@ -23,13 +23,14 @@ import { runnerImport } from 'vite'
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
 const HELP = `npm run playtest -- [options]
-  --level <id|all>     e1m1 to e1m5, comma separated (default all)
+  --level <id|all>     e1m1 to e1m5, comma separated (default all); e1m1 is a floor generated from each seed
   --player <name>      bot, hold, still, explore or script, comma separated (default bot)
   --rolls <n>          seeds 1 to n (default 16)
   --seed <n>           one seed instead of --rolls
   --script <file>      JSON list of steps for the script player
   --seconds <n>        stop a run after this long (default 600, 60 for hold and still)
   --salt <n>           Salt Shaker starts for the bot (default 40, 0 for none)
+  --doorway            start in the first fight's doorway, door open, on the generated e1m1
   --against <ref>      play the same seeds on that git ref and print the difference
   --out <dir>          where to write; must be outside the repo`
 
@@ -43,6 +44,7 @@ const { values } = parseArgs({
     seconds: { type: 'string' },
     salt: { type: 'string', default: '40' },
     against: { type: 'string' },
+    doorway: { type: 'boolean' },
     out: { type: 'string' },
     help: { type: 'boolean' },
   },
@@ -77,6 +79,7 @@ const options = {
       : [number('seed', values.seed)],
   saltStarts: number('salt', values.salt),
   seconds: values.seconds === undefined ? undefined : number('seconds', values.seconds),
+  doorway: values.doorway ?? false,
   script: values.script === undefined ? undefined : JSON.parse(readFileSync(values.script, 'utf8')),
 }
 if (options.seeds.length === 0) throw new Error('--rolls must be at least 1')
@@ -106,9 +109,25 @@ async function runOnRef(ref) {
     for (const file of HARNESS_NEEDS) {
       if (!existsSync(join(root, file))) cpSync(join(ROOT, file), join(root, file))
     }
+    // The harness imports the rooms and the episode, which a ref from before generated rooms
+    // lacks. A ref that has its own keeps them: copying this tree's would play this tree's
+    // generator for both sides of the comparison.
+    const rooms = existsSync(join(root, 'src/game/rooms'))
+    // The suite reads the run's seed from `run.ts`, which a ref before 80e3aea lacks.
+    if (!existsSync(join(root, 'src/game/run.ts'))) {
+      cpSync(join(ROOT, 'src/game/run.ts'), join(root, 'src/game/run.ts'))
+    }
+    if (!rooms) {
+      cpSync(join(ROOT, 'src/game/rooms'), join(root, 'src/game/rooms'), {
+        recursive: true,
+        filter: (path) => !path.endsWith('.test.ts'),
+      })
+      cpSync(join(ROOT, 'src/game/world/episode.ts'), join(root, 'src/game/world/episode.ts'))
+    }
     symlinkSync(join(ROOT, 'node_modules'), join(root, 'node_modules'), 'dir')
     const { runSuite } = await load(root, 'src/game/sim/suite.ts')
-    return { name: `${ref} (${sha.slice(0, 9)})`, suite: runSuite(options) }
+    // A ref from before the rooms plays its own level one, the hand-built one, which a floor would hide.
+    return { name: `${ref} (${sha.slice(0, 9)})`, suite: runSuite({ ...options, floors: rooms }) }
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

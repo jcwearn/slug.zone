@@ -19,6 +19,8 @@ export interface Pickup {
   x: number
   z: number
   taken: boolean
+  /** The room whose chest it came out of. */
+  chest?: number
 }
 
 /**
