@@ -1,12 +1,14 @@
 import * as THREE from 'three'
 import { Hud, type CountLabel } from './hud.ts'
 import { MessageLine, NO_NOTICE, PROMPT_Y, type Notice } from './message.ts'
+import { DevScreen } from './devscreen.ts'
 import { GateScreen, type Gate } from './gate.ts'
 import { Intermission, type Outro } from './intermission.ts'
 import { Minimap } from './minimap.ts'
 import type { PerkChoice } from './perkchoice.ts'
 import { PerkScreen } from './perkscreen.ts'
 import type { Tally } from './tally.ts'
+import type { DevMenu } from '../developer.ts'
 import type { RunSummary } from '../run.ts'
 import type { Explored } from '../world/explored.ts'
 import type { Level } from '../world/level.ts'
@@ -40,6 +42,7 @@ export class ScreenLayer {
   private readonly intermission = new Intermission(this.faces)
   private readonly gate = new GateScreen(this.faces)
   private readonly perks = new PerkScreen()
+  private readonly developer = new DevScreen()
   private readonly minimap: Minimap
   private readonly flash: THREE.Mesh
   private readonly flashMaterial: THREE.MeshBasicMaterial
@@ -51,6 +54,7 @@ export class ScreenLayer {
     this.scene.add(this.play)
     this.scene.add(this.intermission.mesh)
     this.scene.add(this.perks.mesh)
+    this.scene.add(this.developer.mesh)
     this.scene.add(this.gate.mesh)
 
     // Full-screen red wash, additive so it tints rather than covers -- an
@@ -129,14 +133,25 @@ export class ScreenLayer {
   }
 
   /** The title or death screen over everything, or null for neither. */
-  showGate(gate: Gate | null, dt: number, summary: RunSummary | null = null): void {
-    this.gate.show(gate, dt, summary)
+  showGate(
+    gate: Gate | null,
+    dt: number,
+    summary: RunSummary | null = null,
+    developer = false,
+  ): void {
+    this.gate.show(gate, dt, summary, developer)
     this.cover()
   }
 
   /** The perk chest's choice over everything but the title, or null for none. */
   showPerks(choice: PerkChoice | null): void {
     this.perks.show(choice)
+    this.cover()
+  }
+
+  /** The developer menu over everything but the title, or null for none. */
+  showDeveloper(menu: DevMenu | null, arsenal: Arsenal, level: number): void {
+    this.developer.show(menu, arsenal, level)
     this.cover()
   }
 
@@ -158,7 +173,10 @@ export class ScreenLayer {
 
   private cover(): void {
     this.play.visible =
-      !this.gate.mesh.visible && !this.intermission.mesh.visible && !this.perks.mesh.visible
+      !this.gate.mesh.visible &&
+      !this.intermission.mesh.visible &&
+      !this.perks.mesh.visible &&
+      !this.developer.mesh.visible
     this.behind.visible = this.play.visible
   }
 
@@ -169,6 +187,7 @@ export class ScreenLayer {
     this.intermission.dispose()
     this.gate.dispose()
     this.perks.dispose()
+    this.developer.dispose()
     this.minimap.dispose()
     this.flash.geometry.dispose()
     this.flashMaterial.dispose()

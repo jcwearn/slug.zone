@@ -28,10 +28,16 @@ export const TITLE_KEYS = [
   '4 ICE MELTER · 5 SALT LICK · F SALT SAW',
   'WHEEL SWAP · M MUSIC · [ ] VOLUME',
 ]
+/** Under the keys while developer mode is on, and nowhere while it is off. */
+export const DEVELOPER_KEYS = 'DEVELOPER MODE · TAB MENU · P SCREENSHOT'
 export const DEATH_WORDS = ['YOU HAVE BEEN', 'SALTED']
 export const DEATH_PROMPT = 'CLICK TO START A NEW RUN'
 export const WIN_WORDS = ['EVERY SLUG', 'SALTED']
 export const WIN_PROMPT = 'CLICK TO START A NEW RUN'
+
+/** Where the title's keys start, and how far apart they sit. */
+export const KEYS_Y = 132
+export const KEYS_PITCH = 11
 
 /** Where the run's lines start under the banner, how far apart they sit, and the prompt below them. */
 export const SUMMARY_Y = 104
@@ -75,24 +81,24 @@ export class GateScreen {
   }
 
   /** `summary` is what the death and win screens say about the run. */
-  show(gate: Gate | null, dt: number, summary: RunSummary | null = null): void {
+  show(gate: Gate | null, dt: number, summary: RunSummary | null = null, developer = false): void {
     this.mesh.visible = gate !== null
     if (gate === null) return
 
     this.clock += dt
     const lit = this.still || this.clock % (BLINK * 2) < BLINK
     const lines = summary ? summaryLines(summary) : []
-    const signature = gate === 'title' ? `title|${lit}` : [gate, ...lines].join('|')
+    const signature = gate === 'title' ? `title|${lit}|${developer}` : [gate, ...lines].join('|')
     if (signature === this.signature) return
     this.signature = signature
 
     this.quad.ctx.clearRect(0, 0, WIDTH, HEIGHT)
-    if (gate === 'title') this.drawTitle(lit)
+    if (gate === 'title') this.drawTitle(lit, developer)
     else this.drawEnd(gate, lines)
     this.quad.texture.needsUpdate = true
   }
 
-  private drawTitle(lit: boolean): void {
+  private drawTitle(lit: boolean, developer: boolean): void {
     const ctx = this.quad.ctx
     // Far more opaque than it looks: the layer blends in linear light.
     ctx.fillStyle = 'rgba(0, 0, 0, 0.93)'
@@ -102,7 +108,13 @@ export class GateScreen {
       this.banner(word, 16 + i * 41, TITLE_SHADE, css(RAMPS.lime[1])),
     )
     plate(ctx, TITLE_PROMPT, MIDDLE, 103, PLATES.green, { showText: lit })
-    TITLE_KEYS.forEach((line, i) => centred(ctx, line, MIDDLE, 132 + i * 11, css(RAMPS.salt[3])))
+    TITLE_KEYS.forEach((line, i) =>
+      centred(ctx, line, MIDDLE, KEYS_Y + i * KEYS_PITCH, css(RAMPS.salt[3])),
+    )
+    if (developer) {
+      const y = KEYS_Y + TITLE_KEYS.length * KEYS_PITCH
+      centred(ctx, DEVELOPER_KEYS, MIDDLE, y, css(RAMPS.lamp[4]))
+    }
   }
 
   /** The death and win screens: one layout, with the run set out under the banner. */

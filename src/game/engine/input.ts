@@ -23,6 +23,9 @@ export type Action =
   | 'mute'
   | 'louder'
   | 'quieter'
+  | 'developer'
+  | 'menu'
+  | 'screenshot'
 
 /**
  * The part of `Input` the player controller actually reads.
@@ -53,6 +56,9 @@ const BINDINGS: Record<string, Action> = {
   BracketLeft: 'quieter',
   Equal: 'louder',
   Minus: 'quieter',
+  Backquote: 'developer',
+  Tab: 'menu',
+  KeyP: 'screenshot',
   ShiftLeft: 'run',
   ShiftRight: 'run',
 }
@@ -77,6 +83,10 @@ export class Input {
   private meleePressed = false
   /** Same, for the music toggle. */
   private mutePressed = false
+  /** Same, for the developer mode keys. */
+  private developerPressed = false
+  private menuPressed = false
+  private screenshotPressed = false
   /** Net volume notches since the last consume. */
   private volumeDelta = 0
 
@@ -163,6 +173,27 @@ export class Input {
     return out
   }
 
+  /** True once per physical press of the developer mode key. */
+  consumeDeveloper(): boolean {
+    const out = this.developerPressed
+    this.developerPressed = false
+    return out
+  }
+
+  /** True once per physical press of the developer menu key. */
+  consumeMenu(): boolean {
+    const out = this.menuPressed
+    this.menuPressed = false
+    return out
+  }
+
+  /** True once per physical press of the screenshot key. */
+  consumeScreenshot(): boolean {
+    const out = this.screenshotPressed
+    this.screenshotPressed = false
+    return out
+  }
+
   /**
    * Net volume notches since the last call. Positive is louder.
    *
@@ -205,6 +236,9 @@ export class Input {
       if (action === 'use') this.usePressed = true
       if (action === 'melee') this.meleePressed = true
       if (action === 'mute') this.mutePressed = true
+      if (action === 'developer') this.developerPressed = true
+      if (action === 'menu') this.menuPressed = true
+      if (action === 'screenshot') this.screenshotPressed = true
     }
     this.held.add(action)
   }
@@ -226,6 +260,9 @@ export class Input {
     this.usePressed = false
     this.meleePressed = false
     this.mutePressed = false
+    this.developerPressed = false
+    this.menuPressed = false
+    this.screenshotPressed = false
     this.volumeDelta = 0
   }
 
@@ -263,6 +300,9 @@ export class Input {
       this.usePressed = false
       this.meleePressed = false
       this.mutePressed = false
+      this.developerPressed = false
+      this.menuPressed = false
+      this.screenshotPressed = false
       this.volumeDelta = 0
     }
 

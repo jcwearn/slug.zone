@@ -132,7 +132,7 @@ describe('loadSettings', () => {
 
   it('reads back what was written', () => {
     const store = fake()
-    saveSettings(store, { version: 1, musicVolume: 0.7 })
+    saveSettings(store, { version: 1, musicVolume: 0.7, developer: false })
     expect(loadSettings(store).musicVolume).toBeCloseTo(0.7, 6)
   })
 
@@ -140,8 +140,27 @@ describe('loadSettings', () => {
     // Zero is falsy, and someone who turned the music off must not find it on
     // again next time.
     const store = fake()
-    saveSettings(store, { version: 1, musicVolume: 0 })
+    saveSettings(store, { version: 1, musicVolume: 0, developer: false })
     expect(loadSettings(store).musicVolume).toBe(0)
+  })
+
+  it('has developer mode off until it is switched on, then remembers it', () => {
+    const store = fake()
+    expect(loadSettings(store).developer).toBe(false)
+    saveSettings(store, { version: 1, musicVolume: 0.7, developer: true })
+    expect(loadSettings(store).developer).toBe(true)
+  })
+
+  it('keeps the volume of a save from before developer mode, and leaves the mode off', () => {
+    const settings = loadSettings(fake('{"version":1,"musicVolume":0.7}'))
+    expect(settings).toEqual({ version: 1, musicVolume: 0.7, developer: false })
+  })
+
+  it('does not switch developer mode on for anything but true', () => {
+    for (const value of ['1', '"true"', 'null', '{}']) {
+      const raw = `{"version":1,"musicVolume":0.7,"developer":${value}}`
+      expect(loadSettings(fake(raw)).developer, value).toBe(false)
+    }
   })
 
   it('survives malformed JSON and the wrong shape', () => {
@@ -182,12 +201,14 @@ describe('loadSettings', () => {
 
 describe('saveSettings', () => {
   it('swallows a store that refuses to write', () => {
-    expect(() => saveSettings(hostile(), { version: 1, musicVolume: 0.5 })).not.toThrow()
+    expect(() =>
+      saveSettings(hostile(), { version: 1, musicVolume: 0.5, developer: false }),
+    ).not.toThrow()
   })
 
   it('clamps on the way out too, so bad data never reaches storage', () => {
     const store = fake()
-    saveSettings(store, { version: 1, musicVolume: 12 })
+    saveSettings(store, { version: 1, musicVolume: 12, developer: false })
     expect(JSON.parse(store.raw()!).musicVolume, 'what was actually written').toBe(1)
   })
 })

@@ -41,6 +41,8 @@ export interface Settings {
   version: 1
   /** 0..1, before `MUSIC_MAX_GAIN` is applied. */
   musicVolume: number
+  /** Developer mode: the menu and screenshot keys work, and the title lists them. */
+  developer: boolean
 }
 
 const clampVolume = (value: number): number => {
@@ -48,7 +50,11 @@ const clampVolume = (value: number): number => {
   return Math.min(1, Math.max(0, value))
 }
 
-const defaults = (): Settings => ({ version: 1, musicVolume: DEFAULT_MUSIC_VOLUME })
+const defaults = (): Settings => ({
+  version: 1,
+  musicVolume: DEFAULT_MUSIC_VOLUME,
+  developer: false,
+})
 
 /**
  * Move the volume one notch.
@@ -87,6 +93,7 @@ export function loadSettings(store: StorageAdapter): Settings {
         typeof parsed.musicVolume === 'number'
           ? clampVolume(parsed.musicVolume)
           : DEFAULT_MUSIC_VOLUME,
+      developer: parsed.developer === true,
     }
   } catch {
     return defaults()

@@ -522,8 +522,8 @@ a level carries health, armour, weapons and ammo forward and drops the keycards
 (`campaign.ts`), and finishing the last one shows the win screen. `run.ts` holds
 the run number, the seed (`levelSeed` gives each level its own from it) and what
 the death and win screens say. Nothing about a run is saved; the only thing in
-storage is the volume (`save/settings.ts`), and a browser still holding the old
-best times ignores them.
+storage is the volume and the developer mode switch (`save/settings.ts`), and a
+browser still holding the old best times ignores them.
 
 **Every level must be beatable from a Salt Shaker start.** A level that can only
 be finished with the Grinder you found on the previous one is a trap for anyone
@@ -807,6 +807,21 @@ its command lines. `src/game/playtest.ts` lets the live check read the running
 game through `window.slugPlaytest`. main.ts reaches it only behind
 `import.meta.env.DEV`, with `?playtest&level=e1m2&seed=7`, so keep it that way:
 the production build must not carry it.
+
+## Developer mode
+
+Backquote switches it, in every build including the live site, and
+`settings.developer` is the flag. Tab opens its menu (any level, weapon or perk)
+and P saves a screenshot. It is not `import.meta.env.DEV`: that is for the
+playtest hooks, which must stay out of the production build. A new developer
+feature checks the flag, adds its key to `DEVELOPER_KEYS` in `ui/gate.ts`, and
+reads its press whether or not the mode is on, or a press made while it is off
+goes off later. The menu's rows come from `LEVELS`, `WEAPONS` and `PERKS`, so a
+new one of those needs nothing here except room: `developer.test.ts` fails when
+a row runs off the picture.
+
+**A screenshot is taken in `render()`, straight after the draw.** The browser
+clears a WebGL canvas once it has shown it, so a later capture is black.
 
 ## Deploying
 
