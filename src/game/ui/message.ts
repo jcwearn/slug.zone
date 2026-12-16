@@ -53,6 +53,9 @@ export const NO_NOTICE: Notice = { text: '', kind: 'pickup' }
  * reports what happened, the other offers something to do.
  */
 export const NOTICE_Y = 1
+
+/** How far from the middle of the screen, as a fraction of its width, a plate centred on `column` sits. */
+export const plateShift = (column: number): number => Math.round(column - WIDTH / 2) / WIDTH
 export const PROMPT_Y = 0.5 - 0.09
 
 export class MessageLine {
@@ -61,9 +64,12 @@ export class MessageLine {
   /** What was last painted, so an unchanged line is not repainted. */
   private drawn = ' '
 
-  /** Move the plate's middle along the screen, as a fraction of its width. */
-  setX(centre: number): void {
-    this.mesh.position.x = centre
+  /**
+   * Put the plate's middle at a column of the 320-wide picture. The shift is rounded to a whole
+   * column: a plate drawn between two columns is resampled, and its pixel letters come out cut.
+   */
+  setX(column: number): void {
+    this.mesh.position.x = 0.5 + plateShift(column)
   }
 
   /** `centreY` is a fraction of screen height; 1 pins the band to the top. */

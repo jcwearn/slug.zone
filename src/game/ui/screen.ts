@@ -119,11 +119,11 @@ export class ScreenLayer {
     if (trade.text && take.text) {
       const total = wide(take) + CRATE_GAP + wide(trade)
       const left = (320 - total) / 2
-      this.take.setX((left + wide(take) / 2) / 320)
-      this.trade.setX((left + wide(take) + CRATE_GAP + wide(trade) / 2) / 320)
+      this.take.setX(left + wide(take) / 2)
+      this.trade.setX(left + wide(take) + CRATE_GAP + wide(trade) / 2)
     } else {
-      this.take.setX(0.5)
-      this.trade.setX(0.5)
+      this.take.setX(160)
+      this.trade.setX(160)
     }
   }
 
