@@ -85,7 +85,7 @@ function strongbox(open: boolean): THREE.Group {
   }
 
   if (open) {
-    lid.rotation.x = -1.75
+    lid.rotation.x = -2.2
     const light = new THREE.Mesh(
       new THREE.PlaneGeometry(1.5, 0.8),
       new THREE.MeshBasicMaterial({ color: GLOW, side: THREE.DoubleSide, fog: false }),

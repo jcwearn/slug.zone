@@ -39,6 +39,15 @@ describe.each(Object.values(ITEMS).map((d) => [d.id, d] as const))('%s', (_id, d
     }
   })
 
+  it("shows its floor glow on the floor but not under a chest's hovering item", () => {
+    // Captain's report: a red wedge showed beneath a hovering health item.
+    const view = buildPickupView(def)
+    posePickup(view, pickup(), CELL, ROOM, 0, VIEWER)
+    expect(view.glow.visible).toBe(true)
+    posePickup(view, { ...pickup(), chest: 0 }, CELL, ROOM, 0, VIEWER)
+    expect(view.glow.visible).toBe(false)
+  })
+
   it('stays under the ceiling', () => {
     // The bob is a fraction of the item's own height, so this is only in
     // danger if an item is ever given a height near 1. Cheap to hold.
