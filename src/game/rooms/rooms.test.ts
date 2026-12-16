@@ -953,6 +953,27 @@ describe('a crate', () => {
     }
   })
 
+  // The reported fault: after creature hits health is fractional, and the line read
+  // "HOLD E 23.9076... HEALTH". The bar rounds health up, so 76.09 reads 77 and 23 more reads 100.
+  it('pays whole health counted from what the bar shows, and fills the bar exactly', () => {
+    for (const [hp, pays] of [
+      [76.0923768, 23],
+      [33.5, 50],
+      [99.2, 0],
+    ] as const) {
+      const { world, target } = cleared('armour')
+      clear(world, target.id)
+      const rooms = world.rooms!
+      openCrate(rooms, target.id, roomsContext(world))
+      world.health.hp = hp
+      expect(tradePays(world.health), `offered at ${hp}`).toBe(pays)
+      const paid = tradeCrate(rooms, target.id, world.health)
+      expect(paid.gained).toBe(pays)
+      expect(Number.isInteger(paid.gained)).toBe(true)
+      if (pays > 0 && hp > 50) expect(Math.ceil(world.health.hp)).toBe(100)
+    }
+  })
+
   it('counts a traded item as found once, as a taken one is', () => {
     const { world, target } = cleared('ammo')
     clear(world, target.id)

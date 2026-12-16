@@ -594,9 +594,13 @@ export function takeCrate(rooms: Rooms, room: number, into: Collector): Taken {
   return out
 }
 
-/** What giving an item up pays this player: 50, or what they are missing. Zero at full health. */
+/**
+ * What giving an item up pays this player: 50, or what they are missing, in whole points counted
+ * from the health the bar shows (it rounds up). Health is fractional once a creature has hit, and a
+ * fractional payout would be read off the line as 23.9076... Zero when the bar already shows full.
+ */
 export const tradePays = (health: PlayerHealth): number =>
-  Math.max(0, Math.min(TRADE_HEALTH, health.hpMax - health.hp))
+  Math.max(0, Math.min(TRADE_HEALTH, health.hpMax - Math.ceil(health.hp)))
 
 export interface Traded {
   /** Health paid, zero when the trade was not offered. */
@@ -613,7 +617,8 @@ export interface Traded {
 export function tradeCrate(rooms: Rooms, room: number, health: PlayerHealth): Traded {
   const none: Traded = { gained: 0, items: [], counts: false }
   if (!crateHolds(rooms, room) || tradePays(health) === 0) return none
-  const gained = heal(health, TRADE_HEALTH)
+  const gained = tradePays(health)
+  heal(health, gained)
   const items = rooms.held[room].filter((p) => !p.taken)
   const weapons = rooms.level.plan!.weapons
   for (const item of items) {
