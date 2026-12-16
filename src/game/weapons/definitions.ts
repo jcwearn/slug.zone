@@ -1,4 +1,4 @@
-import type { WeaponDef } from './types.ts'
+import { NO_MODS, type WeaponDef } from './types.ts'
 
 /**
  * The salt arsenal.
@@ -7,7 +7,7 @@ import type { WeaponDef } from './types.ts'
  * whole number of ticks give or take a millisecond -- a cooldown that lands
  * mid-tick makes the effective fire rate wobble between two values.
  */
-export const WEAPONS: Record<string, WeaponDef> = {
+const DEFINED: Record<string, Omit<WeaponDef, 'mods'>> = {
   saltshaker: {
     id: 'saltshaker',
     name: 'Salt Shaker',
@@ -261,6 +261,14 @@ export const WEAPONS: Record<string, WeaponDef> = {
     melee: { reach: 1, arc: 0.5, sweep: false, through: true },
   },
 }
+
+/**
+ * The weapons as defined, with no perk. What a player holds is `weaponFor` in
+ * `perks.ts`; read this only for a fact no perk changes, such as a slot or a name.
+ */
+export const WEAPONS: Record<string, WeaponDef> = Object.fromEntries(
+  Object.entries(DEFINED).map(([id, def]) => [id, { ...def, mods: NO_MODS }]),
+)
 
 /**
  * The digit keys. A melee weapon is left out: it is reached with the melee key,

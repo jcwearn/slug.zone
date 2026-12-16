@@ -18,6 +18,8 @@ const HELP = `npm run playtest:live -- [options]
   --player <name>      still, hold or script (default hold)
   --script <file>      the same JSON steps the headless script player takes
   --doorway            on a generated floor, first walk to the first fight's doorway and face in
+  --chest              after the doorway, walk to the first perk chest, fighting on the way
+  --perks <ways>       how to take each perk choice that comes up: key or click, comma separated
   --seconds <n>        how long to watch (default 12)
   --every <n>          seconds between frames (default 2)
   --out <dir>          where to write; must be outside the repo
@@ -33,6 +35,8 @@ const { values, positionals } = parseArgs({
     player: { type: 'string', default: 'hold' },
     script: { type: 'string' },
     doorway: { type: 'boolean' },
+    chest: { type: 'boolean' },
+    perks: { type: 'string', default: '' },
     seconds: { type: 'string', default: '12' },
     every: { type: 'string', default: '2' },
     out: { type: 'string' },
@@ -123,6 +127,15 @@ if (values.doorway) {
     { face: [(middle % level.width) + 0.5, Math.floor(middle / level.width) + 0.5] },
   )
 }
+
+if (values.chest) {
+  const room = level.plan?.rooms.find((r) => r.reward === 'perk' && r.chest)
+  if (!room) throw new Error(`${values.level} has no perk chest to walk to`)
+  steps.push({ walk: [room.chest.x + 0.5, room.chest.z + 0.5], fight: true })
+}
+// How each choice is taken, in the order they come up; the game puts the cards up for 0.4 s first.
+const ways = values.perks === '' ? [] : values.perks.split(',')
+const taken = []
 
 const server = await createServer({
   configFile: join(ROOT, 'vite.config.ts'),
@@ -225,6 +238,22 @@ async function drive() {
     if (t >= nextFrame) {
       await page.screenshot({ path: framePath() })
       nextFrame += every
+    }
+    if (now.choice && taken.length < ways.length) {
+      await page.keyboard.up('KeyW')
+      await page.screenshot({ path: framePath() })
+      await page.waitForTimeout(600)
+      const way = ways[taken.length]
+      // A key takes the second card, so it differs from the lit first one a click takes.
+      if (way === 'key') await page.keyboard.press('Digit2')
+      else await click(80)
+      await page.waitForFunction(() => window.slugPlaytest.state().choice === null, null, {
+        timeout: 5_000,
+      })
+      const after = await state()
+      taken.push({ way, offered: now.choice.ids, held: after.perks })
+      await page.screenshot({ path: framePath() })
+      continue
     }
     const { player } = now
     const nearest = now.creatures
@@ -338,6 +367,11 @@ function write(video) {
     ...errors.map((e) => `  - ${e}`),
     ...(died === null ? [] : [`- died at ${died.toFixed(1)}s, where the run ends`]),
     ...(stopped ? [`- script stopped: ${stopped}`] : []),
+    '',
+    ...taken.map(
+      (t) =>
+        `- perk taken by ${t.way}: offered ${t.offered.join(', ')}; held after: ${t.held.join(', ')}`,
+    ),
     '',
     '| seconds | health | hunting | on you | at |',
     '| --- | --- | --- | --- | --- |',

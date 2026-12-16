@@ -4,6 +4,8 @@ import { MessageLine, NO_NOTICE, PROMPT_Y, type Notice } from './message.ts'
 import { GateScreen, type Gate } from './gate.ts'
 import { Intermission, type Outro } from './intermission.ts'
 import { Minimap } from './minimap.ts'
+import type { PerkChoice } from './perkchoice.ts'
+import { PerkScreen } from './perkscreen.ts'
 import type { Tally } from './tally.ts'
 import type { RunSummary } from '../run.ts'
 import type { Explored } from '../world/explored.ts'
@@ -37,6 +39,7 @@ export class ScreenLayer {
   private readonly prompt = new MessageLine(PROMPT_Y)
   private readonly intermission = new Intermission(this.faces)
   private readonly gate = new GateScreen(this.faces)
+  private readonly perks = new PerkScreen()
   private readonly minimap: Minimap
   private readonly flash: THREE.Mesh
   private readonly flashMaterial: THREE.MeshBasicMaterial
@@ -47,6 +50,7 @@ export class ScreenLayer {
     this.play.add(this.hud.mesh, this.message.mesh, this.prompt.mesh)
     this.scene.add(this.play)
     this.scene.add(this.intermission.mesh)
+    this.scene.add(this.perks.mesh)
     this.scene.add(this.gate.mesh)
 
     // Full-screen red wash, additive so it tints rather than covers -- an
@@ -130,6 +134,12 @@ export class ScreenLayer {
     this.cover()
   }
 
+  /** The perk chest's choice over everything but the title, or null for none. */
+  showPerks(choice: PerkChoice | null): void {
+    this.perks.show(choice)
+    this.cover()
+  }
+
   /**
    * Re-fit the automap for a new level.
    *
@@ -147,7 +157,8 @@ export class ScreenLayer {
   }
 
   private cover(): void {
-    this.play.visible = !this.gate.mesh.visible && !this.intermission.mesh.visible
+    this.play.visible =
+      !this.gate.mesh.visible && !this.intermission.mesh.visible && !this.perks.mesh.visible
     this.behind.visible = this.play.visible
   }
 
@@ -157,6 +168,7 @@ export class ScreenLayer {
     this.prompt.dispose()
     this.intermission.dispose()
     this.gate.dispose()
+    this.perks.dispose()
     this.minimap.dispose()
     this.flash.geometry.dispose()
     this.flashMaterial.dispose()

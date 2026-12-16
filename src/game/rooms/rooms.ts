@@ -5,6 +5,7 @@ import { ITEMS } from '../pickups/definitions.ts'
 import type { Pickup } from '../pickups/pickups.ts'
 import type { PlayerHealth } from '../player/health.ts'
 import type { Arsenal } from '../weapons/arsenal.ts'
+import { available } from '../weapons/perks.ts'
 import { dropGate, liftGate, type Door } from '../world/doors.ts'
 import type { Level } from '../world/level.ts'
 import type { Reward, Spot } from '../world/types.ts'
@@ -363,6 +364,8 @@ export const useful = (id: string, health: PlayerHealth, arsenal: Arsenal): bool
       return health.armour < health.armourMax
     case 'ammo':
       return arsenal.ammo[effect.ammo] < arsenal.ammoMax[effect.ammo]
+    case 'perk':
+      return available(arsenal.owned, arsenal.perks).length > 0
     case 'weapon':
       return (
         !arsenal.owned.has(effect.weapon) ||
@@ -374,7 +377,7 @@ export const useful = (id: string, health: PlayerHealth, arsenal: Arsenal): bool
 }
 
 /** The ammo this player runs shortest of, among the guns they hold. */
-function ammoWanted(health: PlayerHealth, arsenal: Arsenal): string[] | null {
+export function ammoWanted(health: PlayerHealth, arsenal: Arsenal): string[] | null {
   let best: string[] | null = null
   let low = Infinity
   for (const [weapon, items] of Object.entries(AMMO_FOR)) {
@@ -400,6 +403,7 @@ export function payout(
   const weapon = weapons.slice(paid).find((w) => !arsenal.owned.has(w))
   const choices: Record<Reward, (string[] | null)[]> = {
     weapon: [weapon ? [weapon] : null, ammoWanted(health, arsenal), ['medkit'], ['armour']],
+    perk: [weapon ? [weapon] : null, ammoWanted(health, arsenal), ['medkit'], ['armour']],
     ammo: [ammoWanted(health, arsenal), ['medkit'], ['armour']],
     health: [['medkit'], ['armour'], ammoWanted(health, arsenal)],
     armour: [['armour'], ['medkit'], ammoWanted(health, arsenal)],
@@ -441,7 +445,12 @@ function openChest(rooms: Rooms, room: number, ctx: RoomsContext, events: RoomEv
   const spec = plan.rooms[room]
   if (rooms.opened[room] || !spec.chest || !spec.reward) return
   rooms.opened[room] = true
-  const ids = payout(spec.reward, plan.weapons, rooms.weaponsPaid, ctx.health, ctx.arsenal)
+  // A perk chest holds a perk item like any other chest holds its items, and the choice comes
+  // up only when it is picked up. With nothing left to offer it pays as a weapon chest does.
+  const ids =
+    spec.reward === 'perk' && useful('perk', ctx.health, ctx.arsenal)
+      ? ['perk']
+      : payout(spec.reward, plan.weapons, rooms.weaponsPaid, ctx.health, ctx.arsenal)
   if (ids.length === 1 && ITEMS[ids[0]].effect.kind === 'weapon') rooms.weaponsPaid++
   const facing = chestFacing(spec.chest, ctx.player)
   const spots = chestSpots(facing, ids.length, rooms.level.cellSize)
@@ -611,12 +620,19 @@ export const comingTotal = (level: Level): number =>
 export const chestsTotal = (level: Level): number =>
   level.plan?.rooms.filter((room) => room.reward).length ?? 0
 
+/** A chest counts once in the level's item tally, however many things it paid. True the first time. */
+export function countsChest(rooms: Rooms, room: number): boolean {
+  if (rooms.counted.has(room)) return false
+  rooms.counted.add(room)
+  return true
+}
+
 /** A chest's pickups count once however many things it paid. True the first time. */
 export function countsItem(rooms: Rooms | null, pickup: Pickup): boolean {
+  // A drop from a kill is not part of the level's tally.
+  if (pickup.spill) return false
   if (!rooms || pickup.chest === undefined) return true
-  if (rooms.counted.has(pickup.chest)) return false
-  rooms.counted.add(pickup.chest)
-  return true
+  return countsChest(rooms, pickup.chest)
 }
 
 /**

@@ -1,4 +1,5 @@
 import { WEAPONS, BY_SLOT } from './definitions.ts'
+import { available, PERK_BY_ID, weaponFor } from './perks.ts'
 import type { AmmoKind, WeaponDef } from './types.ts'
 
 /**
@@ -17,6 +18,8 @@ export type WeaponPhase = 'ready' | 'firing' | 'lowering' | 'raising'
 
 export interface Arsenal {
   owned: Set<string>
+  /** Perks held until death; `weaponFor` lays them over the weapons. */
+  perks: Set<string>
   ammo: Record<AmmoKind, number>
   ammoMax: Record<AmmoKind, number>
   current: string
@@ -43,6 +46,7 @@ export function createArsenal(): Arsenal {
   return {
     // The saw needs no ammo, so it is carried from the first tick of every run.
     owned: new Set(['saltshaker', 'saltsaw']),
+    perks: new Set<string>(),
     ammo: { fine: 0, coarse: 0, brine: 0, licks: 0 },
     ammoMax: { fine: 200, coarse: 60, brine: 300, licks: 3 },
     current: 'saltshaker',
@@ -57,7 +61,11 @@ export function createArsenal(): Arsenal {
   }
 }
 
-export const definition = (arsenal: Arsenal): WeaponDef => WEAPONS[arsenal.current]
+/** The weapon in hand, with the player's perks on it. */
+export const definition = (arsenal: Arsenal): WeaponDef => weaponOf(arsenal, arsenal.current)
+
+/** Any weapon as this player has it. */
+export const weaponOf = (arsenal: Arsenal, id: string): WeaponDef => weaponFor(arsenal.perks, id)
 
 export function hasAmmoFor(arsenal: Arsenal, def: WeaponDef): boolean {
   if (def.ammo === null) return true
@@ -76,6 +84,18 @@ export function giveWeapon(arsenal: Arsenal, id: string): boolean {
   const isNew = !arsenal.owned.has(id)
   arsenal.owned.add(id)
   return isNew
+}
+
+/**
+ * Take a perk, which lasts until the run ends. False and nothing taken when it
+ * is not on offer: unknown, already held, for a weapon not held, or one that
+ * excludes a perk already held.
+ */
+export function givePerk(arsenal: Arsenal, id: string): boolean {
+  const perk = PERK_BY_ID.get(id)
+  if (!perk || !available(arsenal.owned, arsenal.perks).includes(perk)) return false
+  arsenal.perks.add(id)
+  return true
 }
 
 /**
@@ -243,9 +263,12 @@ export function fire(arsenal: Arsenal, rng: () => number): FireResult {
   const spread = spreadNow(arsenal)
   const angles: number[] = []
   for (let i = 0; i < def.pellets; i++) {
+    // A fan lays its streams side by side, each with the cone's own wander.
+    if (def.mods.fan > 0)
+      angles.push((i - (def.pellets - 1) / 2) * def.mods.fan + (rng() * 2 - 1) * spread)
     // Single-pellet weapons still get a little wander, but a shotgun's first
     // pellet is dead centre so point-blank aim is honest.
-    if (def.pellets > 1 && i === 0) angles.push(0)
+    else if (def.pellets > 1 && i === 0) angles.push(0)
     else angles.push((rng() * 2 - 1) * spread)
   }
 

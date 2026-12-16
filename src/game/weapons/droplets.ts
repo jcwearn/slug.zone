@@ -36,6 +36,8 @@ export interface Droplet {
   damage: number
   /** Seconds of flight left, which is what limits the reach. */
   life: number
+  /** A fragment of a block that crumbled, which goes off smaller. */
+  piece: boolean
 }
 
 export interface Point {
@@ -50,8 +52,26 @@ export interface Point {
  * where a blast has to start from to be on the right side of it.
  */
 export type DropletOutcome<T> =
-  | { kind: 'hit'; target: T; damage: number; x: number; y: number; z: number; contact: Point }
-  | { kind: 'splash'; x: number; y: number; z: number; contact: Point }
+  | {
+      kind: 'hit'
+      target: T
+      damage: number
+      piece: boolean
+      x: number
+      y: number
+      z: number
+      contact: Point
+    }
+  | {
+      kind: 'splash'
+      piece: boolean
+      /** It came down on the floor, not a wall or the ceiling. */
+      floor: boolean
+      x: number
+      y: number
+      z: number
+      contact: Point
+    }
 
 /** Where the muzzle is from the eye: to the right, ahead and below. */
 const MUZZLE_RIGHT = 0.35
@@ -62,6 +82,11 @@ const MUZZLE_DROP = 0.22
 const LOB_LIFE = 10
 /** Shortest flight a lob is solved for, so a throw at your feet is not flung. */
 const LOB_MIN_TIME = 0.05
+
+/** A crumbled piece starts at least this high, and goes off this fast, in world units a second. */
+const PIECE_RISE_FROM = 0.3
+const PIECE_SPEED = 6.5
+const PIECE_LIFT = 2.4
 
 /** Twenty a second flying for under a second, with room to spare. */
 const MAX_DROPLETS = 48
@@ -78,6 +103,7 @@ export class Droplets {
     gravity: 0,
     damage: 0,
     life: 0,
+    piece: false,
   }))
   private next = 0
 
@@ -133,6 +159,7 @@ export class Droplets {
     droplet.gravity = gravity
     droplet.damage = def.damage
     droplet.life = reach / speed
+    droplet.piece = false
   }
 
   /**
@@ -212,6 +239,33 @@ export class Droplets {
     block.gravity = gravity
     block.damage = def.damage
     block.life = LOB_LIFE
+    block.piece = false
+  }
+
+  /**
+   * Break a block that has come down at `at` into `count` pieces that hop away
+   * from it, each going off where it lands. They fly in a ring from a random
+   * start, so the three do not always fan out the same way.
+   */
+  crumble(def: WeaponDef, at: Point, count: number, rng: () => number): void {
+    const { gravity } = def.lob!
+    const turn = rng() * Math.PI * 2
+    for (let i = 0; i < count; i++) {
+      const heading = turn + (i / count) * Math.PI * 2
+      const piece = this.items[this.next]
+      this.next = (this.next + 1) % MAX_DROPLETS
+      piece.active = true
+      piece.x = at.x
+      piece.y = Math.max(at.y, PIECE_RISE_FROM)
+      piece.z = at.z
+      piece.vx = Math.cos(heading) * PIECE_SPEED
+      piece.vz = Math.sin(heading) * PIECE_SPEED
+      piece.vy = PIECE_LIFT
+      piece.gravity = gravity
+      piece.damage = def.damage
+      piece.life = LOB_LIFE
+      piece.piece = true
+    }
   }
 
   /** Advance every droplet and report the ones that landed. */
@@ -267,6 +321,7 @@ export class Droplets {
           kind: 'hit',
           target: struck.target,
           damage: droplet.damage,
+          piece: droplet.piece,
           ...at,
           contact: along(struck.distance / length),
         })
@@ -274,7 +329,14 @@ export class Droplets {
         droplet.active = false
         const surface = droplet.y <= 0 ? 0 : level.wallHeight
         const contact = walled ? from : along((surface - from.y) / stepY)
-        outcomes.push({ kind: 'splash', ...at, y: Math.max(0, droplet.y), contact })
+        outcomes.push({
+          kind: 'splash',
+          piece: droplet.piece,
+          floor: !walled && droplet.y <= 0,
+          ...at,
+          y: Math.max(0, droplet.y),
+          contact,
+        })
       } else if (droplet.life <= 1e-9) {
         droplet.active = false
       }

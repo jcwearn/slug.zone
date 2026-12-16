@@ -555,8 +555,8 @@ function draw(rng: () => number): { source: LevelSource; plan: FloorPlan } {
 
   const stocked = stock(level, rooms, links, seal, rng)
 
-  // What pays out. The farthest side room is meant for a perk, and so is the last room; until
-  // perks exist both pay a weapon or supplies. Health goes to side rooms first.
+  // What pays out. The farthest side room holds a perk, and so does the last room. Health goes
+  // to side rooms first.
   const fights = rooms.filter((q) => q.role !== 'start')
   const sides = shuffle(
     fights.filter((q) => !q.onPath),
@@ -567,9 +567,8 @@ function draw(rng: () => number): { source: LevelSource; plan: FloorPlan } {
     rng,
   ).sort((a, b) => Number(b.must) - Number(a.must))
   const reward = new Map<Bare, Reward>()
-  const perk = new Set<Bare>([sides[0], rooms[exit]])
-  reward.set(sides[0], 'weapon')
-  reward.set(rooms[exit], 'armour')
+  reward.set(sides[0], 'perk')
+  reward.set(rooms[exit], 'perk')
   if (ways.length) reward.set(ways[0], 'weapon')
   const rest: Reward[] = ['health', 'ammo', 'armour', 'health', 'ammo']
   for (const room of [...sides.slice(1), ...ways.slice(1)]) {
@@ -608,7 +607,6 @@ function draw(rng: () => number): { source: LevelSource; plan: FloorPlan } {
       role: room.role,
       onPath: room.onPath,
       hops: room.hops,
-      perkMeant: perk.has(room),
       cells: room.cells.map(([x, z]) => z * level.width + x),
       doors: [],
       first: got?.first ?? [],

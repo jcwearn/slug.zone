@@ -49,8 +49,9 @@ function part(
   x = 0,
   y = 0,
   z = 0,
+  lit = SELF_LIT,
 ): THREE.Mesh {
-  const mesh = new THREE.Mesh(geometry, skin(key))
+  const mesh = new THREE.Mesh(geometry, skin(key, lit))
   mesh.position.set(x, y, z)
   group.add(mesh)
   return mesh
@@ -140,6 +141,16 @@ const MODELS: Record<string, Build> = {
     for (const y of [-0.52, 0.2, 0.55])
       part(g, ring(0.49, 0.045), 'chrome', 0, y).rotation.x = Math.PI / 2
     part(g, tube(0.1, 0.1, 0.08, 8), 'brass', 0.2, 0.58)
+  },
+  // A brass medal on a ring, a salt crystal let into each face.
+  perk: (g) => {
+    part(g, tube(0.5, 0.5, 0.14, 16), 'brass', 0, 0, 0, CARD_LIT).rotation.x = Math.PI / 2
+    part(g, ring(0.5, 0.05), 'brass', 0, 0, 0, CARD_LIT).scale.z = 1.4
+    part(g, ring(0.14, 0.035), 'brass', 0, 0.66, 0, CARD_LIT)
+    const crystal = new THREE.OctahedronGeometry(0.28, 0)
+    for (const side of [-1, 1]) {
+      part(g, crystal, 'crystal', 0, 0, side * 0.12, CARD_LIT).scale.set(0.8, 1.2, 0.5)
+    }
   },
   lick: (g) => {
     part(g, box(1.05, 0.78, 0.85), 'lickblock')

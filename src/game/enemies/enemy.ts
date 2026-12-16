@@ -23,6 +23,7 @@ import {
   SEARCH_SECONDS,
   SEARCH_SWEEP,
   step,
+  wound,
   type EnemyMind,
   type Perception,
 } from './fsm.ts'
@@ -89,6 +90,8 @@ export interface Enemy {
   shoveZ: number
   /** Seconds left to travel them in. */
   shoveTime: number
+  /** Damage it takes if this shove ends against a wall; 0 for none. */
+  slam: number
   /** Ticks since it was last hit, which is what the white flash reads. */
   hitAge: number
   /** Where it spawned, and where it goes back to after a fruitless search. */
@@ -228,6 +231,7 @@ export function spawnEnemy(type: string, x: number, z: number, posting?: Posting
     shoveX: 0,
     shoveZ: 0,
     shoveTime: 0,
+    slam: 0,
     hitAge: Infinity,
     postX: x,
     postZ: z,
@@ -643,7 +647,7 @@ export function hitEnemy(
   fromX: number,
   fromZ: number,
   rng: () => number,
-  how: { through?: boolean; flash?: boolean } = {},
+  how: { through?: boolean; flash?: boolean; slam?: number } = {},
 ): void {
   if (!isAlive(enemy.mind)) return
   // A cut that `through` plating is not on it: it neither counts towards
@@ -670,6 +674,9 @@ export function hitEnemy(
   enemy.shoveX += (dx / distance) * push
   enemy.shoveZ += (dz / distance) * push
   enemy.shoveTime = SHOVE_SECONDS
+  // Only a shove that goes on to meet a wall pays it, and a later shove with no
+  // slam in it does not carry this one's.
+  enemy.slam = how.slam ?? 0
 }
 
 function strikePlating(enemy: Enemy): void {
@@ -721,6 +728,9 @@ export function makeNoise(
   }
 }
 
+/** Grid units a shove must still be moving along an axis for a wall to count as struck. */
+const SLAM_MOVE = 0.002
+
 /** Play out this tick's share of a knockback, stopped by walls like any move. */
 function slide(enemy: Enemy, level: Level, dt: number): void {
   if (enemy.shoveTime <= 0) return
@@ -728,22 +738,25 @@ function slide(enemy: Enemy, level: Level, dt: number): void {
   // A creature that died mid-slide stops where it is.
   if (isAlive(enemy.mind)) {
     share = Math.min(1, dt / enemy.shoveTime)
-    const moved = moveWithCollision(
-      level,
-      enemy.x,
-      enemy.z,
-      enemy.shoveX * share,
-      enemy.shoveZ * share,
-      enemy.def.radius,
-    )
+    const stepX = enemy.shoveX * share
+    const stepZ = enemy.shoveZ * share
+    const moved = moveWithCollision(level, enemy.x, enemy.z, stepX, stepZ, enemy.def.radius)
     enemy.x = moved.x
     enemy.z = moved.z
+    // Stopped by a wall it was still travelling towards, not merely brushing one.
+    const slammed =
+      (moved.hitX && Math.abs(stepX) > SLAM_MOVE) || (moved.hitZ && Math.abs(stepZ) > SLAM_MOVE)
+    if (slammed && enemy.slam > 0) {
+      wound(enemy.mind, enemy.def, enemy.slam)
+      enemy.slam = 0
+    }
   }
   enemy.shoveX *= 1 - share
   enemy.shoveZ *= 1 - share
   enemy.shoveTime -= dt
   // A sliver of a tick left over is float error, not another step.
   if (share === 1 || enemy.shoveTime < 1e-9) {
+    enemy.slam = 0
     enemy.shoveX = 0
     enemy.shoveZ = 0
     enemy.shoveTime = 0

@@ -1,7 +1,5 @@
 import * as THREE from 'three'
-import type { Arsenal } from './arsenal.ts'
-import { LOWER_TIME } from './arsenal.ts'
-import { WEAPONS } from './definitions.ts'
+import { definition, LOWER_TIME, weaponOf, type Arsenal } from './arsenal.ts'
 import type { WeaponDef } from './types.ts'
 import { Crosshair } from '../ui/crosshair.ts'
 import { UNQUANTISED_LAYER } from '../engine/renderer.ts'
@@ -166,12 +164,14 @@ export class Viewmodel {
     this.lobber.visible = arsenal.current === 'saltlick'
     this.saw.visible = arsenal.current === 'saltsaw'
     // Back in the cradle halfway through the cooldown, if there is one left.
-    this.loaded.visible = arsenal.ammo.licks > 0 && arsenal.cooldown < WEAPONS.saltlick.cooldown / 2
+    this.loaded.visible =
+      arsenal.ammo.licks > 0 && arsenal.cooldown < weaponOf(arsenal, 'saltlick').cooldown / 2
 
     // The head winds up with the trigger and coasts down after it, so the
     // spin-up is seen as well as waited for.
     if (arsenal.current === 'sprinkler' && arsenal.spin > 0) {
-      this.headSpeed = HEAD_SPEED * Math.min(1, arsenal.spin / WEAPONS.sprinkler.spinUp)
+      this.headSpeed =
+        HEAD_SPEED * Math.min(1, arsenal.spin / weaponOf(arsenal, 'sprinkler').spinUp)
     } else {
       this.headSpeed *= Math.exp(-HEAD_DRAG * dt)
     }
@@ -179,7 +179,8 @@ export class Viewmodel {
 
     // The chain idles at a crawl, comes up with the trigger and drops back to the crawl when it is let go.
     if (arsenal.current === 'saltsaw') {
-      const revs = arsenal.spin > 0 ? Math.min(1, arsenal.spin / WEAPONS.saltsaw.spinUp) : 0
+      const revs =
+        arsenal.spin > 0 ? Math.min(1, arsenal.spin / weaponOf(arsenal, 'saltsaw').spinUp) : 0
       this.chainSpeed = CHAIN_IDLE + (CHAIN_SPEED - CHAIN_IDLE) * revs
     }
     this.chainPhase = (this.chainPhase + this.chainSpeed * dt) % TOOTH_PITCH
@@ -207,14 +208,14 @@ export class Viewmodel {
       const t = this.flashTimer / FLASH_TIME
       const mat = this.flash.material as THREE.MeshBasicMaterial
       mat.opacity = 0.9 * t
-      const size = WEAPONS[arsenal.current].flash.size
+      const size = definition(arsenal).flash.size
       this.flash.scale.setScalar(size * (0.7 + (1 - t) * 0.6 + Math.random() * 0.25))
     }
 
     // Exponential, so a heavy kick snaps back fast at first and then settles.
     this.kick *= Math.exp(-this.recover * dt)
 
-    const def = WEAPONS[arsenal.current]
+    const def = definition(arsenal)
     // One full turn over the cooldown, coming to rest as the weapon is ready.
     this.crank.rotation.y = def.crank ? (arsenal.cooldown / def.cooldown) * Math.PI * 2 : 0
 
@@ -223,7 +224,7 @@ export class Viewmodel {
     if (arsenal.phase === 'lowering') {
       switchDrop = 1 - Math.max(0, arsenal.timer) / LOWER_TIME
     } else if (arsenal.phase === 'raising') {
-      const raise = WEAPONS[arsenal.current].raiseTime
+      const raise = definition(arsenal).raiseTime
       switchDrop = Math.max(0, arsenal.timer) / raise
     }
 

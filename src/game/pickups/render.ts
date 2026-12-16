@@ -42,6 +42,8 @@ export function glowColour(def: ItemDef): number {
       return LIME
     case 'key':
       return KEY_COLOURS[def.effect.key]
+    case 'perk':
+      return RAMPS.lamp[5]
   }
 }
 

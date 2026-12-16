@@ -24,7 +24,7 @@ import { lightWorld } from './world/lighting.ts'
 import { LEVELS, levelIndex } from './world/levels/index.ts'
 import { carryInto, onward, outroFor, type Onward } from './campaign.ts'
 import type { LevelSource } from './world/types.ts'
-import { createPlayer, EYE_HEIGHT, updatePlayer } from './player/controller.ts'
+import { createPlayer, EYE_HEIGHT, pushPlayer, updatePlayer } from './player/controller.ts'
 import { createHealth, damagePlayer, faceBucket, tickHealth } from './player/health.ts'
 import { clearHurt, createHurt, strike, tickHurt, type Blow } from './player/blow.ts'
 import { ScreenLayer } from './ui/screen.ts'
@@ -36,6 +36,16 @@ import { tickDoors, tryOpen, unseal, useHint, useTarget } from './world/doors.ts
 import { revealFrom } from './world/explored.ts'
 import { Reveal } from './world/reveal.ts'
 import { atExit, createSession, finishLevel, tickRun } from './session.ts'
+import {
+  createChoice,
+  readable,
+  stepChoice,
+  idForKey,
+  litId,
+  moveLight,
+  steer,
+  type PerkChoice,
+} from './ui/perkchoice.ts'
 import { createTally, pressTally, snapTally, stepTally, type Tally } from './ui/tally.ts'
 import { browserStorage } from './save/storage.ts'
 import { bankLevel, createRun, levelSeed, summarise, type Run } from './run.ts'
@@ -62,7 +72,6 @@ import { landBlocks } from './weapons/blast.ts'
 import { cut, goreCount } from './weapons/melee.ts'
 import { cutPoint } from './weapons/gore.ts'
 import { BlockRenderer } from './weapons/blockrender.ts'
-import { WEAPONS } from './weapons/definitions.ts'
 import { DropletRenderer } from './weapons/dropletrender.ts'
 import { Globs } from './enemies/projectiles.ts'
 import { GlobRenderer } from './enemies/globrender.ts'
@@ -72,11 +81,17 @@ import {
   damageAtRange,
   definition,
   fire,
+  givePerk,
   hasAmmoFor,
   selectSlot,
   toggleMelee,
   tickArsenal,
+  weaponOf,
 } from './weapons/arsenal.ts'
+import { bounce } from './weapons/bounce.ts'
+import { refundFor, spillFor, spreadRot } from './weapons/perkfx.ts'
+import { PERK_BY_ID, offer } from './weapons/perks.ts'
+import { Puddles, PuddleViews } from './weapons/puddles.ts'
 import type { WeaponDef } from './weapons/types.ts'
 import {
   createFeel,
@@ -155,6 +170,10 @@ const blocks = new Droplets()
 const blockRenderer = new BlockRenderer(blocks.items.length)
 view.scene.add(blockRenderer.group)
 
+const puddles = new Puddles()
+const puddleViews = new PuddleViews()
+view.scene.add(puddleViews.group)
+
 const globs = new Globs()
 const globRenderer = new GlobRenderer(globs.items.length)
 view.scene.add(globRenderer.mesh)
@@ -211,6 +230,8 @@ const store = browserStorage()
 const settings = loadSettings(store)
 setMusicVolume(settings.musicVolume)
 let tally: Tally | null = null
+/** A perk chest is open and its three perks are on screen: nothing else moves. */
+let choice: PerkChoice | null = null
 /** The last level is behind the player: the win screen is up. */
 let won = false
 /**
@@ -248,6 +269,7 @@ function runSummary() {
     session,
     { index: levelIndex(world.level.id), count: LEVELS.length, name: world.level.name },
     arsenal.owned,
+    arsenal.perks,
   )
 }
 
@@ -365,6 +387,25 @@ function roomsContext() {
   }
 }
 
+/** The player has picked one of the three: it is theirs until they die. */
+function takePerk(id: string): void {
+  if (!choice || !givePerk(arsenal, id)) return
+  say(PERK_BY_ID.get(id)!.name.toUpperCase(), 'pickup')
+  playPickup()
+  choice = null
+  screen.showPerks(choice)
+}
+
+/** The perk item is in hand: the game stops on a choice of three. */
+function putChoice(): void {
+  const ids = offer(arsenal.owned, arsenal.perks, rng).map((p) => p.id)
+  choice = createChoice(ids)
+  // Anything pressed on the way here belongs to the walk, not the choice.
+  input.consumeSlots()
+  input.consumeWheel()
+  input.consumeLook()
+}
+
 /** Rooms report what happened; the sounds, bubbles, newcomers and chest pictures are drawn here. */
 function handleRooms(events: RoomEvent[]): void {
   for (const event of events) {
@@ -435,6 +476,7 @@ function beginLevel(): void {
   globs.clear()
   droplets.clear()
   blocks.clear()
+  puddles.clear()
   blockRenderer.clear()
   reveal.clear()
   calmMusic()
@@ -449,6 +491,7 @@ function beginLevel(): void {
 
   resetSession()
   tally = null
+  choice = null
   after = null
   screen.hideTally()
 }
@@ -464,6 +507,7 @@ function beginLevel(): void {
 function newRun(): void {
   run = createRun(run.number + 1, runSeed())
   won = false
+  choice = null
   Object.assign(health, createHealth())
   Object.assign(arsenal, createArsenal())
   keys.clear()
@@ -640,6 +684,52 @@ function shootPellet(angleOffset: number): PelletHit | null {
 
   tracers.emitShot(muzzleX, muzzleY, muzzleZ, endX, endY, endZ, def.grain, rng)
 
+  if (def.mods.bounce && end.stoppedBy === 'wall' && wallHit) {
+    const second = bounce(
+      world.level,
+      def,
+      { x: originX, y: eyeY, z: originZ },
+      dir,
+      end.distance,
+      { x: wallHit.normalX, z: wallHit.normalZ },
+      targets,
+    )
+    if (second) {
+      tracers.emitShot(
+        second.wall.x,
+        second.wall.y,
+        second.wall.z,
+        second.end.x,
+        second.end.y,
+        second.end.z,
+        def.grain,
+        rng,
+      )
+      tracers.emitImpact(endX, endY, endZ, wallHit.normalX, wallHit.normalZ, rng, def.grain)
+      if (second.hit) {
+        const shield = armourScale(second.hit.target, player.x, player.z)
+        tracers.emitImpact(second.end.x, second.end.y, second.end.z, -dir.x, -dir.z, rng, def.grain)
+        return {
+          target: second.hit.target,
+          damage: damageAtRange(def, second.travelled / s) * shield,
+          shield,
+        }
+      }
+      // Missed again: its second burst is where it landed, on that face.
+      tracers.emitImpact(
+        second.end.x,
+        second.end.y,
+        second.end.z,
+        second.normal.x,
+        second.normal.z,
+        rng,
+        def.grain,
+      )
+      playImpact()
+      return null
+    }
+  }
+
   if (end.stoppedBy !== 'range') {
     // Scatter off whatever was actually hit, using that surface's normal.
     const nx = end.stoppedBy === 'wall' && wallHit ? wallHit.normalX : 0
@@ -721,6 +811,11 @@ function bite(weapon: WeaponDef): void {
     if (killed) {
       if (enemy.mind.gibbed) playGib()
       else playSquelch(rng())
+      const dropped = spillFor(weapon, arsenal, health, enemy.x, enemy.z)
+      if (dropped) {
+        world.pickups.push(dropped)
+        syncPickupViews(world, view.scene)
+      }
     } else if (turned) playRicochet()
   }
 }
@@ -730,7 +825,7 @@ function runMotor(dt: number): void {
   const up = arsenal.current === 'saltsaw' && arsenal.phase !== 'lowering'
   sawLoad = Math.max(0, sawLoad - dt)
   if (!up) return setSawMotor(null)
-  const revs = Math.min(1, arsenal.spin / WEAPONS.saltsaw.spinUp)
+  const revs = Math.min(1, arsenal.spin / weaponOf(arsenal, 'saltsaw').spinUp)
   setSawMotor({ revs, load: sawLoad > 0 ? 1 : 0 })
 }
 
@@ -751,16 +846,26 @@ const BLAST_FELT = 8
 
 /** Fly the blocks on one tick, and go off where they touch something. */
 function landLicks(dt: number): void {
-  const weapon = WEAPONS.saltlick
+  const weapon = weaponOf(arsenal, 'saltlick')
   const enemies = world.live.map((l) => l.enemy)
   const thrower = { x: player.x, z: player.z, radius: PLAYER_RADIUS }
-  for (const { at, self } of landBlocks(blocks, weapon, world.level, dt, enemies, thrower, rng)) {
+  for (const { at, self, push, radius } of landBlocks(
+    blocks,
+    weapon,
+    world.level,
+    dt,
+    enemies,
+    thrower,
+    rng,
+  )) {
     const x = at.x / world.s
     const z = at.z / world.s
     if (self > 0) {
       hitPlayer(self, { x, z })
     }
-    blockRenderer.explode(at, weapon.lob!.radius * world.s * 0.4)
+    // Salt jump: the blast throws the player rather than hurting them.
+    if (push) pushPlayer(player, push.x, push.z)
+    blockRenderer.explode(at, radius * world.s * 0.4)
     // Debris in every direction, since there is no surface to scatter it off.
     tracers.emitImpact(at.x, at.y, at.z, 0, 0, rng, weapon.grain, 48)
     shakeFeel(feel, 1 - Math.hypot(x - player.x, z - player.z) / BLAST_FELT)
@@ -770,8 +875,13 @@ function landLicks(dt: number): void {
 
 /** Fly the brine on one tick and land whatever arrives. */
 function landDroplets(dt: number): void {
-  const style = WEAPONS.icemelter.grain
+  const melter = weaponOf(arsenal, 'icemelter')
+  const style = melter.grain
   for (const outcome of droplets.step(world.level, dt, liveTargets())) {
+    // Puddles: brine that lands on the floor stays there and burns.
+    if (outcome.kind === 'splash' && outcome.floor && melter.mods.puddle > 0) {
+      puddles.add(outcome.contact.x / world.s, outcome.contact.z / world.s, melter.mods.puddle)
+    }
     if (outcome.kind === 'hit') {
       const enemy = outcome.target
       const wasAlive = isAlive(enemy.mind)
@@ -813,9 +923,12 @@ function resolveVolley(weapon: WeaponDef, angles: number[]): void {
 
   for (const [enemy, total] of totals) {
     const wasAlive = isAlive(enemy.mind)
-    hitEnemy(enemy, total.damage, weapon.knockback, player.x, player.z, rng)
+    hitEnemy(enemy, total.damage, weapon.knockback, player.x, player.z, rng, {
+      slam: weapon.mods.slam,
+    })
 
     if (wasAlive && enemy.mind.justDied) {
+      refundFor(weapon, arsenal)
       if (enemy.mind.gibbed) playGib()
       else playSquelch(rng())
     } else if (total.shield < 1) {
@@ -841,6 +954,8 @@ if (import.meta.env.DEV && playtest) {
     keys,
     engaged: input.isEngaged,
     rooms: world.rooms,
+    choice,
+    perks: [...arsenal.perks],
   }))
 }
 
@@ -858,13 +973,13 @@ new Loop({
     // Death stays up over a released mouse: it is what the next click answers.
     const gate = health.dead ? 'death' : won ? 'win' : input.isEngaged ? null : 'title'
     screen.showGate(gate, dt, gate === 'death' || gate === 'win' ? runSummary() : null)
-    viewmodel.showInPlay(gate === null && !tally)
+    viewmodel.showInPlay(gate === null && !tally && !choice)
     if (!input.isEngaged) return setSawMotor(null)
 
     // One tick behind whatever changed it, so no other path has to remember to.
     cueMusic()
 
-    if (health.dead || tally) setSawMotor(null)
+    if (health.dead || tally || choice) setSawMotor(null)
 
     if (health.dead) {
       session.phase = 'dead'
@@ -912,6 +1027,36 @@ new Loop({
       )
       return
     }
+
+    if (choice) {
+      stepChoice(choice, dt, input.isDown('fire'))
+      for (const slot of input.consumeSlots()) {
+        const id = choice && readable(choice) ? idForKey(choice, slot) : null
+        if (id) takePerk(id)
+      }
+      if (choice) {
+        const wheel = input.consumeWheel()
+        if (wheel !== 0) moveLight(choice, wheel > 0 ? 1 : -1)
+        steer(choice, input.consumeLook().yaw)
+        if (choice.armed && input.isDown('fire')) {
+          input.releaseFire()
+          takePerk(litId(choice))
+        }
+      }
+      screen.showPerks(choice)
+      screen.update(
+        health,
+        arsenal,
+        keys,
+        'neutral',
+        undefined,
+        undefined,
+        clutchCount(),
+        countLabel(),
+      )
+      return
+    }
+    screen.showPerks(null)
 
     if (tally) {
       const step = stepTally(tally, dt)
@@ -977,9 +1122,10 @@ new Loop({
       if (!result.taken) continue
       item.taken = true
       if (countsItem(world.rooms, item)) session.items++
-      say(result.message, 'pickup')
+      if (result.message) say(result.message, 'pickup')
       if (item.def.effect.kind === 'key') playKeyPickup()
       else playPickup()
+      if (result.perk) putChoice()
     }
 
     // Use, before the exit check: a door opened on the tick you step onto the
@@ -1083,6 +1229,7 @@ new Loop({
     // kill is still marked when its death is read.
     landDroplets(dt)
     landLicks(dt)
+    puddles.step(dt, creatures())
 
     const events = updateCreatures(
       {
@@ -1107,6 +1254,8 @@ new Loop({
         showHit({ amount: event.amount, x: event.x, z: event.z }, event.died)
       } else if (event.kind === 'shrivel') {
         playShrivel(rng())
+      } else if (event.kind === 'perish') {
+        if (!event.enemy.def.deathBurst) playSquelch(rng())
       } else if (event.kind === 'alert') {
         playAlert(rng())
       } else if (event.kind === 'call') {
@@ -1118,6 +1267,9 @@ new Loop({
       } else if (event.kind === 'spawn') {
         addCreature(world, view.scene, event.enemy)
       } else {
+        // Spreading rot: what dies brined brines whatever stands near it.
+        const rot = weaponOf(arsenal, 'icemelter').mods.rot
+        spreadRot(rot, event.enemy, creatures())
         if (countsAsKill(event.enemy)) session.kills++
         else if (event.enemy.def.rooted) session.nests++
         if (event.enemy.def.deathBurst && !shrivelled(event.enemy.mind)) {
@@ -1150,7 +1302,12 @@ new Loop({
 
     // A wisp every fourth tick off anything still brined, corpses excepted.
     for (const { enemy } of world.live) {
-      if (enemy.mind.brine <= 0 || !isAlive(enemy.mind) || ++sizzleTick % 4 !== 0) continue
+      if (
+        (enemy.mind.brine <= 0 && enemy.mind.burn <= 0) ||
+        !isAlive(enemy.mind) ||
+        ++sizzleTick % 4 !== 0
+      )
+        continue
       const spread = enemy.def.radius * world.s
       tracers.emitSizzle(
         enemy.x * world.s + (rng() - 0.5) * spread * 1.6,
@@ -1251,6 +1408,7 @@ new Loop({
     reveal.update(dt)
     globRenderer.sync(globs, world.s)
     dropletRenderer.sync(droplets)
+    puddleViews.sync(puddles, world.s)
     blockRenderer.update(blocks, dt)
   },
 

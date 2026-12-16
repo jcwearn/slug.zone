@@ -2,6 +2,7 @@ import { overlapsDisc } from '../engine/collision.ts'
 import { addArmour, heal, type PlayerHealth } from '../player/health.ts'
 import { addAmmo, giveWeapon, takeUp, type Arsenal } from '../weapons/arsenal.ts'
 import type { Level } from '../world/level.ts'
+import { available } from '../weapons/perks.ts'
 import { ITEMS } from './definitions.ts'
 import type { ItemDef } from './types.ts'
 
@@ -21,6 +22,8 @@ export interface Pickup {
   taken: boolean
   /** The room whose chest it came out of. */
   chest?: number
+  /** Dropped by a kill with Salt spill, so it is no part of what the level held. */
+  spill?: boolean
 }
 
 /**
@@ -64,9 +67,14 @@ export interface Collector {
 export interface CollectResult {
   /** False leaves the item on the floor, because it would have done nothing. */
   taken: boolean
-  /** HUD message line. Empty when nothing was taken. */
+  /** HUD message line. Empty when nothing was taken, or when the choice of perk is what answers it. */
   message: string
+  /** The item was a perk: the player is now to choose one. */
+  perk?: boolean
 }
+
+/** What a perk item is worth once every perk on offer is held, the same as a salt plate. */
+const PLATE = 15
 
 const refused: CollectResult = { taken: false, message: '' }
 
@@ -110,5 +118,14 @@ export function collect(def: ItemDef, into: Collector): CollectResult {
     case 'key':
       into.keys.add(effect.key)
       return { taken: true, message: got }
+
+    case 'perk': {
+      if (available(into.arsenal.owned, into.arsenal.perks).length > 0) {
+        return { taken: true, message: '', perk: true }
+      }
+      return addArmour(into.health, PLATE) > 0
+        ? { taken: true, message: 'GOT SALT PLATE' }
+        : refused
+    }
   }
 }

@@ -33,6 +33,11 @@ export const DEATH_PROMPT = 'CLICK TO START A NEW RUN'
 export const WIN_WORDS = ['EVERY SLUG', 'SALTED']
 export const WIN_PROMPT = 'CLICK TO START A NEW RUN'
 
+/** Where the run's lines start under the banner, how far apart they sit, and the prompt below them. */
+export const SUMMARY_Y = 104
+export const SUMMARY_PITCH = 9
+export const PROMPT_Y = 184
+
 /** Seconds the title's prompt stays lit, and then dark. */
 const BLINK = 0.55
 
@@ -131,8 +136,10 @@ export class GateScreen {
     const colours = won ? WIN_SHADE : DEATH_SHADE
     centred(ctx, words[0], MIDDLE, 52, colours, 2)
     this.banner(words[1], 66, colours, won ? '#0a2a04' : '#3a0a04')
-    lines.forEach((line, i) => centred(ctx, line, MIDDLE, 108 + i * 10, css(RAMPS.salt[3])))
-    plate(ctx, won ? WIN_PROMPT : DEATH_PROMPT, MIDDLE, 172, won ? PLATES.gold : PLATES.red)
+    lines.forEach((line, i) =>
+      centred(ctx, line, MIDDLE, SUMMARY_Y + i * SUMMARY_PITCH, css(RAMPS.salt[3])),
+    )
+    plate(ctx, won ? WIN_PROMPT : DEATH_PROMPT, MIDDLE, PROMPT_Y, won ? PLATES.gold : PLATES.red)
   }
 
   /** Block letters with a drop shadow. */

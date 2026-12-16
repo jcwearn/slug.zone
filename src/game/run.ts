@@ -2,6 +2,7 @@ import { mulberry32 } from './engine/math.ts'
 import { formatTime, type Session } from './session.ts'
 import { measureText } from './ui/font.ts'
 import { WEAPONS } from './weapons/definitions.ts'
+import { heldPerks } from './weapons/perks.ts'
 
 /**
  * One run: from level one with the starting weapons until the player dies or
@@ -52,6 +53,8 @@ export interface RunSummary {
   kills: number
   seconds: number
   weapons: string[]
+  /** Every perk held, by weapon, so the two lists read alike. */
+  perks: string[]
 }
 
 /** The run so far, with the level in play counted in. */
@@ -60,6 +63,7 @@ export function summarise(
   session: Session,
   level: { index: number; count: number; name: string },
   owned: ReadonlySet<string>,
+  perks: ReadonlySet<string> = new Set(),
 ): RunSummary {
   return {
     number: run.number,
@@ -72,6 +76,7 @@ export function summarise(
       .filter((w) => owned.has(w.id))
       .sort((a, b) => a.slot - b.slot)
       .map((w) => w.name.replace(/^The /, '')),
+    perks: heldPerks(perks).map((p) => p.name),
   }
 }
 
@@ -86,12 +91,19 @@ export function summaryLines(summary: RunSummary): string[] {
     `KILLS ${summary.kills}   TIME ${formatTime(summary.seconds)}`,
   ].map((line) => line.toUpperCase())
 
-  // Weapons wrap on a slash (the font has no comma) rather than running off the screen.
-  let row = 'WEAPONS'
-  for (const name of summary.weapons.map((w) => w.toUpperCase())) {
-    const next = `${row}${row === 'WEAPONS' ? ' ' : ' / '}${name}`
+  lines.push(...listLines('WEAPONS', summary.weapons))
+  if (summary.perks.length > 0) lines.push(...listLines('PERKS', summary.perks))
+  return lines
+}
+
+/** A heading and a list, wrapped onto further rows when it will not fit across the picture. */
+function listLines(heading: string, names: string[]): string[] {
+  const lines: string[] = []
+  let row = heading
+  for (const name of names.map((n) => n.toUpperCase())) {
+    const next = `${row}${row === heading ? ' ' : ' / '}${name}`
     if (measureText(next) > SCREEN_WIDTH - 2 * MARGIN) {
-      lines.push(`${row} /`)
+      lines.push(row)
       row = name
     } else row = next
   }

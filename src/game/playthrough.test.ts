@@ -8,7 +8,8 @@ import { generateLevelOne } from './rooms/generate.ts'
 import type { LevelSource } from './world/types.ts'
 import { EYE_HEIGHT } from './player/controller.ts'
 import { damagePlayer } from './player/health.ts'
-import { type Arsenal, hasAmmoFor, selectWeapon } from './weapons/arsenal.ts'
+import { type Arsenal, hasAmmoFor, selectWeapon, weaponOf } from './weapons/arsenal.ts'
+import { PERKS } from './weapons/perks.ts'
 import { WEAPONS } from './weapons/definitions.ts'
 import { ENEMIES } from './enemies/definitions.ts'
 import { burstChain, burstDamage, spawnEnemy, targetable, type Enemy } from './enemies/enemy.ts'
@@ -102,8 +103,9 @@ function duel(
     hp = 100,
     count = 1,
     carried = ['saltshaker'],
-    pick = (arsenal) => (hasAmmoFor(arsenal, WEAPONS[weapon]) ? weapon : 'saltshaker'),
+    pick = (arsenal) => (hasAmmoFor(arsenal, weaponOf(arsenal, weapon)) ? weapon : 'saltshaker'),
     behind = false,
+    perks = [],
   }: {
     seed?: number
     hp?: number
@@ -112,6 +114,8 @@ function duel(
     pick?: Pick
     /** Land blocks behind plating instead of throwing them at the creature. */
     behind?: boolean
+    /** Perks held for the whole fight. */
+    perks?: string[]
   } = {},
 ) {
   const arena = parseLevel({
@@ -136,6 +140,7 @@ function duel(
     const pool = WEAPONS[id].ammo
     if (pool) arsenal.ammo[pool] = arsenal.ammoMax[pool]
   }
+  for (const id of perks) arsenal.perks.add(id)
   arsenal.current = weapon
   // Looking at the player, so armour is what it is in a fight rather than a
   // back that happens to be turned.
@@ -174,7 +179,7 @@ function duel(
     held.clear()
     held.add(Math.floor(world.t / 3) % 2 === 0 ? 'left' : 'right')
     selectWeapon(arsenal, pick(arsenal, distanceTo(nearest)))
-    const def = WEAPONS[arsenal.current]
+    const def = weaponOf(arsenal, arsenal.current)
     // A cutter walks up to its target and holds the trigger once the chain can
     // reach; everything else walks back in if pushed past where it started.
     const cutting = def.melee ? closeIn(world, nearest, held).cutting : null
@@ -211,10 +216,16 @@ const SEEDS = 16
  * start: seconds plus health lost, averaged over seeds. Lower is the better answer. The player is
  * given health to spare so that a losing matchup still has a number.
  */
-function score(weapon: string, creature: string, start: number, count = 1): number {
+function score(
+  weapon: string,
+  creature: string,
+  start: number,
+  count = 1,
+  perks: string[] = [],
+): number {
   let total = 0
   for (let seed = 1; seed <= SEEDS; seed++) {
-    const fight = duel(weapon, creature, start, { seed, hp: 10_000, count })
+    const fight = duel(weapon, creature, start, { seed, hp: 10_000, count, perks })
     total += fight.killed ? fight.seconds + fight.damageTaken : Infinity
   }
   return total / SEEDS
@@ -262,6 +273,90 @@ describe('the weapons against the roster', () => {
         fights.every(({ name }) => of(weapon, name) < of(other, name)),
         `${weapon} beats ${other} everywhere`,
       ).toBe(false)
+    }
+  })
+})
+
+// The approved roguelike plan: with any one perk on, every weapon still wins
+// somewhere and none wins everywhere. The perked weapon is fought again with
+// the perk and the rest keep their plain scores, which is what a player holding
+// one perk meets, so a perk that lifts its weapon over a rival's only job is
+// caught here as the rival having no job left.
+describe('the weapons with a perk on', () => {
+  const arsenal = Object.keys(WEAPONS)
+  const fights = [
+    ...Object.keys(ENEMIES).map((creature) => ({ creature, count: 1, label: creature })),
+    { creature: 'grub', count: SWARM, label: 'grub swarm' },
+  ]
+    .flatMap(({ creature, count, label }) =>
+      STARTS.map((start) => ({ creature, count, start, name: `${label} at ${start}` })),
+    )
+    // The two fights the plan names as the Sprinkler's and the Ice Melter's
+    // own, which a close-range perk elsewhere could otherwise take from them.
+    .concat([
+      { creature: 'grub', count: SWARM, start: 6, name: 'grub swarm at 6' },
+      { creature: 'slimebloat', count: 1, start: 2, name: 'slimebloat at 2' },
+    ])
+  const plain = new Map(
+    arsenal.map(
+      (w) =>
+        [
+          w,
+          new Map(fights.map((f) => [f.name, score(w, f.creature, f.start, f.count)] as const)),
+        ] as const,
+    ),
+  )
+  const withPerk = PERKS.map((perk) => {
+    const scores = new Map(plain)
+    scores.set(
+      perk.weapon,
+      new Map(
+        fights.map(
+          (f) => [f.name, score(perk.weapon, f.creature, f.start, f.count, [perk.id])] as const,
+        ),
+      ),
+    )
+    return [perk.id, scores] as const
+  })
+
+  if (process.env.DUEL_OUT) {
+    appendFileSync(
+      process.env.DUEL_OUT,
+      withPerk
+        .map(([id, scores]) =>
+          fights
+            .map(
+              ({ name }) =>
+                `${id} ${name}: ${arsenal.map((w) => `${w}=${scores.get(w)!.get(name)!.toFixed(1)}`)}`,
+            )
+            .join('\n'),
+        )
+        .join('\n') + '\n',
+    )
+  }
+
+  it.each(withPerk)('%s leaves every weapon the best answer to something', (_id, scores) => {
+    for (const weapon of arsenal) {
+      const wins = fights.filter(({ name }) =>
+        arsenal.every(
+          (other) =>
+            other === weapon || scores.get(weapon)!.get(name)! < scores.get(other)!.get(name)!,
+        ),
+      )
+      expect(wins, `${weapon} wins nothing`).not.toEqual([])
+    }
+  })
+
+  it.each(withPerk)('%s leaves no weapon beating another against everything', (_id, scores) => {
+    for (const weapon of arsenal) {
+      for (const other of arsenal.filter((w) => w !== weapon)) {
+        expect(
+          fights.every(
+            ({ name }) => scores.get(weapon)!.get(name)! < scores.get(other)!.get(name)!,
+          ),
+          `${weapon} beats ${other} everywhere`,
+        ).toBe(false)
+      }
     }
   })
 })

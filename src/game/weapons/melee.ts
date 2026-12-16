@@ -2,7 +2,7 @@ import { hasLineOfSight } from '../engine/collision.ts'
 import { angleDelta } from '../engine/math.ts'
 import type { Level } from '../world/level.ts'
 import { armourScale, hitEnemy, targetable, type Enemy } from '../enemies/enemy.ts'
-import { isAlive } from '../enemies/fsm.ts'
+import { ignite, isAlive } from '../enemies/fsm.ts'
 import type { Melee, WeaponDef } from './types.ts'
 
 /**
@@ -81,6 +81,8 @@ export function cut(
       // Chips instead of the white flash: see the saw's `flash` in definitions.ts.
       flash: false,
     })
+    // What the saw's chilli oil is on keeps burning after the blade has gone.
+    if (def.mods.chilli > 0) ignite(enemy.mind, def.mods.chilli)
     return { enemy, killed: !isAlive(enemy.mind), turned: shield < 1 }
   })
 }

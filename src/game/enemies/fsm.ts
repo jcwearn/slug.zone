@@ -121,6 +121,8 @@ export interface EnemyMind {
   gibbed: boolean
   /** Seconds of brine left on it. A corpse keeps what it died with. */
   brine: number
+  /** Seconds it has left to burn, from the saw's Chilli oil. Unlike brine it neither slows nor stops a burst. */
+  burn: number
   /** Gone behind cover on purpose, so coming back out is not spotting anyone. */
   ducking: boolean
   /** How long ago, in seconds, each recent hit on the plating landed. */
@@ -176,6 +178,7 @@ export function createMind(def: EnemyDef): EnemyMind {
     justDied: false,
     gibbed: false,
     brine: 0,
+    burn: 0,
     ducking: false,
     plated: [],
     shutting: false,
@@ -370,6 +373,29 @@ export function douse(mind: EnemyMind, base: EnemyDef, amount: number): void {
   if (mind.hp <= 0) die(mind, def, amount)
 }
 
+/** Damage a second to a burning creature: the same as brine, with none of its other effects. */
+export const BURN_DPS = 12
+
+/** Set a living creature burning for at least this long. */
+export function ignite(mind: EnemyMind, seconds: number): void {
+  if (isAlive(mind)) mind.burn = Math.max(mind.burn, seconds)
+}
+
+/** Leave a living creature brined for at least this long, with no damage dealt now. */
+export function soak(mind: EnemyMind, seconds: number): void {
+  if (isAlive(mind)) mind.brine = Math.max(mind.brine, seconds)
+}
+
+/**
+ * Hurt a creature without the rest of what a shot does: no stagger, no brine.
+ * For harm that is not a shot, such as being thrown against a wall.
+ */
+export function wound(mind: EnemyMind, base: EnemyDef, amount: number): void {
+  if (!isAlive(mind)) return
+  mind.hp -= amount
+  if (mind.hp <= 0) die(mind, activeDef(mind, base), amount)
+}
+
 export interface Intent {
   /**
    * Signed speed in grid units per second. Positive closes on the player, or on
@@ -408,6 +434,15 @@ export function step(mind: EnemyMind, base: EnemyDef, perception: Perception, dt
   mind.contact = false
   if (mind.plated.length > 0) mind.plated = mind.plated.map((age) => age + dt)
   mind.shellRest = Math.max(0, mind.shellRest - dt)
+
+  if (isAlive(mind) && mind.burn > 0) {
+    mind.hp -= BURN_DPS * Math.min(dt, mind.burn)
+    mind.burn = Math.max(0, mind.burn - dt)
+    if (mind.hp <= 0) {
+      die(mind, activeDef(mind, base), 0)
+      return HOLD
+    }
+  }
 
   const brined = isAlive(mind) && mind.brine > 0
   if (brined) {
