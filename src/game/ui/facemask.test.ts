@@ -2,7 +2,13 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { inflateSync } from 'node:zlib'
-import { clearCornerPatch, FRAME_HEIGHT, FRAME_WIDTH, PATCHED_FRAMES } from './face.ts'
+import {
+  clearCornerPatch,
+  clearStrayDots,
+  FRAME_HEIGHT,
+  FRAME_WIDTH,
+  PATCHED_FRAMES,
+} from './face.ts'
 
 /**
  * The two wounded open-mouth portraits kept a patch of the white page in their
@@ -98,5 +104,59 @@ describe('the patched portraits', () => {
         expect(y).toBeGreaterThanOrEqual(20)
       }
     }
+  })
+})
+
+/**
+ * Each of these dots was approved for removal from the enlarged art, with nothing
+ * else in the drawing to change. Columns and rows count frames from the top left
+ * of the sheet; a dot is x,y within its frame.
+ */
+const APPROVED = [
+  { col: 2, row: 3, dots: ['33,23', '30,30', '30,31', '28,35', '26,37', '25,38'] },
+  {
+    col: 2,
+    row: 4,
+    dots: [
+      '35,20',
+      '33,23',
+      '33,24',
+      '33,26',
+      '32,27',
+      '30,30',
+      '30,31',
+      '30,32',
+      '26,37',
+      '25,38',
+    ],
+  },
+  { col: 3, row: 1, dots: ['2,3'] },
+  { col: 4, row: 2, dots: ['31,30'] },
+  { col: 4, row: 4, dots: ['34,3'] },
+]
+
+describe('the stray dots', () => {
+  it('clears the nineteen approved dots and no other pixel of the sheet', () => {
+    const { width, data: before } = sheet()
+    const after = before.slice()
+    clearStrayDots(after, width)
+
+    const changed: string[] = []
+    for (let i = 0; i < after.length; i += 4) {
+      const was = before.subarray(i, i + 4)
+      const now = after.subarray(i, i + 4)
+      if (was.every((v, k) => v === now[k])) continue
+      const x = (i / 4) % width
+      const y = Math.floor(i / 4 / width)
+      const frame = `${Math.floor(x / FRAME_WIDTH)},${Math.floor(y / FRAME_HEIGHT)}`
+      changed.push(
+        `${frame} at ${x % FRAME_WIDTH},${y % FRAME_HEIGHT}: alpha ${was[3]} to ${now[3]}`,
+      )
+    }
+
+    const wanted = APPROVED.flatMap(({ col, row, dots }) =>
+      dots.map((dot) => `${col},${row} at ${dot}: alpha 255 to 0`),
+    )
+    expect(changed.sort()).toEqual(wanted.sort())
   })
 })

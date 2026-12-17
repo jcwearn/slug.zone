@@ -72,7 +72,53 @@ export function clearCornerPatch(rgba: Uint8ClampedArray, width: number, height:
   }
 }
 
-/** The decoded sheet, with the patched frames cleared. */
+/**
+ * Single pale pixels on the edge of a head, left where the page blended into its
+ * outline, as x and y within their frame.
+ *
+ * Listed rather than found by colour: strands of hair, the rims of the lenses
+ * and the ears are as pale and lie on the same edge.
+ */
+const STRAY_DOTS: { at: { x: number; y: number }; dots: [number, number][] }[] = [
+  {
+    at: frameOffset(3, 'hurt'),
+    dots: [
+      [33, 23],
+      [30, 30],
+      [30, 31],
+      [28, 35],
+      [26, 37],
+      [25, 38],
+    ],
+  },
+  {
+    at: frameOffset(4, 'hurt'),
+    dots: [
+      [35, 20],
+      [33, 23],
+      [33, 24],
+      [33, 26],
+      [32, 27],
+      [30, 30],
+      [30, 31],
+      [30, 32],
+      [26, 37],
+      [25, 38],
+    ],
+  },
+  { at: frameOffset(1, 'left'), dots: [[2, 3]] },
+  { at: frameOffset(2, 'right'), dots: [[31, 30]] },
+  { at: frameOffset(4, 'right'), dots: [[34, 3]] },
+]
+
+/** Make the stray dots of the whole sheet transparent, in place. */
+export function clearStrayDots(rgba: Uint8ClampedArray, width: number): void {
+  for (const { at, dots } of STRAY_DOTS) {
+    for (const [x, y] of dots) rgba[((at.y + y) * width + at.x + x) * 4 + 3] = 0
+  }
+}
+
+/** The decoded sheet, with the page patches and stray dots cleared. */
 function masked(img: HTMLImageElement): HTMLCanvasElement {
   const canvas = document.createElement('canvas')
   canvas.width = img.width
@@ -85,6 +131,9 @@ function masked(img: HTMLImageElement): HTMLCanvasElement {
     clearCornerPatch(frame.data, FRAME_WIDTH, FRAME_HEIGHT)
     ctx.putImageData(frame, x, y)
   }
+  const sheet = ctx.getImageData(0, 0, canvas.width, canvas.height)
+  clearStrayDots(sheet.data, canvas.width)
+  ctx.putImageData(sheet, 0, 0)
   return canvas
 }
 
