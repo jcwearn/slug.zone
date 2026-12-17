@@ -32,13 +32,24 @@ export interface Glob {
   /** Seconds before it fizzles out on its own. */
   life: number
   age: number
+  /** The creature type that threw it. */
+  by: string
 }
 
 export type GlobOutcome =
   | { kind: 'none' }
   | { kind: 'wall'; x: number; z: number; worldY: number }
   /** `vx`, `vz` is the line it flew in on, in grid units a second. */
-  | { kind: 'hit'; damage: number; x: number; z: number; worldY: number; vx: number; vz: number }
+  | {
+      kind: 'hit'
+      damage: number
+      x: number
+      z: number
+      worldY: number
+      vx: number
+      vz: number
+      by: string
+    }
   | { kind: 'expired'; x: number; z: number; worldY: number }
 
 const MAX_GLOBS = 48
@@ -61,6 +72,7 @@ export class Globs {
         radius: 0.16,
         life: 0,
         age: 0,
+        by: '',
       })
     }
   }
@@ -85,6 +97,7 @@ export class Globs {
     toWorldY: number,
     speed: number,
     damage: number,
+    by = '',
   ): Glob | null {
     const dx = toX - fromX
     const dz = toZ - fromZ
@@ -105,6 +118,7 @@ export class Globs {
     // which is what a flat velocity would do once gravity is applied.
     glob.vWorldY = (toWorldY - fromWorldY) / travel + 0.5 * GRAVITY * travel
     glob.damage = damage
+    glob.by = by
     glob.life = Math.max(1.5, travel * 2.5)
     glob.age = 0
     return glob
@@ -161,6 +175,7 @@ export class Globs {
           worldY: glob.worldY,
           vx: glob.vx,
           vz: glob.vz,
+          by: glob.by,
         })
         continue
       }

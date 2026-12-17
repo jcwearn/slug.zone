@@ -55,6 +55,10 @@ export interface RunSummary {
   weapons: string[]
   /** Every perk held, by weapon, so the two lists read alike. */
   perks: string[]
+  /** What killed the player; null on a win or when nothing is known. */
+  cause: string | null
+  /** The deepest level of any run this visit, shown from the second run on. */
+  best: number | null
 }
 
 /** The run so far, with the level in play counted in. */
@@ -64,6 +68,7 @@ export function summarise(
   level: { index: number; count: number; name: string },
   owned: ReadonlySet<string>,
   perks: ReadonlySet<string> = new Set(),
+  extra: { cause?: string | null; best?: number } = {},
 ): RunSummary {
   return {
     number: run.number,
@@ -77,6 +82,9 @@ export function summarise(
       .sort((a, b) => a.slot - b.slot)
       .map((w) => w.name.replace(/^The /, '')),
     perks: heldPerks(perks).map((p) => p.name),
+    cause: extra.cause ?? null,
+    // Nothing to compare against until a second run has begun.
+    best: run.number >= 2 && extra.best ? extra.best : null,
   }
 }
 
@@ -90,6 +98,7 @@ export function summaryLines(summary: RunSummary): string[] {
     `RUN ${summary.number}   LEVEL ${summary.level} OF ${summary.levels}  ${summary.levelName}`,
     `KILLS ${summary.kills}   TIME ${formatTime(summary.seconds)}`,
   ].map((line) => line.toUpperCase())
+  if (summary.best !== null) lines.push(`BEST THIS VISIT: LEVEL ${summary.best}`)
 
   lines.push(...listLines('WEAPONS', summary.weapons))
   if (summary.perks.length > 0) lines.push(...listLines('PERKS', summary.perks))

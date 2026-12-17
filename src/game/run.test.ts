@@ -69,3 +69,32 @@ describe('summaryLines', () => {
     }
   })
 })
+
+describe('best this visit', () => {
+  // The captain's ask: from the second run a line shows the best level, memory only.
+  const owned = new Set(['saltshaker'])
+  const where = { index: 2, count: 5, name: 'Brine Vats' }
+  it('shows nothing on the first run, and the best level from the second', () => {
+    const first = summarise(createRun(1, 1), finished(0, 0), where, owned, new Set(), { best: 3 })
+    expect(summaryLines(first).join('|')).not.toContain('BEST')
+    const second = summarise(createRun(2, 1), finished(0, 0), where, owned, new Set(), { best: 3 })
+    expect(summaryLines(second)).toContain('BEST THIS VISIT: LEVEL 3')
+  })
+
+  it('fits the picture beside the longest list of weapons and perks', () => {
+    const all = new Set(
+      Object.keys({
+        saltshaker: 1,
+        grinder: 1,
+        sprinkler: 1,
+        icemelter: 1,
+        saltlick: 1,
+        saltsaw: 1,
+      }),
+    )
+    const lines = summaryLines(
+      summarise(createRun(20, 1), finished(31, 245), where, all, new Set(), { best: 5 }),
+    )
+    for (const line of lines) expect(measureText(line)).toBeLessThanOrEqual(320)
+  })
+})
