@@ -120,3 +120,16 @@ export function hitKickAngles(feel: Feel): { roll: number; pitch: number } {
   const ease = left * left
   return { roll: feel.hitRoll * ease, pitch: feel.hitPitch * ease }
 }
+
+/**
+ * What the drawn camera takes from the feel this frame. With screen shake off
+ * all three are still: the recoil's climb, the shake and the hit's kick go
+ * together, and nothing else in the picture moves for them.
+ */
+export function viewFeel(
+  feel: Feel,
+  shake: boolean,
+): { climb: number; kick: { roll: number; pitch: number }; offset: { x: number; y: number } } {
+  if (!shake) return { climb: 0, kick: { roll: 0, pitch: 0 }, offset: { x: 0, y: 0 } }
+  return { climb: feel.climb, kick: hitKickAngles(feel), offset: shakeOffset(feel) }
+}

@@ -29,6 +29,7 @@ export type Action =
   | 'menu'
   | 'confirm'
   | 'screenshot'
+  | 'back'
 
 /**
  * The part of `Input` the player controller actually reads.
@@ -68,6 +69,35 @@ const BINDINGS: Record<string, Action> = {
   KeyP: 'screenshot',
   ShiftLeft: 'run',
   ShiftRight: 'run',
+}
+
+/**
+ * How long Chrome refuses a pointer lock after the player's Escape, in
+ * milliseconds (`kEffectiveUserEscapeDuration` in Chromium's
+ * pointer_lock_controller.cc is 1.25 s), and a hair more for the lock's own
+ * release to be seen after the press that caused it.
+ */
+export const LOCK_REFUSED_MS = 1300
+
+/** Whether a lock asked for now has a chance, `released` being when the last one ended. */
+export const lockReady = (now: number, released: number): boolean =>
+  now - released >= LOCK_REFUSED_MS
+
+/**
+ * The turn one mouse movement makes. Invert flips the vertical alone: mouse
+ * up then looks down. Pitch is positive UP, so moving the mouse down (positive
+ * `movementY`) lowers it by default.
+ */
+export function lookDelta(
+  movementX: number,
+  movementY: number,
+  sensitivity: number,
+  invert: boolean,
+): { yaw: number; pitch: number } {
+  return {
+    yaw: -movementX * sensitivity,
+    pitch: (invert ? 1 : -1) * movementY * sensitivity,
+  }
 }
 
 const UP = { across: 0, down: -1 }
@@ -116,6 +146,14 @@ export class Input {
 
   /** Radians of look per pixel of mouse movement. */
   sensitivity = 0.0022
+  invertLook = false
+  /** Where the mouse is over the picture, in its 320x200 pixels, while it is free. */
+  private pointerAt: { x: number; y: number } | null = null
+  private clicked: { x: number; y: number } | null = null
+  /** When the lock last ended, and whether a click is waiting for one to be possible. */
+  private released = Number.NEGATIVE_INFINITY
+  private lockWanted = false
+  private backPressed = false
 
   /** Weapon slots pressed since the last consume, in order. */
   private readonly slotQueue: number[] = []
@@ -154,6 +192,55 @@ export class Input {
     window.addEventListener('mouseup', this.onMouseUp)
     window.addEventListener('wheel', this.onWheel, { passive: true })
     window.addEventListener('contextmenu', this.onContextMenu)
+    document.addEventListener('pointerlockerror', this.onLockError)
+  }
+
+  /** The mouse over the picture while it is free, or null. */
+  get pointer(): { x: number; y: number } | null {
+    return this.pointerAt
+  }
+
+  /** The press of the mouse button since the last call, where the picture was under it. */
+  consumeClick(): { x: number; y: number } | null {
+    const out = this.clicked
+    this.clicked = null
+    return out
+  }
+
+  /** True once per press of Escape, which a locked mouse never delivers. */
+  consumeBack(): boolean {
+    const out = this.backPressed
+    this.backPressed = false
+    return out
+  }
+
+  /** Whether a lock asked for now has a chance of being given. */
+  get canLock(): boolean {
+    return lockReady(performance.now(), this.released)
+  }
+
+  /**
+   * Take the mouse, as soon as the browser will give it.
+   *
+   * Chrome refuses a lock for a moment after Escape, so an early ask is kept
+   * and made by `tick`. A refusal is caught and forgotten: the next click asks
+   * again, and nothing here may throw into the loop.
+   */
+  requestLock(): void {
+    this.lockWanted = true
+    this.tick()
+  }
+
+  /** Make the lock a click asked for, once it can work. Call every frame. */
+  tick(): void {
+    if (!this.lockWanted || this.engaged || !this.canLock) return
+    this.lockWanted = false
+    try {
+      const asked = this.canvas.requestPointerLock() as unknown
+      if (asked instanceof Promise) asked.catch(() => {})
+    } catch {
+      // Refused outright: the player clicks again.
+    }
   }
 
   get isEngaged() {
@@ -312,6 +399,11 @@ export class Input {
   private onKeyDown = (e: KeyboardEvent) => {
     // Cmd and Ctrl chords are the browser's (find, print, zoom), never the game's.
     if (e.metaKey || e.ctrlKey) return
+    // Left alone, so Escape still leaves full screen.
+    if (e.code === 'Escape') {
+      if (!e.repeat) this.backPressed = true
+      return
+    }
     // Digit1..Digit9 select a weapon slot. Queued rather than held, because a
     // tap between two frames must not be lost.
     const digit = /^Digit([1-9])$/.exec(e.code)
@@ -394,9 +486,10 @@ export class Input {
     this.keysFor.clear()
   }
 
-  private onMouseDown = () => {
+  private onMouseDown = (e: MouseEvent) => {
     if (!this.engaged) {
-      void this.canvas.requestPointerLock()
+      // What the click means is the caller's: a plate, a row, or just play.
+      this.clicked = this.overPicture(e.clientX, e.clientY) ?? { x: -1, y: -1 }
       return
     }
     this.held.add('fire')
@@ -409,6 +502,7 @@ export class Input {
   private onLockChange = () => {
     const nowEngaged = document.pointerLockElement === this.canvas
     const engaging = nowEngaged && !this.engaged
+    const wasEngaged = this.engaged
 
     // State first, callback second, and the callback cannot throw out of here.
     //
@@ -423,6 +517,14 @@ export class Input {
     // Input's job is input. It must not be taken down by something that
     // merely wanted to know when input started.
     this.engaged = nowEngaged
+    if (nowEngaged) {
+      this.lockWanted = false
+      this.clicked = null
+      this.pointerAt = null
+    } else {
+      this.backPressed = false
+    }
+    if (!nowEngaged && wasEngaged) this.released = performance.now()
     if (!nowEngaged) {
       this.releaseAll()
       this.usePressed = false
@@ -446,9 +548,27 @@ export class Input {
   }
 
   private onMouseMove = (e: MouseEvent) => {
-    if (!this.engaged) return
-    this.yawDelta -= e.movementX * this.sensitivity
-    this.pitchDelta -= e.movementY * this.sensitivity
+    if (!this.engaged) {
+      this.pointerAt = this.overPicture(e.clientX, e.clientY)
+      return
+    }
+    const look = lookDelta(e.movementX, e.movementY, this.sensitivity, this.invertLook)
+    this.yawDelta += look.yaw
+    this.pitchDelta += look.pitch
+  }
+
+  /** A window position as a pixel of the 320x200 picture, or null off it. */
+  private overPicture(clientX: number, clientY: number): { x: number; y: number } | null {
+    const box = this.canvas.getBoundingClientRect()
+    if (box.width === 0 || box.height === 0) return null
+    const x = ((clientX - box.left) / box.width) * 320
+    const y = ((clientY - box.top) / box.height) * 200
+    return x < 0 || y < 0 || x >= 320 || y >= 200 ? null : { x, y }
+  }
+
+  /** Nothing about asking is an error worth stopping for. */
+  private onLockError = () => {
+    this.lockWanted = false
   }
 
   dispose() {
@@ -457,6 +577,7 @@ export class Input {
     window.removeEventListener('blur', this.onBlur)
     document.removeEventListener('pointerlockchange', this.onLockChange)
     document.removeEventListener('mousemove', this.onMouseMove)
+    document.removeEventListener('pointerlockerror', this.onLockError)
     window.removeEventListener('mousedown', this.onMouseDown)
     window.removeEventListener('mouseup', this.onMouseUp)
     window.removeEventListener('wheel', this.onWheel)

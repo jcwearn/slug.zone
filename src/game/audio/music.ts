@@ -3,7 +3,7 @@ import { createBand, type Band } from './chip.ts'
 import { barLine, createFight, layerVoices, restingBars, rewind, sense } from './fight.ts'
 import type { Song } from './song.ts'
 import { songFor } from './songs/index.ts'
-import { DEFAULT_MUSIC_VOLUME, MUSIC_MAX_GAIN } from '../save/settings.ts'
+import { DEFAULT_MUSIC_VOLUME, musicGain } from '../save/settings.ts'
 
 /**
  * The player: which song is on, whether it is on, and how loud.
@@ -41,6 +41,8 @@ let generation = 0
  * built until the first click.
  */
 let volume = DEFAULT_MUSIC_VOLUME
+/** The game is paused: the music sits at a quarter of its level and comes back on resume. */
+let ducked = false
 let fight = createFight()
 /** Whether the song asked for follows the fight, or plays whole. */
 let layered = false
@@ -50,7 +52,7 @@ function build(): Band | null {
   if (band) return band
   if (broken) return null
 
-  band = createBand(volume * MUSIC_MAX_GAIN)
+  band = createBand(musicGain(volume, ducked))
   // The notes play dry until the reverb exists, so nothing waits on it.
   void band.ready.catch(fail)
   return band
@@ -227,7 +229,17 @@ export function toggleMusic(): boolean {
  */
 export function setMusicVolume(value: number): void {
   volume = Math.max(0, Math.min(1, value))
-  band?.setLevel(volume * MUSIC_MAX_GAIN)
+  band?.setLevel(musicGain(volume, ducked))
 }
+
+/** Pause or resume the quieter level. Safe before the music exists. */
+export function duckMusic(paused: boolean): void {
+  if (paused === ducked) return
+  ducked = paused
+  band?.setLevel(musicGain(volume, ducked))
+}
+
+/** The gain the mixer is actually at, or null while the synths do not exist. */
+export const musicLevelNow = (): number | null => band?.level() ?? null
 
 export const musicVolume = (): number => volume

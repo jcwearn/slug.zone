@@ -7,6 +7,7 @@ import {
   shakeFeel,
   shakeOffset,
   tickFeel,
+  viewFeel,
 } from './feel.ts'
 import { WEAPONS } from './definitions.ts'
 
@@ -104,5 +105,34 @@ describe('under reduced motion', () => {
     expect(feel).toEqual(createFeel())
     shakeFeel(feel, 1, false)
     expect(shakeOffset(feel)).not.toEqual({ x: 0, y: 0 })
+  })
+})
+
+describe('the screen shake setting', () => {
+  // The pause screen's row covers recoil, shake and the hit kick together.
+  const busy = () => {
+    const feel = createFeel()
+    kickFeel(feel, WEAPONS.grinder)
+    hitKick(feel, 0.7, 20)
+    tickFeel(feel, STEP)
+    return feel
+  }
+
+  it('shows all three while on', () => {
+    const feel = busy()
+    const view = viewFeel(feel, true)
+    expect(view.climb).toBeGreaterThan(0)
+    expect(view.kick.pitch).not.toBe(0)
+    expect(view.kick.roll).not.toBe(0)
+    expect(view.offset).toEqual(shakeOffset(feel))
+    expect(Math.abs(view.offset.x)).toBeGreaterThan(0)
+  })
+
+  it('holds the view still while off, whatever is going on', () => {
+    expect(viewFeel(busy(), false)).toEqual({
+      climb: 0,
+      kick: { roll: 0, pitch: 0 },
+      offset: { x: 0, y: 0 },
+    })
   })
 })

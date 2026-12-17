@@ -39,6 +39,12 @@ export interface LiveGame {
   seconds: number
   weapon: string
   engaged: boolean
+  /** The pause screen is up: a run is on and the mouse is free. */
+  paused: boolean
+  /** The music's gain at the mixer right now, or null before the synths exist. */
+  musicLevel: number | null
+  /** Radians of look per pixel of mouse. */
+  sensitivity: number
   rooms: Rooms | null
   /** The perk choice that is up, by perk id and the one lit, or null. */
   choice: { ids: string[]; lit: number } | null
@@ -53,6 +59,9 @@ export function playtestState(game: LiveGame) {
     seed: game.seed,
     seconds: game.seconds,
     engaged: game.engaged,
+    paused: game.paused,
+    musicLevel: game.musicLevel,
+    sensitivity: game.sensitivity,
     player: { x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch },
     hp: health.hp,
     armour: health.armour,

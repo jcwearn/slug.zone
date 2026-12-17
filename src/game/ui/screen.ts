@@ -3,7 +3,7 @@ import { Hud, type CountLabel } from './hud.ts'
 import { plateWidth } from './paint.ts'
 import { MessageLine, NO_NOTICE, PROMPT_Y, type Notice } from './message.ts'
 import { DevScreen } from './devscreen.ts'
-import { GateScreen, type Gate } from './gate.ts'
+import { GateScreen, type Gate, type MenuView } from './gate.ts'
 import { Intermission, type Outro } from './intermission.ts'
 import { Minimap } from './minimap.ts'
 import type { PerkChoice } from './perkchoice.ts'
@@ -174,14 +174,15 @@ export class ScreenLayer {
     this.cover()
   }
 
-  /** The title or death screen over everything, or null for neither. */
+  /** The title, pause, death or win screen over everything, or null for none. */
   showGate(
     gate: Gate | null,
     dt: number,
     summary: RunSummary | null = null,
     developer = false,
+    view: MenuView | null = null,
   ): void {
-    this.gate.show(gate, dt, summary, developer)
+    this.gate.show(gate, dt, summary, developer, view)
     this.cover()
   }
 
