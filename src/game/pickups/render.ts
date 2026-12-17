@@ -94,7 +94,6 @@ export interface PickupView {
   /** Lift that puts the body's lowest vertex on y=0. */
   restY: number
   glow: THREE.Mesh
-  /** Keycards only. */
 }
 
 export function buildPickupView(def: ItemDef): PickupView {

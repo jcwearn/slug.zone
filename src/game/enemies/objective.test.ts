@@ -44,7 +44,13 @@ describe('the sealed exit', () => {
   it('holds for a boss an ambush has yet to let out', () => {
     const boss = level({
       boss: 'matriarch',
-      ambushes: [{ on: { key: 'red' }, creatures: ['matriarch'], vents: [{ x: 3.5, z: 1.5 }] }],
+      ambushes: [
+        {
+          on: { room: { x0: 1, z0: 1, x1: 3, z1: 1 } },
+          creatures: ['matriarch'],
+          vents: [{ x: 3.5, z: 1.5 }],
+        },
+      ],
     })
     const ambushes = createAmbushes(boss)
     expect(sealHolds(boss, [], ambushes)).toBe(true)

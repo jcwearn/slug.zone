@@ -19,8 +19,8 @@ import {
 
 /** How much of its own colour an item gives off, so an unlit corner does not hide it. */
 const SELF_LIT = 0.3
-/** Keycards give off more: one has to read from four cells away. */
-const CARD_LIT = 0.85
+/** The perk medal gives off more: one has to read from four cells away. */
+const MEDAL_LIT = 0.85
 
 const materials = new Map<string, THREE.Material>()
 
@@ -144,12 +144,12 @@ const MODELS: Record<string, Build> = {
   },
   // A brass medal on a ring, a salt crystal let into each face.
   perk: (g) => {
-    part(g, tube(0.5, 0.5, 0.14, 16), 'brass', 0, 0, 0, CARD_LIT).rotation.x = Math.PI / 2
-    part(g, ring(0.5, 0.05), 'brass', 0, 0, 0, CARD_LIT).scale.z = 1.4
-    part(g, ring(0.14, 0.035), 'brass', 0, 0.66, 0, CARD_LIT)
+    part(g, tube(0.5, 0.5, 0.14, 16), 'brass', 0, 0, 0, MEDAL_LIT).rotation.x = Math.PI / 2
+    part(g, ring(0.5, 0.05), 'brass', 0, 0, 0, MEDAL_LIT).scale.z = 1.4
+    part(g, ring(0.14, 0.035), 'brass', 0, 0.66, 0, MEDAL_LIT)
     const crystal = new THREE.OctahedronGeometry(0.28, 0)
     for (const side of [-1, 1]) {
-      part(g, crystal, 'crystal', 0, 0, side * 0.12, CARD_LIT).scale.set(0.8, 1.2, 0.5)
+      part(g, crystal, 'crystal', 0, 0, side * 0.12, MEDAL_LIT).scale.set(0.8, 1.2, 0.5)
     }
   },
   lick: (g) => {

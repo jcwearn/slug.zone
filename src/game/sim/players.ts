@@ -334,7 +334,7 @@ function bot(sprint: 'between' | 'always' | 'away' = 'between'): Tester {
       return held
     },
     after(_world, tick) {
-      // A key, or the seal opening, changes what is reachable.
+      // A pickup or the seal opening sends it to plan again.
       if (tick.picked || tick.unsealed) replan = 0
     },
   }
@@ -346,7 +346,7 @@ const LOOK_EVERY = 15
 
 /**
  * Does not know the way. Walks what it has not yet seen, the room it is in
- * first, picks up the cards it has seen, and fights what it meets.
+ * first, opens the crates of cleared rooms, and fights what it meets.
  */
 function explore(): Tester {
   const walk = walker()
@@ -529,7 +529,7 @@ function script(steps: ScriptStep[]): Tester {
         const from = cellOf(level, player.x, player.z)
         if (!planned) {
           const path = from === goal ? [] : route(level, from, (i) => i === goal)
-          if (!path) return fail('no way there with the cards held')
+          if (!path) return fail('no way there')
           walk.plan(path)
           planned = true
         }

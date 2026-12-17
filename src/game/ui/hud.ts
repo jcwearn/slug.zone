@@ -33,7 +33,7 @@ export const WELL_HEIGHT = 28
 export const SEGMENTS = {
   health: { x: 0, w: 62 },
   armour: { x: 62, w: 62 },
-  keys: { x: 124, w: 16 },
+  perks: { x: 124, w: 16 },
   face: { x: 140, w: 40 },
   arms: { x: 180, w: 62 },
   ammo: { x: 242, w: 78 },
@@ -243,7 +243,7 @@ export class Hud {
   private drawMarks(marks: string[]): void {
     const ctx = this.quad.ctx
     for (let i = 0; i < 3; i++) {
-      const slot = { x: SEGMENTS.keys.x + 2, y: 5 + i * 13, w: 12, h: 10 }
+      const slot = { x: SEGMENTS.perks.x + 2, y: 5 + i * 13, w: 12, h: 10 }
       fill(ctx, slot, css(RAMPS.murk[1]))
       bevel(ctx, slot, css(RAMPS.steel[0]), css(RAMPS.steel[5]))
       const mark = marks[i]
