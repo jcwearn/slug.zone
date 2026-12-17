@@ -63,6 +63,15 @@ export function placeDecor(level: Level, lamps: readonly Lamp[]): Decor {
         // runs for several cells instead of appearing in stubs.
         const along = dx === 0 ? x : z
         const line = dx === 0 ? z : x
+        // A pipe broken at the hidden wall would point at it: that stretch has none.
+        const hidden = level.plan?.secret
+        if (
+          hidden &&
+          (dx === 0
+            ? hidden.z === z + dz && Math.floor(hidden.x / 4) === Math.floor(x / 4)
+            : hidden.x === x + dx && Math.floor(hidden.z / 4) === Math.floor(z / 4))
+        )
+          return
         if (chance(0.22, way, line, Math.floor(along / 4), 1)) decor.pipes.push({ x, z, dx, dz })
       })
 

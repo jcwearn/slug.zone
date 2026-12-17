@@ -392,10 +392,123 @@ function mouthOf(
   return best
 }
 
+interface Hidden {
+  /** The hidden wall, the step through it, and the room behind it. */
+  x: number
+  z: number
+  dx: number
+  dz: number
+  from: number
+  cells: [number, number][]
+  chest: [number, number]
+}
+
+/** The box round everything that is not void. */
+function extent(g: string[][]): { x0: number; x1: number; z0: number; z1: number } {
+  let x0 = g[0].length
+  let x1 = 0
+  let z0 = g.length
+  let z1 = 0
+  g.forEach((row, z) =>
+    row.forEach((ch, x) => {
+      if (ch === ' ') return
+      x0 = Math.min(x0, x)
+      x1 = Math.max(x1, x)
+      z0 = Math.min(z0, z)
+      z1 = Math.max(z1, z)
+    }),
+  )
+  return { x0, x1, z0, z1 }
+}
+
+/** Rooms behind a hidden wall, across the wall by into the ground. */
+const HIDDEN_SIZES: readonly (readonly [number, number])[] = [
+  [5, 4],
+  [5, 3],
+  [4, 4],
+  [4, 3],
+  [3, 4],
+  [3, 3],
+]
+
+/**
+ * Dig a room into the empty ground behind a room's wall and hide the way in. Draws from its own
+ * stream, so a floor with one is the same floor otherwise. Null where no wall has the ground.
+ */
+function hide(g: string[][], rooms: Bare[], rng: () => number, look: Look): Hidden | null {
+  const { x0, x1, z0, z1 } = extent(g)
+  for (const [across, deep] of shuffle(HIDDEN_SIZES, rng)) {
+    const found: (Hidden & { ring: [number, number][] })[] = []
+    rooms.forEach((room, from) => {
+      // The way out never needs the wall, so only a room the player can skip hides one.
+      if (room.onPath) return
+      for (const [fx, fz] of room.cells) {
+        for (const [dx, dz] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ]) {
+          // `k` steps out through the wall, `s` steps along it.
+          const at = (k: number, s: number) => g[fz + dz * k + dx * s]?.[fx + dx * k + dz * s]
+          // A flat stretch of wall with open floor along it.
+          if ([-1, 0, 1].some((s) => at(0, s) !== '.' || at(1, s) !== '#')) continue
+          for (let shift = 1; shift < across - 1; shift++) {
+            const cells: [number, number][] = []
+            const ring: [number, number][] = []
+            let ok = true
+            for (let k = 1; k <= deep + 2 && ok; k++)
+              for (let s = -1; s <= across; s++) {
+                const side = s - shift
+                const ch = at(k, side)
+                const x = fx + dx * k + dz * side
+                const z = fz + dz * k + dx * side
+                const inside = k >= 2 && k <= deep + 1 && s >= 0 && s < across
+                if (ch === undefined || (inside ? ch !== ' ' : ch !== ' ' && ch !== '#')) {
+                  ok = false
+                  break
+                }
+                if (
+                  Math.max(x, x1) - Math.min(x, x0) >= MAX_SIDE ||
+                  Math.max(z, z1) - Math.min(z, z0) >= MAX_SIDE
+                ) {
+                  ok = false
+                  break
+                }
+                if (inside) cells.push([x, z])
+                else if (ch === ' ') ring.push([x, z])
+              }
+            if (!ok) continue
+            const mid = Math.floor(across / 2) - shift
+            found.push({
+              x: fx + dx,
+              z: fz + dz,
+              dx,
+              dz,
+              from,
+              cells,
+              ring,
+              chest: [fx + dx * (deep + 0) + dz * mid, fz + dz * (deep + 0) + dx * mid],
+            })
+          }
+        }
+      }
+    })
+    if (!found.length) continue
+    const at = pick(found, rng)
+    for (const [x, z] of at.ring) g[z][x] = look.second === 'brick' ? '#' : '%'
+    for (const [x, z] of at.cells) g[z][x] = '.'
+    g[at.z][at.x] = 'S'
+    return at
+  }
+  return null
+}
+
 function draw(
   rng: () => number,
   look: Look,
   weapons: readonly string[],
+  secrets: (() => number) | null,
 ): { source: LevelSource; plan: FloorPlan } {
   const { owner, rooms } = layout(rng, look)
   const W = PAD * 2 + COLS * (PLACE_W + 1) + 1
@@ -537,21 +650,12 @@ function draw(
   g[ez + dz][ex + dx] = '|'
   g[ez + dz * 2][ex + dx * 2] = 'X'
   for (const l of links) g[l.z][l.x] = 'D'
-
-  let x0 = W
-  let x1 = 0
-  let z0 = H
-  let z1 = 0
-  g.forEach((row, z) =>
-    row.forEach((ch, x) => {
-      if (ch !== ' ') {
-        x0 = Math.min(x0, x)
-        x1 = Math.max(x1, x)
-        z0 = Math.min(z0, z)
-        z1 = Math.max(z1, z)
-      }
-    }),
-  )
+  // The frame a floor without a hidden room is cropped to. The player's start is picked in it,
+  // whatever the hidden room does to the crop: ties in the room's middle round by the cells'
+  // coordinates, so picking after a shift moved the start on 41 of 5,000 floors.
+  const base = extent(g)
+  const hidden = secrets ? hide(g, rooms, secrets, look) : null
+  const { x0, x1, z0, z1 } = extent(g)
   if (x1 - x0 >= MAX_SIDE || z1 - z0 >= MAX_SIDE) throw new Reject('past the automap')
   for (const room of rooms) room.cells = room.cells.map(([x, z]) => [x - x0, z - z0])
   for (const l of links) {
@@ -559,6 +663,12 @@ function draw(
     l.z -= z0
   }
   const seal = { x: ex + dx - x0, z: ez + dz - z0 }
+  if (hidden) {
+    hidden.x -= x0
+    hidden.z -= z0
+    hidden.cells = hidden.cells.map(([x, z]) => [x - x0, z - z0])
+    hidden.chest = [hidden.chest[0] - x0, hidden.chest[1] - z0]
+  }
 
   const source: LevelSource = {
     id: look.id,
@@ -578,20 +688,25 @@ function draw(
       '.': { floor: true },
       ' ': { void: true },
       D: { door: {} },
+      S: { door: { secret: true } },
       '|': { door: { seal: true } },
       X: { exit: true },
     },
     grid: g.slice(z0, z1 + 1).map((row) => row.slice(x0, x1 + 1).join('')),
     entities: [],
   }
-  const first = rooms[start].cells
+  const first = rooms[start].cells.map(([x, z]): [number, number] => [
+    x + x0 - base.x0,
+    z + z0 - base.z0,
+  ])
   const mid = first.reduce(
     (a, [x, z]) => [a[0] + x / first.length, a[1] + z / first.length],
     [0, 0],
   )
-  const at = first.reduce((a, b) =>
+  const [bx, bz] = first.reduce((a, b) =>
     Math.hypot(b[0] - mid[0], b[1] - mid[1]) < Math.hypot(a[0] - mid[0], a[1] - mid[1]) ? b : a,
   )
+  const at = [bx + base.x0 - x0, bz + base.z0 - z0]
   const way = links.find((l) => l.a === start || l.b === start)!
   source.entities = [
     {
@@ -636,10 +751,16 @@ function draw(
     let chest: RoomPlan['chest'] = null
     if (paid) {
       const used = got?.used ?? new Set<string>()
+      // Nearest the middle, in the frame of a floor without a hidden room, so a tie rounds as it did.
       const centre = room.cells.reduce(
-        (a, [x, z]) => [a[0] + x / room.cells.length, a[1] + z / room.cells.length],
+        (a, [x, z]) => [
+          a[0] + (x + x0 - base.x0) / room.cells.length,
+          a[1] + (z + z0 - base.z0) / room.cells.length,
+        ],
         [0, 0],
       )
+      const away = ([x, z]: [number, number]) =>
+        Math.hypot(x + x0 - base.x0 - centre[0], z + z0 - base.z0 - centre[1])
       const open = room.cells
         .filter(
           ([x, z]) =>
@@ -648,11 +769,7 @@ function draw(
             stocked.gap(x, z) > 1.5 &&
             !(got?.drains ?? []).some(([a, b]) => a === x && b === z),
         )
-        .sort(
-          (a, b) =>
-            Math.hypot(a[0] - centre[0], a[1] - centre[1]) -
-            Math.hypot(b[0] - centre[0], b[1] - centre[1]),
-        )
+        .sort((a, b) => away(a) - away(b))
       if (!open.length) throw new Reject('no place for a chest')
       chest = { x: open[0][0], z: open[0][1] }
     }
@@ -676,6 +793,22 @@ function draw(
     return { x: l.x, z: l.z, a: l.a, b: l.b }
   })
 
+  if (hidden) {
+    plans.push({
+      id: plans.length,
+      role: 'secret',
+      onPath: false,
+      hops: rooms[hidden.from].hops + 1,
+      cells: hidden.cells.map(([x, z]) => z * level.width + x),
+      doors: [],
+      first: [],
+      second: [],
+      drains: [],
+      chest: { x: hidden.chest[0], z: hidden.chest[1] },
+      reward: secrets!() < 0.5 ? 'ammo' : 'armour',
+    })
+  }
+
   // Turn the first wave away from the doors it can be seen from.
   for (const room of plans) {
     const doorsOf = room.doors.map((i) => {
@@ -693,6 +826,18 @@ function draw(
     exit,
     seal,
     weapons: [...weapons],
+    ...(hidden
+      ? {
+          secret: {
+            x: hidden.x,
+            z: hidden.z,
+            dx: hidden.dx,
+            dz: hidden.dz,
+            from: hidden.from,
+            room: plans.length - 1,
+          },
+        }
+      : {}),
   }
   source.plan = plan
   source.entities = [
@@ -737,12 +882,15 @@ export function generateLevel(
   index: number,
   seed: number,
   weapons: readonly string[] = WEAPONS,
+  /** Off draws the floor a seed gave before hidden rooms: the one every other check compares to. */
+  hideRoom = true,
 ): Floor {
   const look = LOOKS[index]
   const rng = mulberry32((Math.imul(seed >>> 0, 7919) + 17) >>> 0)
+  const secrets = mulberry32((Math.imul(seed >>> 0, 6007) + 41) >>> 0)
   for (let attempt = 0; attempt < TRIES; attempt++) {
     try {
-      const floor = draw(rng, look, weapons)
+      const floor = draw(rng, look, weapons, hideRoom ? secrets : null)
       if (faults(floor.source).length === 0) return floor
     } catch (error) {
       if (!(error instanceof Reject)) throw error

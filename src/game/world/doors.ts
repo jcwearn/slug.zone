@@ -19,6 +19,7 @@ export interface Door {
   z: number
   /** The way out, which only `unseal` opens. */
   seal: boolean
+  secret: boolean
   /** Texture key for the leaf: 'door' or 'seal'. */
   texture: string
   phase: DoorPhase
@@ -72,7 +73,8 @@ export function buildDoors(level: Level): Door[] {
         x: cell.x,
         z: cell.z,
         seal: Boolean(cell.door.seal),
-        texture: cell.door.seal ? 'seal' : 'door',
+        secret: Boolean(cell.door.secret),
+        texture: cell.door.seal ? 'seal' : cell.door.secret ? 'brick' : 'door',
         phase: 'closed',
         openness: 0,
         gate: false,
@@ -232,6 +234,7 @@ export function useHint(level: Level, doors: Door[], x: number, z: number, yaw: 
   if (!target) return { kind: 'none' }
 
   const result = peekUse(doors, target.x, target.z)
+  if (result.door?.secret) return { kind: 'none' }
   if (result.outcome === 'gated') return { kind: 'gated' }
 
   if (result.outcome === 'opened') return { kind: 'open' }

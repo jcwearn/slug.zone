@@ -6,11 +6,17 @@ import { generateLevel } from './generate.ts'
 
 /**
  * Play one generated floor with a test player and say what it did at the crates:
- * a crate in a cleared room that was never opened, a crate opened and left, or a
+ * a crate in a cleared room that was never opened (a hidden room's only when `finds`), a crate opened and left, or a
  * player that ran out of time instead of finishing.
  */
-export function atCrates(player: PlayerName, seed: number, seconds: number): string | null {
+export function atCrates(
+  player: PlayerName,
+  seed: number,
+  seconds: number,
+  finds = false,
+): string | null {
   const world = createSim(parseLevel(generateLevel(0, seed).source), seed)
+  world.findsSecrets = finds
   arm(world, false)
   const end = play(world, createTester(player), seconds)
   const at = `seed ${seed}, ${player}`
@@ -21,6 +27,8 @@ export function atCrates(player: PlayerName, seed: number, seconds: number): str
   const rooms = world.rooms!
   for (const room of world.level.plan!.rooms) {
     if (!room.chest || rooms.state[room.id] !== 'cleared') continue
+    // A hidden room is cleared from the start; its crate is for a player that opened the wall.
+    if (room.role === 'secret' && !finds) continue
     if (!rooms.opened[room.id]) return `${at}: crate of room ${room.id} cleared and never opened`
     // Walking over an item takes nothing, so every open crate was worked to the end.
     // A plate is refused while armour is full, and this floor's vests fill it before the last crate.

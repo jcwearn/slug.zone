@@ -97,7 +97,9 @@ export function createRooms(level: Level): Rooms | null {
     level,
     roomAt,
     doorAt,
-    state: plan.rooms.map((r) => (r.role === 'start' ? 'cleared' : 'waiting')),
+    state: plan.rooms.map((r) =>
+      r.role === 'start' || r.role === 'secret' ? 'cleared' : 'waiting',
+    ),
     group: Array(n).fill(-1),
     released: plan.rooms.map((r) => r.second.length === 0),
     due: Array(n).fill(-1),
@@ -377,6 +379,16 @@ function wake(rooms: Rooms, ctx: RoomsContext, room: number): void {
   rooms.unaware[room] = false
   rooms.since[room] = 0
   for (const e of occupants(rooms, ctx.enemies, room)) hunt(e, ctx.player.x, ctx.player.z)
+}
+
+/**
+ * What using the hidden wall at `target` does: null when it is not one, 'wait' while the room it is
+ * found from is not cleared, else 'open'.
+ */
+export function secretWall(rooms: Rooms, target: { x: number; z: number }): 'wait' | 'open' | null {
+  const at = rooms.level.plan!.secret
+  if (!at || at.x !== target.x || at.z !== target.z) return null
+  return rooms.state[at.from] === 'cleared' ? 'open' : 'wait'
 }
 
 /** What a chest pays in, by what the player holds. The next useful thing when the asked one is not. */
@@ -776,10 +788,11 @@ export const comingTotal = (level: Level): number =>
 
 /** Chests the level will pay from, which are items to find like the ones on the floor. */
 export const chestsTotal = (level: Level): number =>
-  level.plan?.rooms.filter((room) => room.reward).length ?? 0
+  level.plan?.rooms.filter((room) => room.reward && room.role !== 'secret').length ?? 0
 
 /** A chest counts once in the level's item tally, however many things it paid. True the first time. */
 export function countsChest(rooms: Rooms, room: number): boolean {
+  if (rooms.level.plan!.rooms[room].role === 'secret') return false
   if (rooms.counted.has(room)) return false
   rooms.counted.add(room)
   return true
@@ -809,7 +822,8 @@ export function fightCells(rooms: Rooms, enemies: readonly Enemy[]): number[] | 
 export function clearedCells(rooms: Rooms): Set<number> {
   const cells = new Set<number>()
   for (const room of rooms.level.plan!.rooms) {
-    if (room.role === 'start' || rooms.state[room.id] !== 'cleared') continue
+    if (room.role === 'start' || room.role === 'secret' || rooms.state[room.id] !== 'cleared')
+      continue
     for (const cell of room.cells) cells.add(cell)
   }
   return cells

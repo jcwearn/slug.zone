@@ -21,6 +21,8 @@ const HELP = `npm run playtest:live -- [options]
   --chest <how>        walk to the first crate on the way out, clearing each room it is locked in, open it
                        with E and then take (tap E), trade (hold E) or leave it. The run ends soon after,
                        and fails if that did not come off
+  --secret             with --chest: walk to the hidden room's crate instead, clearing the side room it hangs
+                       off, opening the wall with E and going in; fails if there is no hidden room
   --hp <n>             health to set on reaching the crate, for --chest (default 40): a trade is not offered
                        at full health
   --perks <ways>       how to take each perk choice that comes up: key, click or enter, comma separated.
@@ -41,6 +43,7 @@ const { values, positionals } = parseArgs({
     script: { type: 'string' },
     doorway: { type: 'boolean' },
     chest: { type: 'string' },
+    secret: { type: 'boolean' },
     hp: { type: 'string', default: '40' },
     perks: { type: 'string', default: '' },
     seconds: { type: 'string' },
@@ -153,11 +156,29 @@ if (values.chest) {
       `--hp with --chest ${values.chest} is above 0 and up to ${most}, not ${values.hp}`,
     )
   }
-  const [room] = (level.plan?.rooms ?? [])
-    .filter((r) => r.chest && (values.perks === '' ? r.onPath : r.reward === 'perk'))
-    .sort((p, q) => p.hops - q.hops)
+  const [room] = values.secret
+    ? (level.plan?.rooms ?? []).filter((r) => r.role === 'secret')
+    : (level.plan?.rooms ?? [])
+        .filter((r) => r.chest && (values.perks === '' ? r.onPath : r.reward === 'perk'))
+        .sort((p, q) => p.hops - q.hops)
   if (!room) throw new Error(`${values.level} has no such crate to walk to`)
   const walk = [room.chest.x + 0.5, room.chest.z + 0.5]
+  if (values.secret) {
+    // The wall is a closed door to the route finder until it has opened in the game, so the walk
+    // to the crate waits for it and then marks it open here too.
+    const wall = level.plan.secret
+    steps.push(
+      {
+        walk: [wall.x - wall.dx + 0.5, wall.z - wall.dz + 0.5],
+        within: 0.1,
+        clear: true,
+      },
+      { face: [wall.x + 0.5, wall.z + 0.5] },
+      { use: true },
+      { wait: 2 },
+      { opened: wall },
+    )
+  }
   steps.push({ walk, within: CRATE_REACH - 0.2, clear: true }, { crate: room })
 }
 // How each choice is taken, in the order they come up; the game puts the cards up for 0.4 s first.
@@ -430,6 +451,9 @@ async function drive() {
           }
           if (await toward(path[0], step.near ?? 0.35)) path.shift()
         }
+      } else if ('opened' in step) {
+        level.cells[step.opened.z * level.width + step.opened.x].open = true
+        next()
       } else if ('crate' in step) {
         await workCrate(step.crate)
         next()

@@ -17,6 +17,8 @@ import {
   shoot,
   SPIN_LEAD,
   workCrates,
+  secretLeft,
+  workSecret,
   STEP,
   takeAhead,
   tradeAhead,
@@ -266,6 +268,14 @@ function toCrate(world: SimWorld, from: number): number[] | null {
   return route(level, from, (i) => at.has(i))
 }
 
+/** To the floor in front of a hidden wall this player knows of, once its room is cleared. */
+function toSecret(world: SimWorld, from: number): number[] | null {
+  if (!secretLeft(world)) return null
+  const at = world.level.plan!.secret!
+  const front = (at.z - at.dz) * world.level.width + at.x - at.dx
+  return from === front ? [front, front] : route(world.level, from, (i) => i === front)
+}
+
 /**
  * The way to a sealed exit's doorstep, for a level whose seal opens only when
  * the rooms say so: the cells beside the seal door, on the room's side.
@@ -308,6 +318,7 @@ function bot(sprint: 'between' | 'always' | 'away' = 'between'): Tester {
           // Locked in with creatures, they come first; then its crate.
           toFight(world, from) ??
             toCrate(world, from) ??
+            toSecret(world, from) ??
             // While the way out is sealed, somewhere to shoot a nest from comes first.
             toNest(world, from) ??
             toExit ??
@@ -322,7 +333,7 @@ function bot(sprint: 'between' | 'always' | 'away' = 'between'): Tester {
       roomWas = world.rooms?.here ?? -1
       walk.unstick(world, held)
       const threat = engage(world)
-      if (!threat && workCrates(world)) {
+      if (!threat && (workSecret(world) || workCrates(world))) {
         held.clear()
         return held
       }
@@ -385,6 +396,11 @@ function explore(): Tester {
       errand = true
       return loot
     }
+    const hidden = toSecret(world, from)
+    if (hidden) {
+      errand = true
+      return hidden
+    }
     errand = false
     const room = roomOf(level, from)
     // A player who clears every room leaves the last one, where the way out is, for after the rest.
@@ -432,7 +448,7 @@ function explore(): Tester {
       if (world.rooms && world.roomEvents.length > 0) replan = 0
       walk.unstick(world, held)
       const threat = engage(world)
-      if (!threat && workCrates(world)) {
+      if (!threat && (workSecret(world) || workCrates(world))) {
         held.clear()
         return held
       }

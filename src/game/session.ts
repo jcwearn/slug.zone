@@ -23,6 +23,8 @@ export interface Session {
   killsTotal: number
   items: number
   itemsTotal: number
+  secrets: number
+  secretsTotal: number
   nests: number
   nestsTotal: number
 }
@@ -42,6 +44,8 @@ export function createSession(
     killsTotal,
     items: 0,
     itemsTotal,
+    secrets: 0,
+    secretsTotal: level.plan?.secret ? 1 : 0,
     nests: 0,
     nestsTotal,
   }

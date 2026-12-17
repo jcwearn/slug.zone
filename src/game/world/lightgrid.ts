@@ -71,6 +71,23 @@ export function placeLamps(level: Level): Lamp[] {
       })
     }
   }
+  // A hidden room always has a lamp of its own, on the wall the player sees as the way in opens.
+  const hidden = level.plan?.secret
+  if (hidden) {
+    const { dx, dz } = hidden
+    let x = hidden.x
+    let z = hidden.z
+    while (cellAt(level, x + dx, z + dz)?.floor) {
+      x += dx
+      z += dz
+    }
+    const lx = x + 0.5 + dx * LAMP_OFFSET
+    const lz = z + 0.5 + dz * LAMP_OFFSET
+    const inside = new Set(level.plan!.rooms[hidden.room].cells)
+    const own = lamps.filter((l) => !inside.has(l.cellZ * level.width + l.cellX))
+    own.push({ cellX: x, cellZ: z, dx, dz, x: lx, z: lz })
+    return own
+  }
   return lamps
 }
 

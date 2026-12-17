@@ -2,7 +2,15 @@ import { PLAYER_RADIUS, raycast, type Disc } from '../engine/collision.ts'
 import type { Action } from '../engine/input.ts'
 import { mulberry32 } from '../engine/math.ts'
 import type { Level } from '../world/level.ts'
-import { buildDoors, tickDoors, tryOpen, unseal, useTarget, type Door } from '../world/doors.ts'
+import {
+  buildDoors,
+  doorAt,
+  tickDoors,
+  tryOpen,
+  unseal,
+  useTarget,
+  type Door,
+} from '../world/doors.ts'
 import { postingOf } from '../rooms/posting.ts'
 import {
   chestsTotal,
@@ -15,6 +23,7 @@ import {
   createRooms,
   enterRoom,
   roomDoor,
+  secretWall,
   exitCleared,
   hatchesHere,
   openCrate,
@@ -119,6 +128,9 @@ export interface SimWorld {
   cratesDone: Set<number>
   /** Seconds the player has stood at an open crate. */
   crateWait: number
+  /** Whether this player looks for hidden walls, and how many it has opened. */
+  findsSecrets: boolean
+  secretsFound: number
   /** Whether a perk chest's choice is taken, so a run can be played with perks off for comparison. */
   takesPerks: boolean
   session: Session
@@ -167,6 +179,8 @@ export function buildSim(level: Level, rng: () => number, enemies: Enemy[]): Sim
     cratesDone: new Set(),
     crateWait: 0,
     takesPerks: true,
+    findsSecrets: false,
+    secretsFound: 0,
     session: createSession(
       level,
       enemies.filter(countsAsKill).length +
@@ -375,6 +389,32 @@ const CRATE_LOOK = 0.5
  * so the caller stands still for the tick. The player is never asked for a
  * crate it cannot see from where it is.
  */
+/** Whether this player still has a hidden wall it means to open, from a room it has cleared. */
+export function secretLeft(world: SimWorld): boolean {
+  const at = world.level.plan?.secret
+  if (!at || !world.rooms || !world.findsSecrets) return false
+  return (
+    secretWall(world.rooms, at) === 'open' && doorAt(world.doors, at.x, at.z)!.phase === 'closed'
+  )
+}
+
+/** At a hidden wall it knows of: turn to it and use it. */
+export function workSecret(world: SimWorld): boolean {
+  const at = world.level.plan?.secret
+  if (!at) return false
+  const door = doorAt(world.doors, at.x, at.z)!
+  const { player } = world
+  if (door.phase === 'opening' && Math.hypot(at.x + 0.5 - player.x, at.z + 0.5 - player.z) < 1.4)
+    return world.findsSecrets
+  if (!secretLeft(world)) return false
+  const fx = at.x - at.dx + 0.5
+  const fz = at.z - at.dz + 0.5
+  if (Math.hypot(fx - player.x, fz - player.z) > 0.4) return false
+  player.yaw = facing(player.x, player.z, at.x + 0.5, at.z + 0.5)
+  if (tryOpen(world.doors, at.x, at.z).outcome === 'opened') world.secretsFound++
+  return true
+}
+
 export function workCrates(world: SimWorld): boolean {
   const { rooms, player, health } = world
   if (!rooms) return false
@@ -455,6 +495,7 @@ export function openAhead(world: SimWorld): boolean {
   if (crate >= 0) return openAt(world, crate)
   const ahead = useTarget(level, player.x, player.z, player.yaw)
   if (!ahead) return false
+  if (world.rooms && secretWall(world.rooms, ahead)) return false
   const room = world.rooms ? roomDoor(world.rooms, ahead, player) : null
   if (room === 'step') return false
   const opened = tryOpen(world.doors, ahead.x, ahead.z).outcome === 'opened'
