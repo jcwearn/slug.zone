@@ -2,6 +2,7 @@ import { overlapsDisc } from '../engine/collision.ts'
 import { addArmour, heal, type PlayerHealth } from '../player/health.ts'
 import { addAmmo, giveWeapon, takeUp, type Arsenal } from '../weapons/arsenal.ts'
 import type { Level } from '../world/level.ts'
+import { WEAPONS } from '../weapons/definitions.ts'
 import { available } from '../weapons/perks.ts'
 import { ITEMS } from './definitions.ts'
 import type { ItemDef } from './types.ts'
@@ -80,6 +81,10 @@ export interface CollectResult {
 /** What a perk item is worth once every perk on offer is held, the same as a salt plate. */
 const PLATE = 15
 
+/** The key that raises a weapon: its number, or F for the one that cuts. */
+export const keyFor = (weapon: string): string =>
+  WEAPONS[weapon].melee ? 'F' : String(WEAPONS[weapon].slot)
+
 const refused: CollectResult = { taken: false, message: '' }
 
 /**
@@ -116,7 +121,9 @@ export function collect(def: ItemDef, into: Collector): CollectResult {
       const isNew = giveWeapon(into.arsenal, effect.weapon)
       const rounds = effect.ammo ? addAmmo(into.arsenal, effect.ammo, effect.amount) : 0
       if (isNew) takeUp(into.arsenal, effect.weapon)
-      return isNew || rounds > 0 ? { taken: true, message: got } : refused
+      // A weapon not yet held says how to raise it; a second one is only ammo.
+      const message = isNew ? `${got} · KEY ${keyFor(effect.weapon)}` : got
+      return isNew || rounds > 0 ? { taken: true, message } : refused
     }
 
     case 'perk': {

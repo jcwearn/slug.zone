@@ -41,6 +41,14 @@ import { createPlayer, EYE_HEIGHT, pushPlayer, updatePlayer } from './player/con
 import { createHealth, damagePlayer, faceBucket, tickHealth } from './player/health.ts'
 import { clearHurt, createHurt, strike, tickHurt, type Blow } from './player/blow.ts'
 import { ScreenLayer } from './ui/screen.ts'
+import {
+  createHints,
+  dismiss,
+  hintNow,
+  offer as offerHint,
+  sawWouldReach,
+  tickHints,
+} from './ui/hints.ts'
 import { NO_NOTICE, type Notice, type NoticeKind } from './ui/message.ts'
 import type { Expression } from './ui/face.ts'
 import { collect, pickupsTouching } from './pickups/pickups.ts'
@@ -435,6 +443,9 @@ function promptNow(): Notice {
 
 const creatures = () => world.live.map((l) => l.enemy)
 
+/** Keys said once as they first matter. Never saved: a reload is told again. */
+const hints = createHints()
+
 /** What the rooms read of the game. */
 function roomsContext() {
   return {
@@ -639,6 +650,7 @@ function beginLevel(): void {
   calmMusic()
   notice = NO_NOTICE
   noticeTimer = 0
+  dismiss(hints)
   snarlTimer = 0
   Object.assign(feel, createFeel())
   clearHurt(hurt)
@@ -1380,6 +1392,7 @@ new Loop({
         if (!result.def!.automatic) input.releaseFire()
       } else if (result.reason === 'no-ammo') {
         playDryFire()
+        offerHint(hints, 'dry')
         input.releaseFire()
       }
     }
@@ -1569,6 +1582,9 @@ new Loop({
     snarlTimer = Math.max(0, snarlTimer - dt)
     noticeTimer = Math.max(0, noticeTimer - dt)
     if (noticeTimer === 0) notice = NO_NOTICE
+    tickHints(hints, dt)
+    if (sawWouldReach(world.level, player, creatures(), arsenal)) offerHint(hints, 'saw')
+    const prompt = promptNow()
     const lines = crateLines()
     screen.showCrate(lines.take, lines.trade)
     screen.showRun(player.sprint, lines.take.text !== '' || lines.trade.text !== '')
@@ -1577,7 +1593,7 @@ new Loop({
       arsenal,
       expressionNow(),
       notice.text ? notice : lines.name,
-      promptNow(),
+      prompt.text ? prompt : hintNow(hints),
       clutchCount(),
       countLabel(),
     )

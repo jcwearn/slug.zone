@@ -102,7 +102,10 @@ describe('collect', () => {
   it('gives a new weapon along with the rounds it arrives loaded with', () => {
     const into = target()
     expect(into.arsenal.owned.has('grinder')).toBe(false)
-    expect(collect(ITEMS.grinder, into)).toEqual({ taken: true, message: 'GOT THE GRINDER' })
+    expect(collect(ITEMS.grinder, into)).toEqual({
+      taken: true,
+      message: 'GOT THE GRINDER · KEY 2',
+    })
     expect(into.arsenal.owned.has('grinder')).toBe(true)
     expect(into.arsenal.ammo.coarse).toBe(8)
   })
@@ -113,16 +116,29 @@ describe('collect', () => {
     const into = target()
     into.arsenal.owned.delete('saltsaw')
     const before = { ...into.arsenal.ammo }
-    expect(collect(ITEMS.saltsaw, into)).toEqual({ taken: true, message: 'GOT THE SALT SAW' })
+    expect(collect(ITEMS.saltsaw, into)).toEqual({
+      taken: true,
+      message: 'GOT THE SALT SAW · KEY F',
+    })
     expect(into.arsenal.owned.has('saltsaw')).toBe(true)
     expect(into.arsenal.ammo).toEqual(before)
     expect(collect(ITEMS.saltsaw, into).taken).toBe(false)
   })
 
-  it('takes a duplicate weapon for its ammo alone', () => {
+  // The key hints plan: a weapon pickup says the key that raises it.
+  it.each([
+    ['sprinkler', 'KEY 3'],
+    ['icemelter', 'KEY 4'],
+    ['saltlick', 'KEY 5'],
+  ])('says the key for %s', (id, key) => {
+    expect(collect(ITEMS[id], target()).message).toBe(`GOT ${ITEMS[id].name} · ${key}`)
+  })
+
+  it('takes a duplicate weapon for its ammo alone, without saying the key again', () => {
     const into = target()
     collect(ITEMS.grinder, into)
-    expect(collect(ITEMS.grinder, into).taken).toBe(true)
+    const second = collect(ITEMS.grinder, into)
+    expect(second).toEqual({ taken: true, message: 'GOT THE GRINDER' })
     expect(into.arsenal.ammo.coarse).toBe(16)
   })
 
