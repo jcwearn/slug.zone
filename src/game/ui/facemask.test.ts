@@ -5,6 +5,7 @@ import { inflateSync } from 'node:zlib'
 import {
   clearCornerPatch,
   clearStrayDots,
+  fillMouthSpots,
   FRAME_HEIGHT,
   FRAME_WIDTH,
   PATCHED_FRAMES,
@@ -108,6 +109,29 @@ describe('the patched portraits', () => {
 })
 
 /**
+ * Every pixel of the sheet that differs, as `col,row at x,y: ...`: columns and rows
+ * count frames from the top left, x,y is within the frame and `say` words the rest.
+ */
+function changes(
+  before: Uint8ClampedArray,
+  after: Uint8ClampedArray,
+  width: number,
+  say: (was: Uint8ClampedArray, now: Uint8ClampedArray) => string,
+): string[] {
+  const changed: string[] = []
+  for (let i = 0; i < after.length; i += 4) {
+    const was = before.subarray(i, i + 4)
+    const now = after.subarray(i, i + 4)
+    if (was.every((v, k) => v === now[k])) continue
+    const x = (i / 4) % width
+    const y = Math.floor(i / 4 / width)
+    const frame = `${Math.floor(x / FRAME_WIDTH)},${Math.floor(y / FRAME_HEIGHT)}`
+    changed.push(`${frame} at ${x % FRAME_WIDTH},${y % FRAME_HEIGHT}: ${say(was, now)}`)
+  }
+  return changed
+}
+
+/**
  * Each of these dots was approved for removal from the enlarged art, with nothing
  * else in the drawing to change. Columns and rows count frames from the top left
  * of the sheet; a dot is x,y within its frame.
@@ -140,22 +164,38 @@ describe('the stray dots', () => {
     const { width, data: before } = sheet()
     const after = before.slice()
     clearStrayDots(after, width)
-
-    const changed: string[] = []
-    for (let i = 0; i < after.length; i += 4) {
-      const was = before.subarray(i, i + 4)
-      const now = after.subarray(i, i + 4)
-      if (was.every((v, k) => v === now[k])) continue
-      const x = (i / 4) % width
-      const y = Math.floor(i / 4 / width)
-      const frame = `${Math.floor(x / FRAME_WIDTH)},${Math.floor(y / FRAME_HEIGHT)}`
-      changed.push(
-        `${frame} at ${x % FRAME_WIDTH},${y % FRAME_HEIGHT}: alpha ${was[3]} to ${now[3]}`,
-      )
-    }
+    const changed = changes(before, after, width, (was, now) => `alpha ${was[3]} to ${now[3]}`)
 
     const wanted = APPROVED.flatMap(({ col, row, dots }) =>
       dots.map((dot) => `${col},${row} at ${dot}: alpha 255 to 0`),
+    )
+    expect(changed.sort()).toEqual(wanted.sort())
+  })
+})
+
+/**
+ * The white spot at the corner of the snarl's mouth, seen in the bar while firing at
+ * full health: a tooth left as one pale pixel in the three least hurt snarls. Each
+ * takes the colour of the dark mouth to its left, read from the sheet, and nothing
+ * else in the drawing changes.
+ */
+const MOUTH_SPOTS = [
+  { col: 1, row: 0, at: '14,32', was: 'f8f6f5ff', now: '614d48ff' },
+  { col: 1, row: 1, at: '14,32', was: 'cec8c7ff', now: '634139ff' },
+  { col: 1, row: 2, at: '14,30', was: 'cfb7b1ff', now: '64585bff' },
+]
+
+describe('the snarl mouth spots', () => {
+  it('fills the three spots from the mouth beside them and no other pixel of the sheet', () => {
+    const { width, data: before } = sheet()
+    const after = before.slice()
+    fillMouthSpots(after, width)
+    const hex = (p: Uint8ClampedArray) =>
+      [...p].map((v) => v.toString(16).padStart(2, '0')).join('')
+    const changed = changes(before, after, width, (was, now) => `${hex(was)} to ${hex(now)}`)
+
+    const wanted = MOUTH_SPOTS.map(
+      ({ col, row, at, was, now }) => `${col},${row} at ${at}: ${was} to ${now}`,
     )
     expect(changed.sort()).toEqual(wanted.sort())
   })

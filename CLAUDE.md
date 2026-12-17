@@ -73,7 +73,10 @@ those is how the other got broken. The private reference photo is not in this
 repo and must stay out; only the generated sheet is committed. The two wounded
 open-mouth frames kept a patch of the white page, and five frames a few loose
 dots of it on the edge of the head; `clearCornerPatch` and `clearStrayDots` in
-`ui/face.ts` remove them as the sheet loads, so the file stays as drawn.
+`ui/face.ts` remove them as the sheet loads, so the file stays as drawn. The
+three least hurt snarls have a tooth at the mouth's corner left as one white
+pixel; `fillMouthSpots` paints it from the mouth beside it, since clearing a
+pixel inside the face would show the bar through it.
 
 **The screen layer blends in linear light,** where even a few percent of
 see-through shows a bright wall as a block of it. The status bar and the tally

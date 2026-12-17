@@ -118,7 +118,27 @@ export function clearStrayDots(rgba: Uint8ClampedArray, width: number): void {
   }
 }
 
-/** The decoded sheet, with the page patches and stray dots cleared. */
+/**
+ * One pale pixel at the left corner of the snarl's mouth in its three least hurt
+ * frames, as x and y within their frame: a tooth the downsample left as a single
+ * white dot. It is inside the face, so clearing it would punch a hole through to
+ * the bar; it takes the colour of the dark mouth to its left instead.
+ */
+const MOUTH_SPOTS: { at: { x: number; y: number }; x: number; y: number }[] = [
+  { at: frameOffset(0, 'snarl'), x: 14, y: 32 },
+  { at: frameOffset(1, 'snarl'), x: 14, y: 32 },
+  { at: frameOffset(2, 'snarl'), x: 14, y: 30 },
+]
+
+/** Paint over the mouth spots of the whole sheet, in place. */
+export function fillMouthSpots(rgba: Uint8ClampedArray, width: number): void {
+  for (const { at, x, y } of MOUTH_SPOTS) {
+    const i = ((at.y + y) * width + at.x + x) * 4
+    rgba.copyWithin(i, i - 4, i)
+  }
+}
+
+/** The decoded sheet, with the page patches and stray dots cleared and the mouth spots filled. */
 function masked(img: HTMLImageElement): HTMLCanvasElement {
   const canvas = document.createElement('canvas')
   canvas.width = img.width
@@ -133,6 +153,7 @@ function masked(img: HTMLImageElement): HTMLCanvasElement {
   }
   const sheet = ctx.getImageData(0, 0, canvas.width, canvas.height)
   clearStrayDots(sheet.data, canvas.width)
+  fillMouthSpots(sheet.data, canvas.width)
   ctx.putImageData(sheet, 0, 0)
   return canvas
 }
