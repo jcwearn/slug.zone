@@ -28,6 +28,7 @@ import {
   TITLE_SETTINGS_Y,
   VALUE_LEFT,
   VALUE_MIDDLE,
+  plateRect,
   rowReadout,
   type GateMenu,
 } from './pausemenu.ts'
@@ -224,7 +225,8 @@ export class GateScreen {
     plate(ctx, top, PAGE_MIDDLE, PAUSE_PLATE_Y, waiting ? PLATES.salt : PLATES.green, {
       showText: waiting || blinkLit,
     })
-    if (view.menu.lit === 0) this.marker(ROW_LEFT + 24, PAUSE_PLATE_Y + 4)
+    if (view.menu.lit === 0)
+      this.marker(plateRect(top, PAGE_MIDDLE, PAUSE_PLATE_Y).x - 6, PAUSE_PLATE_Y + 4)
 
     ROWS.forEach((row, i) => {
       const y = ROWS_Y + i * ROW_PITCH
