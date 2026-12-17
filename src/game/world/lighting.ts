@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { FOG } from '../data/palette.ts'
 import type { LightGrid } from './lightgrid.ts'
 import type { Level } from './level.ts'
+import { SLIME_GLSL, SLIME_HEAD, slimeUniforms } from './slimefilm.ts'
 
 /**
  * The GPU side of the level's light: the scene's lamps-off lighting, the baked
@@ -67,7 +68,7 @@ const SAMPLE: Record<LitRole, string> = {
 export function lightMaterial<M extends THREE.Material>(material: M, role: LitRole): M {
   material.customProgramCacheKey = () => `lit-${role}`
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms)
+    Object.assign(shader.uniforms, uniforms, role === 'surface' ? slimeUniforms : {})
     shader.vertexShader = shader.vertexShader
       .replace(
         'void main() {',
@@ -96,7 +97,14 @@ export function lightMaterial<M extends THREE.Material>(material: M, role: LitRo
         uniform vec2 lightExtent;
         uniform float lightCell;
         uniform float lightHeight;
+        ${role === 'surface' ? SLIME_HEAD : ''}
         void main() {`,
+      )
+      // Before the lamps, so the film is lit as the floor it lies on.
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        ${role === 'surface' ? SLIME_GLSL : ''}`,
       )
       .replace(
         '#include <lights_fragment_end>',

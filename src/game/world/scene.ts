@@ -17,6 +17,7 @@ import { useLightGrid } from './lighting.ts'
 import { buildDecor, type DecorMeshes } from './decor.ts'
 import type { Level } from './level.ts'
 import { rollEntities } from './roll.ts'
+import { SlimeTrails } from './slime.ts'
 import { worldSpace, type WorldSpace } from './space.ts'
 
 /**
@@ -47,6 +48,8 @@ export interface World {
    */
   s: number
   meshes: LevelMeshes
+  /** When each point of the floor dries: picture only. */
+  slime: SlimeTrails
   /** The baked light the world materials sample. */
   light: THREE.DataTexture
   /** Lamps, pipes, drains and crates: picture only. */
@@ -107,6 +110,7 @@ export function loadWorld(level: Level, scene: THREE.Scene, seed: number): World
     space: worldSpace(level),
     s: level.cellSize,
     meshes,
+    slime: new SlimeTrails(level),
     light,
     decor,
     doors,
@@ -183,6 +187,7 @@ export function unloadWorld(world: World, scene: THREE.Scene): void {
   scene.remove(world.decor.group)
   world.decor.dispose()
   world.light.dispose()
+  world.slime.dispose()
 
   scene.remove(world.doorViews.group)
   world.doorViews.dispose()

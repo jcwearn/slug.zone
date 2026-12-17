@@ -1508,6 +1508,7 @@ new Loop({
     if (lastPhase === 'lowering' && arsenal.phase === 'raising') playSwitch()
     lastPhase = arsenal.phase
 
+    world.slime.step(dt, creatures())
     for (const entry of world.live)
       poseEnemy(entry.view, entry.enemy, world.s, world.level.wallHeight)
     deaths.still = stillQuery.matches
@@ -1595,6 +1596,7 @@ new Loop({
       view.camera.setViewOffset(RT_WIDTH, RT_HEIGHT, shake.x, shake.y, RT_WIDTH, RT_HEIGHT)
     }
     lantern.position.copy(view.camera.position)
+    world.slime.sync(view.renderer)
     view.render(viewmodel, screen)
     // In the same task as the draw, which is what a screenshot needs.
     developerKeys()
