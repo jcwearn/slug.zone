@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { RAMPS } from '../data/palette.ts'
 import { parseLevel } from '../world/level.ts'
 import e1m1 from '../world/levels/e1m1.ts'
-import { LUMP_SECONDS, SPLAT_SECONDS, DeathStage } from './deaths.ts'
+import { DeathStage } from './deaths.ts'
 import { ENEMIES, NESTS } from './definitions.ts'
 import type { DeathLook, Killer } from './deathlook.ts'
 import { spawnEnemy } from './enemy.ts'
@@ -176,9 +176,9 @@ describe('a creature dying', () => {
       const stage = new DeathStage()
       const { view } = dies('brute', by, brined, stage)
       // Each piece lives from when it is thrown, which is up to two seconds in.
-      run(stage, LUMP_SECONDS + 2)
+      run(stage, 12 + 2)
       expect(stage.pieces.lumps + stage.pieces.salt + stage.pieces.foam).toBe(0)
-      run(stage, SPLAT_SECONDS - LUMP_SECONDS + 2)
+      run(stage, 20 - 12 + 2)
       expect(stage.pieces.splats).toBe(0)
       run(stage, 30)
       if (look !== 'wither') expect(view.puddle.visible).toBe(true)
