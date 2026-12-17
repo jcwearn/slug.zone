@@ -13,6 +13,7 @@ const { values } = parseArgs({
     player: { type: 'string', default: 'bot' },
     from: { type: 'string', default: '1' },
     to: { type: 'string', default: '200' },
+    finds: { type: 'string', default: '0' },
     perks: { type: 'string', default: 'on' },
   },
 })
@@ -23,6 +24,11 @@ const { module } = await runnerImport(join(ROOT, 'src/game/sim/episode.ts'), {
   logLevel: 'error',
 })
 for (let seed = Number(values.from); seed <= Number(values.to); seed++) {
-  const run = module.playEpisode({ seed, perks: values.perks === 'on', player: values.player })
+  const run = module.playEpisode({
+    seed,
+    perks: values.perks === 'on',
+    player: values.player,
+    finds: Number(values.finds),
+  })
   console.log(JSON.stringify({ seed, ...run }))
 }

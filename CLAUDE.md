@@ -409,10 +409,49 @@ away. Culling against `isSolid` left the jambs beside a doorway with no face and
 the door cell with no floor, so opening a door revealed a hole through the wall.
 `geometry.test.ts` fails on both counts if that comes back.
 
-**There are no keycards and no secret walls.** Every door opens to a use key;
-the only door that does not is the exit seal. `reachableFromStart` floods the
-level once, then again through the seal when every clutch and boss spot can be
-reached.
+**There are no keycards.** Every door opens to a use key; the only door that does
+not is the exit seal. `reachableFromStart` floods the level once, then again
+through the seal when every clutch and boss spot can be reached.
+
+**A generated level hides one wall, and the way out never needs it.** `hide` in
+`rooms/generate.ts` digs a room of 3x3 to 5x4 into empty ground behind a SIDE
+room (never one on the way, never the exit room) and turns one wall cell into a
+`door: { secret: true }` (legend `S`); 94 to 97 floors in 100 have ground for
+one, and the rest have none. The room is a `RoomPlan` of role `'secret'` with no
+creatures, no doors and one crate paying ammo or armour, and `plan.secret` names
+the wall, the room it is found from and the room behind it. Three things hold it
+up:
+
+- **Its draws are its own.** `hide` reads a second `mulberry32` stream, `secrets`,
+  so every other roll of a floor is as before and `generateLevel(..., false)`
+  draws the floor a seed gave before hidden rooms. `secrets.shared.ts` compares
+  the two over a thousand floors of each level and fails if anything but a whole
+  shift of the crop differs. Two things in `draw` read coordinates and break ties
+  by float rounding, the player's start and each crate's cell nearest its room's
+  middle; both work in the frame of the floor WITHOUT the hidden room (`base`), or
+  a tie falls the other way and the floor is no longer the same one.
+- **It is shut by `reachableFromStart`.** The flood treats a secret door as a wall,
+  `unreachableWalkableCells` counts the room behind it as reached, and the route
+  finder passes it only once it has opened.
+- **Nothing says where it is but the bricks and the map.** `useHint` returns
+  nothing for it, so there is no prompt to sweep a crosshair for; `secretWall`
+  in `rooms.ts` answers `'wait'` while the room it is found from is not cleared
+  (main.ts says CLEAR THE ROOM, so a fight never gains a way out) and `'open'`
+  after; the map draws it as wall until it opens (and repaints when it does);
+  `placeDecor` leaves the four cells of wall it stands in without a pipe, because
+  a pipe broken at it would point at it; and the hidden room has a lamp of its own.
+
+The leaf is the wall's own texture painted by `secretTell` (`SECRET + key` in
+`engine/textures.ts`): courses three rows out of line (two on the Brine Vats'
+tile, where the green band makes the same slip far clearer), a dark seam down each
+edge and scuffs at hand height. At four cells it cannot be seen, at two it is
+faint and at one it is clear. The room is `cleared` from the start, so its crate
+opens at once and nothing locks; the crate is left out of `chestsTotal` and of
+`countsChest`, so missing it never costs a full ITEMS, and the end screen adds
+SECRETS 0/1 or 1/1 on a floor that hides a room. The scripted players
+ignore hidden walls unless `world.findsSecrets` (`playEpisode`'s `finds`, `--finds`
+on `runs.mjs`): the difficulty bands hold both a player who never looks and one who
+opens every wall.
 
 **One creature update, in `enemies/creatures.ts`.** `updateCreatures` is the
 tick for deaths, thinking, moving, calls, strikes and separation, and main.ts,

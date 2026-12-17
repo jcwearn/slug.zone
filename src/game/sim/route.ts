@@ -14,6 +14,7 @@ function passable(level: Level, index: number): boolean {
   if (cell.floor ?? cell.exit) return true
   // The seal answers to the objective rather than to anything held.
   if (cell.door?.seal) return Boolean(cell.open)
+  if (cell.door?.secret) return Boolean(cell.open)
   return Boolean(cell.door)
 }
 

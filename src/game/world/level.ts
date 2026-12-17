@@ -174,15 +174,22 @@ export function isSolid(level: Level, x: number, z: number): boolean {
  * Traversable when working out whether the level can actually be completed.
  * The way out's seal is passable only once what it waits for has gone.
  */
-function isWalkableForReachability(level: Level, x: number, z: number, unsealed: boolean): boolean {
+function isWalkableForReachability(
+  level: Level,
+  x: number,
+  z: number,
+  unsealed: boolean,
+  secrets = false,
+): boolean {
   const cell = cellAt(level, x, z)
   if (!cell) return false
   if (cell.floor ?? cell.exit) return true
   if (cell.door?.seal) return unsealed
+  if (cell.door?.secret) return secrets
   return Boolean(cell.door)
 }
 
-function flood(level: Level, unsealed: boolean): Set<number> {
+function flood(level: Level, unsealed: boolean, secrets = false): Set<number> {
   const seen = new Set<number>()
   const start = Math.floor(level.playerStart.z) * level.width + Math.floor(level.playerStart.x)
   const queue = [start]
@@ -202,7 +209,7 @@ function flood(level: Level, unsealed: boolean): Set<number> {
       const nz = z + dz
       const ni = nz * level.width + nx
       if (seen.has(ni)) continue
-      if (!isWalkableForReachability(level, nx, nz, unsealed)) continue
+      if (!isWalkableForReachability(level, nx, nz, unsealed, secrets)) continue
       seen.add(ni)
       queue.push(ni)
     }
@@ -256,7 +263,9 @@ export function unmarkableExits(level: Level): Cell[] {
 
 /** Cells the player can never get to. An empty result is the healthy case. */
 export function unreachableWalkableCells(level: Level): Cell[] {
+  // The floor behind a hidden wall counts as reached, though no way out may lie through one.
   const seen = reachableFromStart(level)
+  if (level.plan?.secret) for (const i of flood(level, true, true)) seen.add(i)
   return level.cells.filter(
     (c) => (c.floor ?? c.exit ?? c.door) && !seen.has(c.z * level.width + c.x),
   )

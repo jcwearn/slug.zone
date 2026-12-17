@@ -5,7 +5,7 @@ export interface CellSpec {
   /** Open, walkable floor. */
   floor?: true
   /** Looks like a wall, opens when used. `seal` marks the way out: no hand opens it, only the level's objective. */
-  door?: { seal?: true }
+  door?: { seal?: true; secret?: true }
   /** Walkable, and touching it ends the level. */
   exit?: true
   /** Nothing -- outside the map. Solid, never drawn. */
@@ -71,7 +71,7 @@ export interface PlannedCreature {
 export interface RoomPlan {
   /** Its place in `FloorPlan.rooms`. */
   id: number
-  role: 'start' | 'fight' | 'exit'
+  role: 'start' | 'fight' | 'exit' | 'secret'
   /** On the shortest way from the start to the exit. */
   onPath: boolean
   /** Doors from the start. */
@@ -103,6 +103,8 @@ export interface FloorPlan {
   exit: number
   /** The door of the way out, which the exit room's clearing opens. */
   seal: Spot
+  /** The hidden wall, the room it hides and the room it is found from. */
+  secret?: Spot & { room: number; from: number; dx: number; dz: number }
   /** Weapons the chests that pay one hand out, in order. */
   weapons: string[]
 }

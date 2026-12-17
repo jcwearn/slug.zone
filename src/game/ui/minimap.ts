@@ -171,8 +171,12 @@ export class Minimap {
     clutches: readonly { x: number; z: number }[] = [],
     cleared: ReadonlySet<number> | null = null,
   ) {
+    // The hidden wall is drawn as wall until it opens, which can happen while the player stands still.
+    const wall = level.plan?.secret
+    const opened = wall ? Boolean(level.cells[wall.z * level.width + wall.x].open) : false
     const signature = [
       charted,
+      opened,
       cleared?.size ?? 0,
       Math.round(x * this.scale),
       Math.round(z * this.scale),
@@ -213,6 +217,7 @@ export class Minimap {
       let colour = UNSEEN
       if (cell.exit) colour = EXIT
       else if (cell.door?.seal && !cell.open) colour = OBJECTIVE
+      else if (cell.door?.secret && !cell.open) colour = WALL
       else if (cell.door) colour = DOOR
       else if (cell.wall) colour = WALL
       else colour = cleared?.has(cell.z * level.width + cell.x) ? CLEARED : FLOOR

@@ -1,6 +1,7 @@
 import { carryInto } from '../campaign.ts'
 import { createRun, levelSeed } from '../run.ts'
 import { parseLevel } from '../world/level.ts'
+import { mulberry32 } from '../engine/math.ts'
 import { levelFor } from '../world/episode.ts'
 import { LEVELS } from '../world/levels/index.ts'
 import { createTester, type PlayerName } from './players.ts'
@@ -17,6 +18,8 @@ export interface EpisodeOptions {
   perks: boolean
   /** `explore` clears every room it finds; `bot` knows the way and goes straight. */
   player?: PlayerName
+  /** The share of levels in which the player opens the hidden wall, 0 to 1. */
+  finds?: number
   /** Told how each level ended, with the world it ended in. */
   observe?: (index: number, world: SimWorld, ending: Ending) => void
 }
@@ -27,6 +30,8 @@ export interface Episode {
   ends: Ending[]
   /** Seconds of game time over the levels played. */
   seconds: number
+  /** Hidden walls opened, level by level. */
+  hidden: number[]
 }
 
 /**
@@ -34,7 +39,15 @@ export interface Episode {
  * the floor the run's seed draws, as in the game; what each level leaves the
  * player with is `carryInto`'s, which is what keeps perks until death.
  */
-export function playEpisode({ seed, perks, player = 'bot', observe }: EpisodeOptions): Episode {
+export function playEpisode({
+  seed,
+  perks,
+  player = 'bot',
+  finds = 0,
+  observe,
+}: EpisodeOptions): Episode {
+  const luck = mulberry32(Math.imul(seed, 31337) >>> 0)
+  const hidden: number[] = []
   const run = createRun(1, seed)
   let carried: { health: PlayerHealth; arsenal: Arsenal } | null = null
   const ends: Ending[] = []
@@ -42,6 +55,7 @@ export function playEpisode({ seed, perks, player = 'bot', observe }: EpisodeOpt
   for (let index = 0; index < LEVELS.length; index++) {
     const world = createSim(parseLevel(levelFor(run, index)), levelSeed(run, index))
     world.takesPerks = perks
+    world.findsSecrets = luck() < finds
     if (carried) {
       world.health = carried.health
       world.arsenal = carried.arsenal
@@ -52,10 +66,11 @@ export function playEpisode({ seed, perks, player = 'bot', observe }: EpisodeOpt
     }
     const ending = play(world, createTester(player), TIME_LIMIT)
     ends.push(ending)
+    hidden.push(world.secretsFound)
     observe?.(index, world, ending)
     seconds += world.t
-    if (ending !== 'exit') return { finished: false, ends, seconds }
+    if (ending !== 'exit') return { finished: false, ends, seconds, hidden }
     carried = { health: world.health, arsenal: world.arsenal }
   }
-  return { finished: true, ends, seconds }
+  return { finished: true, ends, seconds, hidden }
 }

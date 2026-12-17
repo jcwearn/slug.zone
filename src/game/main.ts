@@ -25,6 +25,7 @@ import {
   tickRooms,
   enterRoom,
   roomDoor,
+  secretWall,
   tradeCrate,
   tradePays,
   type RoomEvent,
@@ -46,6 +47,7 @@ import { collect, pickupsTouching } from './pickups/pickups.ts'
 import { CHEST_HOVER, posePickup } from './pickups/render.ts'
 import { tickDoors, tryOpen, unseal, useHint, useTarget } from './world/doors.ts'
 import { revealFrom } from './world/explored.ts'
+import { Reveal } from './world/reveal.ts'
 import { atExit, createSession, finishLevel, tickRun } from './session.ts'
 import {
   createChoice,
@@ -180,6 +182,8 @@ const rng = mulberry32(0xc0ffee)
 const lantern = lightWorld(view.scene)
 
 const tracers = new Tracers()
+const reveal = new Reveal()
+view.scene.add(reveal.light)
 view.scene.add(tracers.mesh)
 
 const droplets = new Droplets()
@@ -611,6 +615,7 @@ function beginLevel(): void {
   blocks.clear()
   puddles.clear()
   blockRenderer.clear()
+  reveal.clear()
   calmMusic()
   notice = NO_NOTICE
   noticeTimer = 0
@@ -1285,12 +1290,21 @@ new Loop({
       const target =
         ready >= 0 || holding >= 0 ? null : useTarget(world.level, player.x, player.z, player.yaw)
       const room = target && rooms ? roomDoor(rooms, target, player) : null
+      const wall = target && rooms ? secretWall(rooms, target) : null
       const result =
         target && room !== 'step'
-          ? tryOpen(world.doors, target.x, target.z)
+          ? wall === 'wait'
+            ? { outcome: 'gated' as const }
+            : tryOpen(world.doors, target.x, target.z)
           : { outcome: 'none' as const }
 
-      if (result.outcome === 'opened') {
+      if (result.outcome === 'opened' && wall) {
+        session.secrets++
+        say('SECRET FOUND', 'secret')
+        playSecret()
+        playDoor()
+        reveal.burst(world.level, target!, player, tracers, rng)
+      } else if (result.outcome === 'opened') {
         if (room === 'enter') handleRooms(enterRoom(world.rooms!, roomsContext(), target!))
         playDoor()
       } else if (result.outcome === 'gated') {
@@ -1530,6 +1544,7 @@ new Loop({
     tickFeel(feel, dt)
     tickHurt(hurt, dt)
     tracers.update(dt)
+    reveal.update(dt)
     globRenderer.sync(globs, world.s)
     dropletRenderer.sync(droplets)
     puddleViews.sync(puddles, world.s)

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { texture } from '../engine/textures.ts'
+import { SECRET, texture } from '../engine/textures.ts'
 import { GATE, LEAF } from '../engine/collision.ts'
 import type { Door } from './doors.ts'
 import type { Level } from './level.ts'
@@ -52,7 +52,7 @@ export class DoorViews {
       mesh.position.set((door.x + 0.5) * s, level.wallHeight / 2, (door.z + 0.5) * s)
       this.group.add(mesh)
       this.meshes.push(mesh)
-      this.bars.push(level.plan && !door.seal ? this.gateFor(door, level) : null)
+      this.bars.push(level.plan && !door.seal && !door.secret ? this.gateFor(door, level) : null)
     }
   }
 
@@ -88,7 +88,8 @@ export class DoorViews {
   }
 
   private materialFor(door: Door, levelId: string): THREE.Material {
-    const key = textureFor(levelId, 'wall', door.texture)
+    const themed = textureFor(levelId, 'wall', door.texture)
+    const key = door.secret ? SECRET + themed : themed
     const cacheKey = key
 
     let material = this.materials.get(cacheKey)

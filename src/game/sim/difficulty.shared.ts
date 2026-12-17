@@ -15,14 +15,18 @@ const SEEDS = Array.from({ length: 200 }, (_, i) => i + 1)
 /** A level may end at most this share of the runs that reach it, when every room is cleared. */
 const MOST_ENDED = 1 / 3
 
-export function describeRuns(player: PlayerName, finishes: [number, number]): void {
-  const runs = SEEDS.map((seed) => playEpisode({ seed, perks: true, player }))
+/** `finds` is the share of hidden walls the player opens: 0 ignores them all, 1 finds every one. */
+export function describeRuns(player: PlayerName, finishes: [number, number], finds = 0): void {
+  const runs = SEEDS.map((seed) => playEpisode({ seed, perks: true, player, finds }))
   const finished = runs.filter((r) => r.finished).length
   const per100 = finished / 2
   if (process.env.RUNS_OUT)
-    appendFileSync(process.env.RUNS_OUT, `${player}: finished ${per100} in 100 of ${runs.length}\n`)
+    appendFileSync(
+      process.env.RUNS_OUT,
+      `${player} finding ${finds}: finished ${per100} in 100 of ${runs.length}\n`,
+    )
 
-  describe(`200 seeded runs of the whole episode by the ${player} player`, () => {
+  describe(`200 seeded runs of the whole episode by the ${player} player finding ${finds} of the walls`, () => {
     it(`finish between ${finishes[0]} and ${finishes[1]} in 100`, () => {
       expect(per100).toBeGreaterThanOrEqual(finishes[0])
       expect(per100).toBeLessThanOrEqual(finishes[1])

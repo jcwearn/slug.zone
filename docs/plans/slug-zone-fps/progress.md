@@ -85,6 +85,14 @@ verdict was "not perfect but a good start", plus two bugs, both since fixed (#36
 Note that this playthrough was _before_ the Matriarch landed, so **the boss has
 never been played by a person**, only by the duel fixture.
 
+Each generated level now hides one wall off a side room: a brick wall whose
+courses sit slightly out of line, which opens with E onto a small room with no
+creatures and one white crate, paying ammo or armour. It shows no prompt, answers
+CLEAR THE ROOM while its room is still locked, is drawn as wall on the map until
+it opens, and the way out never needs it. The end screen adds SECRETS 0/1 or 1/1;
+the crate is not an item to find. This brings back the secrets the one-life rework
+removed. No person has played it.
+
 ### The one thing that has not changed
 
 **Combat is still too easy, by Jackson's account.** That judgement was formed

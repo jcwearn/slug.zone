@@ -68,6 +68,29 @@ describe('the clutch row', () => {
   })
 })
 
+// SLZ-93, the approved plan: the end screen counts SECRETS on a level that hides a room.
+describe('the secrets row', () => {
+  it('counts the walls found of those hidden, last', () => {
+    const session = createSession({ ...level, par: PAR_MS }, 4, 8)
+    session.secretsTotal = 1
+    session.secrets = 1
+    const rows = createTally(session).rows
+    expect(rows[rows.length - 1]).toMatchObject({ label: 'SECRETS', target: 1, suffix: '/1' })
+    expect(rows.map((r) => r.label)).toEqual(['KILLS', 'ITEMS', 'SECRETS'])
+  })
+
+  it('reads 0 of 1 when the wall was missed', () => {
+    const session = createSession({ ...level, par: PAR_MS }, 4, 8)
+    session.secretsTotal = 1
+    const rows = createTally(session).rows
+    expect(rows[rows.length - 1]).toMatchObject({ target: 0, suffix: '/1' })
+  })
+
+  it('is left off a level that hides nothing', () => {
+    expect(createTally(run()).rows.map((r) => r.label)).not.toContain('SECRETS')
+  })
+})
+
 // The approved plan: a gold mark at 100 percent.
 describe('isFull', () => {
   it('marks a percentage once it has climbed to 100, and no sooner', () => {

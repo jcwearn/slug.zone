@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { atExit, createSession, finishLevel, formatTime, percent, tickRun } from './session.ts'
+import { generateLevel } from './rooms/generate.ts'
 import { parseLevel } from './world/level.ts'
 import e1m1 from './world/levels/e1m1.ts'
 
@@ -59,11 +60,19 @@ describe('createSession', () => {
     expect(session.par).toBe(90)
   })
 
+  it('counts one secret for a floor that hides a room, and none for one that does not', () => {
+    const floors = Array.from({ length: 40 }, (_, i) => parseLevel(generateLevel(0, i + 1).source))
+    const hiding = floors.find((l) => l.plan?.secret)!
+    const plain = parseLevel(generateLevel(0, 1, undefined, false).source)
+    expect(createSession(hiding, 4, 8).secretsTotal).toBe(1)
+    expect(createSession(plain, 4, 8).secretsTotal).toBe(0)
+  })
+
   it('starts at zero and playing', () => {
     const session = createSession(level, 4, 8)
     expect(session.elapsed).toBe(0)
     expect(session.phase).toBe('playing')
-    expect([session.kills, session.items]).toEqual([0, 0])
+    expect([session.kills, session.items, session.secrets]).toEqual([0, 0, 0])
   })
 })
 

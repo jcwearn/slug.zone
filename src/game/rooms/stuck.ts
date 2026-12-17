@@ -47,8 +47,10 @@ export function stuck(
   seed: number,
   seconds: number,
   doorway = false,
+  finds = false,
 ): string | null {
   const world = createSim(parseLevel(generateLevel(0, seed).source), seed)
+  world.findsSecrets = finds
   arm(world, false)
   if (doorway) standInFirstDoorway(world)
   const rooms = world.rooms!
