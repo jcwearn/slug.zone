@@ -134,7 +134,6 @@ import {
   playBoom,
   playLob,
   playDryFire,
-  playGib,
   playSquelch,
   playGrinderBlast,
   playSprinklerTick,
@@ -172,6 +171,9 @@ import {
 import { trackFor } from './audio/cue.ts'
 import { threatNear } from './audio/fight.ts'
 import { exposePlaytest, playtestRequest } from './playtest.ts'
+import { DeathSounds } from './audio/deathsounds.ts'
+import { DeathStage } from './enemies/deaths.ts'
+import { Kills } from './enemies/deathlook.ts'
 
 const canvas = document.querySelector<HTMLCanvasElement>('#viewport')
 if (!canvas) throw new Error('#viewport canvas missing')
@@ -201,6 +203,13 @@ view.scene.add(puddleViews.group)
 const globs = new Globs()
 const globRenderer = new GlobRenderer(globs.items.length)
 view.scene.add(globRenderer.mesh)
+
+/** What a death looks and sounds like. Picture and sound only. */
+const deathSounds = new DeathSounds()
+const deaths = new DeathStage((beat, big) => deathSounds.body(beat, big))
+view.scene.add(deaths.group)
+/** What killed what, noted where each blow lands and read when the death is reported. */
+const kills = new Kills()
 
 const playtest = import.meta.env.DEV ? playtestRequest(location.search) : null
 
@@ -610,6 +619,7 @@ function cueMusic(): void {
 function beginLevel(): void {
   Object.assign(player, createPlayer(world.level))
 
+  deaths.clear()
   globs.clear()
   droplets.clear()
   blocks.clear()
@@ -933,8 +943,10 @@ function bite(weapon: WeaponDef): void {
     tracers.emitImpact(at.x, at.y, at.z, nx, nz, rng, weapon.grain, turned ? 3 : 6)
     tracers.emitGore(at.x, at.y, at.z, nx, nz, rng, goreCount(killed, turned), at.gap, at.rise)
     if (killed) {
-      if (enemy.mind.gibbed) playGib()
-      else playSquelch(rng())
+      kills.note(enemy, { by: 'saw', x: player.x, z: player.z })
+      // The death sounds when the death is reported; the draw stays so the
+      // rolls that follow are the ones a seeded run always saw.
+      if (!enemy.mind.gibbed) rng()
       const dropped = spillFor(weapon, arsenal, health, enemy.x, enemy.z)
       if (dropped) {
         world.pickups.push(dropped)
@@ -973,15 +985,19 @@ function landLicks(dt: number): void {
   const weapon = weaponOf(arsenal, 'saltlick')
   const enemies = world.live.map((l) => l.enemy)
   const thrower = { x: player.x, z: player.z, radius: PLAYER_RADIUS }
-  for (const { at, self, push, radius } of landBlocks(
-    blocks,
-    weapon,
-    world.level,
-    dt,
-    enemies,
-    thrower,
-    rng,
-  )) {
+  const standing = enemies.filter((enemy) => isAlive(enemy.mind))
+  const blasts = landBlocks(blocks, weapon, world.level, dt, enemies, thrower, rng)
+  if (blasts.length === 0) return
+  // A block's blast kills inside `landBlocks`; whoever is dead after it was
+  // killed by the nearest block that came down.
+  for (const enemy of standing) {
+    if (isAlive(enemy.mind)) continue
+    const away = ({ at }: (typeof blasts)[number]) =>
+      Math.hypot(at.x - enemy.x * world.s, at.z - enemy.z * world.s)
+    const nearest = blasts.reduce((best, blast) => (away(blast) < away(best) ? blast : best))
+    kills.note(enemy, { by: 'lick', x: nearest.at.x / world.s, z: nearest.at.z / world.s })
+  }
+  for (const { at, self, push, radius } of blasts) {
     const x = at.x / world.s
     const z = at.z / world.s
     if (self > 0) {
@@ -1053,8 +1069,10 @@ function resolveVolley(weapon: WeaponDef, angles: number[]): void {
 
     if (wasAlive && enemy.mind.justDied) {
       refundFor(weapon, arsenal)
-      if (enemy.mind.gibbed) playGib()
-      else playSquelch(rng())
+      const by = weapon.id === 'sprinkler' ? 'sprinkler' : 'gun'
+      kills.note(enemy, { by, x: player.x, z: player.z })
+      // Sounded with the death, but the draw stays: see `bite`.
+      if (!enemy.mind.gibbed) rng()
     } else if (total.shield < 1) {
       // A ricochet, not a squelch. A creature soaking nine tenths of every
       // shot while still sounding wet reads as a broken weapon rather than as
@@ -1380,7 +1398,9 @@ new Loop({
       } else if (event.kind === 'shrivel') {
         playShrivel(rng())
       } else if (event.kind === 'perish') {
-        if (!event.enemy.def.deathBurst) playSquelch(rng())
+        // A burn or a wall finished it. Its sound comes with its death; the
+        // draw stays so a seeded run rolls what it always did.
+        if (!event.enemy.def.deathBurst) rng()
       } else if (event.kind === 'alert') {
         playAlert(rng())
       } else if (event.kind === 'call') {
@@ -1394,6 +1414,12 @@ new Loop({
       } else {
         // Spreading rot: what dies brined brines whatever stands near it.
         const rot = weaponOf(arsenal, 'icemelter').mods.rot
+        const entry = world.live.find((l) => l.enemy === event.enemy)
+        if (entry) {
+          const kill = kills.take(event.enemy, player)
+          deaths.begin(entry.view, event.enemy, kill, player, world.level)
+          deathSounds.cry(event.enemy.def.id, event.enemy.mind.brine > 0)
+        }
         spreadRot(rot, event.enemy, creatures())
         if (countsAsKill(event.enemy)) session.kills++
         else if (event.enemy.def.rooted) session.nests++
@@ -1406,7 +1432,6 @@ new Loop({
             0,
             rng,
           )
-          playSplat()
         }
       }
     }
@@ -1485,6 +1510,9 @@ new Loop({
 
     for (const entry of world.live)
       poseEnemy(entry.view, entry.enemy, world.s, world.level.wallHeight)
+    deaths.still = stillQuery.matches
+    deaths.update(dt)
+    deathSounds.flush(dt)
 
     // One clock for every item, so a room full of them pulses together rather
     // than each bobbing on its own phase.

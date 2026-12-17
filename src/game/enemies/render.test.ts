@@ -11,7 +11,7 @@ import {
   updateEnemy,
   type Enemy,
 } from './enemy.ts'
-import { damage, douse, step } from './fsm.ts'
+import { douse, step } from './fsm.ts'
 import type { EnemyState } from './types.ts'
 import { ENEMIES, NESTS } from './definitions.ts'
 import { parseLevel } from '../world/level.ts'
@@ -71,23 +71,6 @@ function handedToShader(mesh: THREE.Mesh): SkinUniforms {
 }
 
 describe.each(Object.values(DRAWN).map((d) => [d.id, d] as const))('%s posing', (id, def) => {
-  it('never dips below the floor at any point in the death animation', () => {
-    // The bug: the death pose rolled the flattened body about its own base, so
-    // one end tipped under y=0 and the corpse sliced diagonally into the floor.
-    const enemy = spawnEnemy(id, 3.5, 3.5)
-    const view = buildEnemyView(def)
-    damage(enemy.mind, def, 9999, () => 1)
-
-    for (let t = 0; t < def.dyingTime + 1; t += STEP) {
-      poseEnemy(view, enemy, CELL, ROOM)
-      expect(
-        lowestPoint(view.group),
-        `${id} at ${t.toFixed(2)}s into dying (state ${enemy.mind.state})`,
-      ).toBeGreaterThanOrEqual(-1e-6)
-      step(enemy.mind, def, { distance: 9, hasLineOfSight: false, angleToPlayer: 0 }, STEP)
-    }
-  })
-
   it('never dips below the floor in any living state', () => {
     const enemy = spawnEnemy(id, 3.5, 3.5)
     const view = buildEnemyView(def)
@@ -118,38 +101,6 @@ describe.each(Object.values(DRAWN).map((d) => [d.id, d] as const))('%s posing', 
     poseEnemy(view, enemy, CELL, ROOM)
     expect(skin.skinGlow.value).toBeCloseTo(0.75)
     expect(view.glints[0].scale.x).toBeGreaterThan(atRest * 1.5)
-  })
-
-  it('crusts over with salt and leaves a puddle of slime when it dies', () => {
-    const enemy = spawnEnemy(id, 3.5, 3.5)
-    const view = buildEnemyView(def)
-    const skins = skinMeshes(view).map(handedToShader)
-    const puddle = view.group.getObjectByName('puddle')!
-    poseEnemy(view, enemy, CELL, ROOM)
-    expect(puddle.visible).toBe(false)
-    expect(skins.map((s) => s.skinCrust.value)).toEqual(skins.map(() => 0))
-
-    enemy.mind.state = 'dead'
-    poseEnemy(view, enemy, CELL, ROOM)
-    expect(puddle.visible).toBe(true)
-    expect(skins.map((s) => s.skinCrust.value)).toEqual(skins.map(() => 1))
-  })
-
-  it('flattens as it dies rather than staying upright', () => {
-    const enemy = spawnEnemy(id, 3.5, 3.5)
-    const view = buildEnemyView(def)
-    poseEnemy(view, enemy, CELL, ROOM)
-    const aliveHeight = new THREE.Box3().setFromObject(view.group).max.y
-
-    damage(enemy.mind, def, 9999, () => 1)
-    for (let t = 0; t < def.dyingTime + 0.5; t += STEP) {
-      step(enemy.mind, def, { distance: 9, hasLineOfSight: false, angleToPlayer: 0 }, STEP)
-      poseEnemy(view, enemy, CELL, ROOM)
-    }
-    view.group.updateMatrixWorld(true)
-    const deadHeight = new THREE.Box3().setFromObject(view.group).max.y
-
-    expect(deadHeight).toBeLessThan(aliveHeight * 0.5)
   })
 
   it('sits at its grid position, scaled into world units', () => {
@@ -381,22 +332,6 @@ describe.each(Object.values(DRAWN).map((d) => [d.id, d] as const))('%s brined', 
     )
     expect(lit.length).toBeGreaterThan(0)
     for (const mesh of lit) expect(handedToShader(mesh)).toHaveProperty('lightGrid')
-  })
-
-  it('draws in as it dies, without going through the floor', () => {
-    const { enemy, view } = posed(true)
-    const width = () => {
-      view.group.updateMatrixWorld(true)
-      return new THREE.Box3().setFromObject(view.body).getSize(new THREE.Vector3()).x
-    }
-    const alive = width()
-    damage(enemy.mind, def, 9999, () => 1)
-    for (let t = 0; t < def.dyingTime + 0.5; t += STEP) {
-      step(enemy.mind, def, { distance: 9, hasLineOfSight: false, angleToPlayer: 0 }, STEP)
-      poseEnemy(view, enemy, CELL, ROOM)
-      expect(lowestPoint(view.group)).toBeGreaterThanOrEqual(-1e-6)
-    }
-    expect(width()).toBeLessThan(alive * 0.8)
   })
 })
 

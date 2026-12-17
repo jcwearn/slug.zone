@@ -134,7 +134,7 @@ model to one unit high and centres it, so `def.height` is its size; a tall part
 such as a spine or a tentacle shrinks everything under it.
 
 **Everything done to a creature's skin goes through `enemies/skin.ts`.** Tint,
-salt crust and the attack glow are uniforms each creature owns, over geometry
+the death looks (melt, stone, char) and the attack glow are uniforms each creature owns, over geometry
 and textures its type shares. `condition()` in `render.ts` decides them, and the
 squash, in one place. A new effect belongs there: swapping a material or
 colouring a shared one reaches every creature of the type. Each move's pose is
@@ -237,6 +237,28 @@ dry, where walking turns back into running. The playtest has `sprinter` (holds
 Shift the whole way) and `runaway` (sprints once a creature is within 4 cells),
 because the default bot sprints only between fights and so never spends the meter
 inside one.
+
+**A death is the stage's, from the tick it happens (`enemies/deaths.ts`).** `poseEnemy`
+returns early for a creature that is not alive; `DeathStage.begin` takes over its
+body, skin and pool, and everything it adds is picture only. Which death is
+`lookFor` in `deathlook.ts`, by weapon, in this order: brine withers (and beats
+bursting), Slimebloat, Matriarch and clutch burst, Salt Lick turns to salt, saw
+bursts, one-blow kills burst harder, Sprinkler keels over, anything else melts;
+Chilli oil (`mind.burn`) chars whatever it was. `main.ts` notes the cause at
+each kill site in `Kills` and the `'death'` event takes it, so a new way to kill
+notes one too or reads as `other`. The `rng()` draws the old gib and splat
+sounds made are kept at the kill sites, so seeded runs are unchanged; the stage
+draws from its own stream. Pools take the creature's own colour, never blood
+red. Lumps last `LUMP_SECONDS`, splats `SPLAT_SECONDS`; pools and bodies stay for
+the level. Under reduced motion every look but the wither is a sink into the
+pool, with no thrown pieces and a ring that only fades. `deaths.test.ts`
+measures the drawn vertices, eyes included, against the floor: a bounding box
+is too loose and hid a dip.
+
+**A cry, then the slug sound.** `audio/cries.ts` holds one cry per type and the
+body sounds; `DeathSounds` plays one cry per type and one body beat per kind a
+tick and `Crowd` thins a crowd, so six deaths at once stay under full scale.
+Both take a `Sink` so they render offline for measuring.
 
 **Every shot that lands goes through `hitEnemy`.** It applies the damage, starts
 the white flash and pushes the creature by `WeaponDef.knockback` per point of
@@ -355,7 +377,7 @@ Melter fire every fourth tick.
 **A volley is ONE hit.** `resolveVolley` sums a shotgun's pellets per creature
 and applies the total in a single `hitEnemy` call. Applying pellets individually
 made the largest single damage instance in the game 12, against a lowest
-`gibThreshold` of 38 -- so gibbing was unreachable and `playGib` was dead code --
+`gibThreshold` of 38 -- so gibbing was unreachable --
 and it rolled the pain chance eight times per blast, which fed the loop above.
 `gibThreshold >= hp` is an invariant the suite holds: a gib is one-blow overkill.
 
