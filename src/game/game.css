@@ -1,8 +1,9 @@
 /*
- * The canvas is upscaled from a 320x200 render target by whole numbers only,
- * so `image-rendering: pixelated` is what keeps the blit crisp -- the browser
- * would otherwise smooth it back into the blur this whole approach exists to
- * avoid. Sizing happens in renderer.ts; this file only has to not fight it.
+ * The canvas is drawn from a 320x200 render target at device-pixel size, so
+ * `image-rendering: pixelated` only guards against the browser smoothing it if
+ * a CSS size ever differs from the buffer by a rounding error -- smoothing
+ * would blur the blit this whole approach exists to keep sharp. Sizing happens
+ * in renderer.ts; this file only has to not fight it.
  */
 html,
 body {
