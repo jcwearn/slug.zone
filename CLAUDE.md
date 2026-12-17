@@ -630,7 +630,10 @@ arrows and Enter) and `gate.ts` paints them from the same constants, so a click 
 plate cannot disagree. Chrome refuses a pointer lock for 1.25 s after Esc
 (`LOCK_REFUSED_MS` in `engine/input.ts`): `Input.requestLock` keeps an early click and
 makes it once a lock can work, and a refusal is caught. A click while the mouse is free
-is only recorded (`consumeClick`); main.ts decides what it means. The music is ducked
+is recorded (`consumeClick`) and also put to `Input.meansPlay` (main.ts sets it from
+`pausemenu.meansPlay`) inside the mousedown handler, as Enter is inside keydown: the lock
+is requested THERE, because WebKit refuses one requested from a frame callback. Only the
+wait out of Chrome's window is left to `Input.tick`. The music is ducked
 to a quarter while paused (`duckMusic`) and M and `[ ]` are read in `freeMouse`, because
 the play path below never runs with the mouse free. Mouse speed is a step in
 `MOUSE_FACTORS` with today's 0.0022 as the middle one; invert flips pitch only; the shake
