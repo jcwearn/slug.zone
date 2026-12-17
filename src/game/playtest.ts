@@ -4,7 +4,7 @@ import { isAlive, isUnaware } from './enemies/fsm.ts'
 import type { PlayerState } from './player/controller.ts'
 import type { PlayerHealth } from './player/health.ts'
 import type { Level } from './world/level.ts'
-import { creaturesLeft, type Rooms } from './rooms/rooms.ts'
+import { creaturesLeft, fightCells, type Rooms } from './rooms/rooms.ts'
 import { LEVELS } from './world/levels/index.ts'
 
 /**
@@ -66,9 +66,13 @@ export function playtestState(game: LiveGame) {
       ? {
           here: game.rooms.here,
           left: creaturesLeft(game.rooms, game.enemies),
+          /** Where the creatures of the locked fight stand, by cell. */
+          fight: fightCells(game.rooms, game.enemies) ?? [],
           states: [...game.rooms.state],
           chests: game.level.plan!.rooms.map((r) => r.chest),
           opened: [...game.rooms.opened],
+          /** What is still in each open crate, by item id. */
+          held: game.rooms.held.map((items) => items.filter((p) => !p.taken).map((p) => p.def.id)),
         }
       : null,
     creatures: game.enemies.map((e) => ({
@@ -87,10 +91,17 @@ export function playtestState(game: LiveGame) {
 
 export type PlaytestState = ReturnType<typeof playtestState>
 
+/**
+ * `setHealth` is for the crates: a trade is offered only below full health, what it pays depends
+ * on how far below, and the developer menu has no row that sets it.
+ */
 export function exposePlaytest(read: () => LiveGame): void {
   Object.defineProperty(window, 'slugPlaytest', {
     value: Object.freeze({
       state: () => playtestState(read()),
+      setHealth: (hp: number) => {
+        read().health.hp = hp
+      },
     }),
   })
 }

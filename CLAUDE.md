@@ -845,6 +845,7 @@ A change to creatures, levels or weapons is played before and after, with the
 ```sh
 npm run playtest -- --level all --player bot,hold,still,explore --against main
 npm run playtest:live -- --level e1m1 --player hold --doorway
+npm run playtest:live -- --chest trade
 ```
 
 Open two replays, run the live check, and put a playtest report in the pull
@@ -852,9 +853,10 @@ request that answers the skill's five questions.
 
 `src/game/sim/` is the game without a renderer, and `scripts/playtest*.mjs` are
 its command lines. `src/game/playtest.ts` lets the live check read the running
-game through `window.slugPlaytest`. main.ts reaches it only behind
-`import.meta.env.DEV`, with `?playtest&level=e1m2&seed=7`, so keep it that way:
-the production build must not carry it.
+game through `window.slugPlaytest`, and set health so a crate's trade is offered.
+main.ts reaches it only behind `import.meta.env.DEV`, with
+`?playtest&level=e1m2&seed=7`, so keep it that way: the production build must not
+carry it.
 
 ## Developer mode
 
