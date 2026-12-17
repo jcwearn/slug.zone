@@ -70,6 +70,18 @@ It drives the real game in headless Chrome on the GPU and writes `play.webm`,
 `frames/` and `live.md`. Open the frames. A page error fails the command. Needs
 Chrome installed and, once, `npx playwright-core install ffmpeg`.
 
+For a change to crates or perks, walk to one and work it:
+
+```sh
+npm run playtest:live -- --chest trade --hp 40
+npm run playtest:live -- --chest take --perks key
+```
+
+The first clears its way to the first crate on the way out, opens it and holds E.
+The second goes to the nearest perk crate instead, taps E and picks a card.
+`frames/crate-*.png` show the crate shut, open, held and after, `live.md` says what
+came of it, and the command fails if the crate was not reached or not emptied.
+
 ## 4. Put the report in the pull request
 
 Say what moved, naming the roll behind each worst number. Include two replays,

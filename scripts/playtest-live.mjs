@@ -18,10 +18,14 @@ const HELP = `npm run playtest:live -- [options]
   --player <name>      still, hold or script (default hold)
   --script <file>      the same JSON steps the headless script player takes
   --doorway            on a generated floor, first walk into the first fight's doorway, open it and face in
-  --chest <how>        after the doorway, walk to the first perk crate, fighting on the way, open it with E
-                       and then take (tap E), trade (hold E) or leave it
-  --perks <ways>       how to take each perk choice that comes up: key, click or enter, comma separated
-  --seconds <n>        how long to watch (default 12)
+  --chest <how>        walk to the first crate on the way out, clearing each room it is locked in, open it
+                       with E and then take (tap E), trade (hold E) or leave it. The run ends soon after,
+                       and fails if that did not come off
+  --hp <n>             health to set on reaching the crate, for --chest (default 40): a trade is not offered
+                       at full health
+  --perks <ways>       how to take each perk choice that comes up: key, click or enter, comma separated.
+                       With it, --chest walks to the nearest perk crate instead
+  --seconds <n>        how long to watch (default 12), or the longest to take with --chest (default 180)
   --every <n>          seconds between frames (default 2)
   --out <dir>          where to write; must be outside the repo
   --render <a.svg> ... turn replays into PNGs beside them, and nothing else
@@ -37,8 +41,9 @@ const { values, positionals } = parseArgs({
     script: { type: 'string' },
     doorway: { type: 'boolean' },
     chest: { type: 'string' },
+    hp: { type: 'string', default: '40' },
     perks: { type: 'string', default: '' },
-    seconds: { type: 'string', default: '12' },
+    seconds: { type: 'string' },
     every: { type: 'string', default: '2' },
     out: { type: 'string' },
     render: { type: 'boolean' },
@@ -89,7 +94,7 @@ if (!within.startsWith('..') && !isAbsolute(within)) {
 }
 mkdirSync(join(out, 'frames'), { recursive: true })
 
-const seconds = Number(values.seconds)
+const seconds = Number(values.seconds ?? (values.chest ? 180 : 12))
 const every = Number(values.every)
 const script =
   values.player === 'script' ? JSON.parse(readFileSync(values.script, 'utf8')) : undefined
@@ -105,6 +110,8 @@ const { parseLevel } = await load('src/game/world/level.ts')
 const { LEVELS } = await load('src/game/world/levels/index.ts')
 const { levelFor } = await load('src/game/world/episode.ts')
 const { createRun } = await load('src/game/run.ts')
+const { CHEST_HOVER } = await load('src/game/pickups/render.ts')
+const { CRATE_REACH } = await load('src/game/rooms/rooms.ts')
 const levelAt = LEVELS.findIndex((l) => l.id === values.level)
 if (levelAt < 0) throw new Error(`no level ${values.level}`)
 // What the game plays: level one is the floor its run seed draws, the same one the page builds.
@@ -138,16 +145,26 @@ if (values.chest) {
   if (!['take', 'trade', 'leave'].includes(values.chest)) {
     throw new Error(`--chest is take, trade or leave, not ${values.chest}`)
   }
-  const room = level.plan?.rooms.find((r) => r.reward === 'perk' && r.chest)
-  if (!room) throw new Error(`${values.level} has no perk crate to walk to`)
-  const at = [room.chest.x + 0.5, room.chest.z + 0.5]
-  // Stand in the crate's cell and look at it from a step off: a crate is open to whoever is within reach and looking.
-  steps.push({ walk: at, fight: true }, { wait: 1 }, { face: at }, { use: true }, { wait: 1 })
-  if (values.chest !== 'leave') steps.push({ [values.chest]: true })
+  const hp = Number(values.hp)
+  // The game offers nothing for a bar that reads 100, which it shows rounded up.
+  const most = values.chest === 'trade' ? 99 : 100
+  if (!(hp > 0 && hp <= most)) {
+    throw new Error(
+      `--hp with --chest ${values.chest} is above 0 and up to ${most}, not ${values.hp}`,
+    )
+  }
+  const [room] = (level.plan?.rooms ?? [])
+    .filter((r) => r.chest && (values.perks === '' ? r.onPath : r.reward === 'perk'))
+    .sort((p, q) => p.hops - q.hops)
+  if (!room) throw new Error(`${values.level} has no such crate to walk to`)
+  const walk = [room.chest.x + 0.5, room.chest.z + 0.5]
+  steps.push({ walk, within: CRATE_REACH - 0.2, clear: true }, { crate: room })
 }
 // How each choice is taken, in the order they come up; the game puts the cards up for 0.4 s first.
 const ways = values.perks === '' ? [] : values.perks.split(',')
 const taken = []
+/** What came of the crate `--chest` walks to, filled in as it is worked. */
+let crate = null
 
 const server = await createServer({
   configFile: join(ROOT, 'vite.config.ts'),
@@ -199,12 +216,19 @@ function state() {
   return page.evaluate(() => window.slugPlaytest.state())
 }
 
+/** The facing that puts the crosshair on a point `y` world units up. */
+function aim(player, target, y) {
+  const flat = Math.hypot(target.x - player.x, target.z - player.z) * level.cellSize
+  return {
+    yaw: facing(player.x, player.z, target.x, target.z),
+    pitch: Math.atan2(y - eye, Math.max(flat, 1e-6)),
+  }
+}
+
 /** Turn with the mouse, as a person would; 0.0022 radians a pixel. */
 async function look(from, to) {
   const yaw = Math.atan2(Math.sin(to.yaw - from.yaw), Math.cos(to.yaw - from.yaw))
-  // The game reads `movementX` off a document mouse move. Sending that directly rather than moving
-  // the pointer keeps a long run of turns in one direction from carrying the pointer off the page,
-  // where moves are no longer delivered.
+  // The game reads `movementX` off a document mouse move, so one is sent with the whole turn in it.
   const dx = -yaw / 0.0022
   const dy = -(to.pitch - from.pitch) / 0.0022
   await page.evaluate(
@@ -225,6 +249,62 @@ async function click(held = 60) {
   await page.mouse.down()
   await page.waitForTimeout(held)
   await page.mouse.up()
+}
+
+/** Open the crate of a cleared room from where the player stands, and do with it what `--chest` says. */
+async function workCrate(room) {
+  const until = (test) =>
+    page.waitForFunction(test, room.id, { timeout: 5_000 }).then(
+      () => true,
+      () => false,
+    )
+  const shot = (name) => page.screenshot({ path: join(out, 'frames', `crate-${name}.png`) })
+  const holds = async () => (await state()).rooms.held[room.id]
+  const emptied = () => until((id) => window.slugPlaytest.state().rooms.held[id].length === 0)
+  // A press is told from a hold by the game's own clock, which on a busy machine runs behind the
+  // wall's: a press timed here could fall between two ticks and never be seen.
+  const pressed = async (held) => {
+    await page.keyboard.down('KeyE')
+    const from = (await state()).seconds
+    await page.waitForFunction((t) => window.slugPlaytest.state().seconds > t, from + held)
+  }
+  crate = { room: room.id, pays: room.reward, opened: false, held: [], done: false }
+
+  await until((id) => window.slugPlaytest.state().rooms.states[id] === 'cleared')
+  await page.evaluate((hp) => window.slugPlaytest.setHealth(hp), Number(values.hp))
+  const { player } = await state()
+  await look(player, aim(player, { x: room.chest.x + 0.5, z: room.chest.z + 0.5 }, CHEST_HOVER / 2))
+  await page.waitForTimeout(200)
+  await shot('1-shut')
+  await page.keyboard.press('KeyE')
+  crate.opened = await until((id) => window.slugPlaytest.state().rooms.opened[id])
+  if (!crate.opened) return
+  crate.held = await holds()
+  // The lid takes 0.4 s to swing back, and the item then rises over the box.
+  await page.waitForTimeout(1200)
+  await shot('2-open')
+  if (values.chest === 'leave') {
+    crate.done = true
+    return
+  }
+
+  crate.before = (await state()).hp
+  if (values.chest === 'trade') {
+    // A hold pays at 0.6 s, and its bar shows from 0.2 s.
+    await pressed(0.3)
+    await shot('3-holding')
+    await emptied()
+    await page.keyboard.up('KeyE')
+  } else {
+    await pressed(0)
+    await page.keyboard.up('KeyE')
+    await emptied()
+  }
+  await page.waitForTimeout(200)
+  await shot(`4-${values.chest}`)
+  crate.after = (await state()).hp
+  crate.left = await holds()
+  crate.done = crate.left.length === 0 && (values.chest !== 'trade' || crate.after > crate.before)
 }
 
 async function drive() {
@@ -277,26 +357,25 @@ async function drive() {
       continue
     }
     const { player } = now
+    // Kept up to date through the turn: a second turn worked out from the facing the loop began with
+    // would miss, and `look` would wait for a facing that never comes while the player is bitten.
+    let facingNow = player
+    const turn = async (to) => {
+      await look(facingNow, to)
+      facingNow = to
+    }
     const nearest = now.creatures
       .filter((c) => c.alive && c.inSight && Math.hypot(c.x - player.x, c.z - player.z) < 12)
       .sort(
         (a, b) =>
           Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z),
       )[0]
-    // Knee-high creatures close up fall outside the autoaim of a level shot.
-    const at3 = (target) => {
-      const flat = Math.hypot(target.x - player.x, target.z - player.z) * level.cellSize
-      const middle = (target.height * level.wallHeight) / 2
-      return {
-        yaw: facing(player.x, player.z, target.x, target.z),
-        pitch: Math.atan2(middle - eye, Math.max(flat, 1e-6)),
-      }
-    }
     // The saw bites only once its chain is up to speed, so a tap does nothing.
     const held = now.weapon === 'saltsaw' ? 400 : 60
     const shootNearest = async () => {
       if (!nearest) return
-      await look(player, at3(nearest))
+      // Knee-high creatures close up fall outside the autoaim of a level shot.
+      await turn(aim(player, nearest, (nearest.height * level.wallHeight) / 2))
       await click(held)
     }
 
@@ -309,44 +388,57 @@ async function drive() {
         since = elapsed()
         path = null
       }
-      if ('walk' in step) {
+      const from = Math.floor(player.z) * level.width + Math.floor(player.x)
+      /** Walk at the middle of a cell for this turn of the loop; true once within `near` of it. */
+      const toward = async (cell, near) => {
+        const x = (cell % level.width) + 0.5
+        const z = Math.floor(cell / level.width) + 0.5
+        if (Math.hypot(x - player.x, z - player.z) < near) return true
+        await turn({ yaw: facing(player.x, player.z, x, z), pitch: 0 })
+        await page.keyboard.down('KeyW')
+        // At doors only: near a crate the same key opens it, and a second press takes what is in it.
+        if (level.cells[from].door || level.cells[cell].door) await page.keyboard.press('KeyE')
+        return false
+      }
+      if ('walk' in step && step.clear && now.rooms?.left > 0) {
+        // The bars lift only once the room is clear, so go and find what is out of sight in it, a
+        // clutch included. Creatures move, so the way to them is worked out afresh each time.
+        path = null
+        const quarry = new Set(now.rooms.fight)
+        const hunt = nearest ? null : route(level, from, (i) => quarry.has(i), new Set(now.keys))
+        if (hunt) await toward(hunt[1], 0)
+        else {
+          await page.keyboard.up('KeyW')
+          await shootNearest()
+        }
+      } else if ('walk' in step) {
         const goal = Math.floor(step.walk[1]) * level.width + Math.floor(step.walk[0])
-        const from = Math.floor(player.z) * level.width + Math.floor(player.x)
+        const gap = Math.hypot(step.walk[0] - player.x, step.walk[1] - player.z)
         path ??=
           from === goal ? [] : route(level, from, (i) => i === goal, new Set(now.keys))?.slice(1)
         if (!path) {
           stopped = `step ${at + 1}: no way there with the cards held`
           at = steps.length
-        } else if (path.length === 0) {
+        } else if (path.length === 0 || gap < (step.within ?? 0)) {
           await page.keyboard.up('KeyW')
           next()
         } else {
-          const x = (path[0] % level.width) + 0.5
-          const z = Math.floor(path[0] / level.width) + 0.5
-          if (Math.hypot(x - player.x, z - player.z) < (step.near ?? 0.35)) path.shift()
-          else {
-            // Movement is relative to the facing, so stand still to shoot and
-            // turn back before walking on.
-            let facingNow = player
-            if (step.fight && nearest) {
-              await page.keyboard.up('KeyW')
-              await shootNearest()
-              facingNow = at3(nearest)
-            }
-            await look(facingNow, { yaw: facing(player.x, player.z, x, z), pitch: 0 })
-            await page.keyboard.down('KeyW')
-            // Doors on the way; pressing use at anything else does nothing.
-            await page.keyboard.press('KeyE')
+          // Movement is relative to the facing, so stand still to shoot and
+          // turn back before walking on.
+          if ((step.fight || step.clear) && nearest) {
+            await page.keyboard.up('KeyW')
+            await shootNearest()
           }
+          if (await toward(path[0], step.near ?? 0.35)) path.shift()
         }
+      } else if ('crate' in step) {
+        await workCrate(step.crate)
+        next()
       } else if ('face' in step) {
-        await look(player, {
-          yaw: facing(player.x, player.z, step.face[0], step.face[1]),
-          pitch: 0,
-        })
+        await turn({ yaw: facing(player.x, player.z, step.face[0], step.face[1]), pitch: 0 })
         next()
       } else if ('turn' in step) {
-        await look(player, { yaw: player.yaw - (step.turn * Math.PI) / 180, pitch: player.pitch })
+        await turn({ yaw: facingNow.yaw - (step.turn * Math.PI) / 180, pitch: facingNow.pitch })
         next()
       } else if ('wait' in step) {
         await page.keyboard.up('KeyW')
@@ -373,9 +465,27 @@ async function drive() {
         await page.keyboard.press('KeyE')
         next()
       }
-    }
+    } else if (values.chest && elapsed() - since >= 2) return
     await page.waitForTimeout(50)
   }
+}
+
+/** What became of the crate `--chest` was sent to, for the report. */
+function crateLine() {
+  if (!crate) {
+    const last = samples.at(-1)
+    const where = last ? ` at ${last.player.x.toFixed(1)},${last.player.z.toFixed(1)}` : ''
+    const left = last?.rooms?.left ? `, locked in with ${last.rooms.left} left` : ''
+    const why = died === null ? ` in ${seconds}s; stopped` : '; died'
+    return `NOT REACHED${why}${where}${left}`
+  }
+  const which = `room ${crate.room}, set to pay ${crate.pays}`
+  if (!crate.opened) return `${which}: reached and NOT OPENED`
+  const inside = `${which}: opened, holding ${crate.held.join(' + ')}`
+  if (values.chest === 'leave') return `${inside}; left there`
+  const health = `health ${crate.before.toFixed(1)} to ${crate.after.toFixed(1)}`
+  if (!crate.done) return `${inside}; ${values.chest} FAILED, ${health}`
+  return `${inside}; ${values.chest === 'take' ? 'taken' : 'traded'}, ${health}`
 }
 
 function write(video) {
@@ -395,6 +505,7 @@ function write(video) {
     ...errors.map((e) => `  - ${e}`),
     ...(died === null ? [] : [`- died at ${died.toFixed(1)}s, where the run ends`]),
     ...(stopped ? [`- script stopped: ${stopped}`] : []),
+    ...(values.chest ? [`- crate: ${crateLine()}`] : []),
     '',
     ...taken.map(
       (t) =>
@@ -408,5 +519,7 @@ function write(video) {
   ]
   writeFileSync(join(out, 'live.md'), lines.join('\n'))
   console.log(join(out, 'live.md'))
+  if (values.chest) console.log(`crate: ${crateLine()}`)
   if (errors.length > 0 || samples.length === 0) process.exitCode = 1
+  if (values.chest && !crate?.done) process.exitCode = 1
 }
