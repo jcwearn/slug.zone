@@ -182,6 +182,7 @@ import { trackFor } from './audio/cue.ts'
 import { threatNear } from './audio/fight.ts'
 import { exposePlaytest, playtestRequest } from './playtest.ts'
 import { DeathSounds } from './audio/deathsounds.ts'
+import { nearest, place, type Placement } from './audio/placement.ts'
 import { DeathStage } from './enemies/deaths.ts'
 import { Kills } from './enemies/deathlook.ts'
 
@@ -216,7 +217,7 @@ view.scene.add(globRenderer.mesh)
 
 /** What a death looks and sounds like. Picture and sound only. */
 const deathSounds = new DeathSounds()
-const deaths = new DeathStage((beat, big) => deathSounds.body(beat, big))
+const deaths = new DeathStage((beat, big, at) => deathSounds.body(beat, big, at))
 view.scene.add(deaths.group)
 /** What killed what, noted where each blow lands and read when the death is reported. */
 const kills = new Kills()
@@ -375,6 +376,16 @@ const stillQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
  */
 /** The sprint's own stride in the picture; reduced motion keeps the walk's. */
 const strideShown = (): number => (stillQuery.matches ? 0 : player.sprint.stride)
+
+/** Where a creature's sound is heard from, by where the player stands and faces. */
+function heard(at: { x: number; z: number }): Placement | undefined {
+  return place(at, player)
+}
+
+/** Of two creatures making the same sound, the one nearer the player. */
+function closer(held: Enemy | undefined, other: Enemy): Enemy {
+  return held && nearest([held, other], player) === held ? held : other
+}
 
 function showHit(blow: Blow, died: boolean, by: Cause): void {
   if (died) killedBy = by
@@ -975,7 +986,7 @@ function bite(weapon: WeaponDef): void {
         world.pickups.push(dropped)
         syncPickupViews(world, view.scene)
       }
-    } else if (turned) playRicochet()
+    } else if (turned) playRicochet(heard(enemy))
   }
 }
 
@@ -1017,8 +1028,8 @@ function landLicks(dt: number): void {
     if (isAlive(enemy.mind)) continue
     const away = ({ at }: (typeof blasts)[number]) =>
       Math.hypot(at.x - enemy.x * world.s, at.z - enemy.z * world.s)
-    const nearest = blasts.reduce((best, blast) => (away(blast) < away(best) ? blast : best))
-    kills.note(enemy, { by: 'lick', x: nearest.at.x / world.s, z: nearest.at.z / world.s })
+    const closest = blasts.reduce((best, blast) => (away(blast) < away(best) ? blast : best))
+    kills.note(enemy, { by: 'lick', x: closest.at.x / world.s, z: closest.at.z / world.s })
   }
   for (const { at, self, push, radius } of blasts) {
     const x = at.x / world.s
@@ -1049,7 +1060,7 @@ function landDroplets(dt: number): void {
       const enemy = outcome.target
       const wasAlive = isAlive(enemy.mind)
       brineEnemy(enemy, outcome.damage * armourScale(enemy, player.x, player.z), player.x, player.z)
-      if (wasAlive && !isAlive(enemy.mind)) playShrivel(rng())
+      if (wasAlive && !isAlive(enemy.mind)) playShrivel(rng(), heard(enemy))
     }
     tracers.emitImpact(outcome.x, outcome.y, outcome.z, 0, 0, rng, style, 2)
   }
@@ -1100,9 +1111,9 @@ function resolveVolley(weapon: WeaponDef, angles: number[]): void {
       // A ricochet, not a squelch. A creature soaking nine tenths of every
       // shot while still sounding wet reads as a broken weapon rather than as
       // armour, and the player never works out to go round it.
-      playRicochet()
+      playRicochet(heard(enemy))
     } else {
-      playSquelch(rng() * 0.5)
+      playSquelch(rng() * 0.5, false, heard(enemy))
     }
   }
 }
@@ -1421,25 +1432,26 @@ new Loop({
     )
     // One of each kind of call per tick: a room spotting you at once is a
     // chord, not six copies of one sound stacked on each other.
-    const calls = new Set<string>()
-    const tells = new Set<Tell>()
+    // The nearest creature of a kind is the one heard.
+    const calls = new Map<string, Enemy>()
+    const tells = new Map<Tell, Enemy>()
     for (const event of events) {
       if (event.kind === 'hurt') {
         showHit({ amount: event.amount, x: event.x, z: event.z }, event.died, event.by)
       } else if (event.kind === 'shrivel') {
-        playShrivel(rng())
+        playShrivel(rng(), heard(event.enemy))
       } else if (event.kind === 'perish') {
         // A burn or a wall finished it. Its sound comes with its death; the
         // draw stays so a seeded run rolls what it always did.
         if (!event.enemy.def.deathBurst) rng()
       } else if (event.kind === 'alert') {
-        playAlert(rng())
+        playAlert(rng(), heard(event.enemy))
       } else if (event.kind === 'call') {
-        calls.add(event.enemy.def.id)
+        calls.set(event.enemy.def.id, closer(calls.get(event.enemy.def.id), event.enemy))
       } else if (event.kind === 'tell') {
-        tells.add(event.tell)
+        tells.set(event.tell, closer(tells.get(event.tell), event.enemy))
       } else if (event.kind === 'spit') {
-        playSpit(rng())
+        playSpit(rng(), heard(event.enemy))
       } else if (event.kind === 'spawn') {
         addCreature(world, view.scene, event.enemy)
       } else {
@@ -1449,7 +1461,7 @@ new Loop({
         if (entry) {
           const kill = kills.take(event.enemy, player)
           deaths.begin(entry.view, event.enemy, kill, player, world.level)
-          deathSounds.cry(event.enemy.def.id, event.enemy.mind.brine > 0)
+          deathSounds.cry(event.enemy.def.id, event.enemy.mind.brine > 0, event.enemy)
         }
         spreadRot(rot, event.enemy, creatures())
         if (countsAsKill(event.enemy)) session.kills++
@@ -1466,8 +1478,8 @@ new Loop({
         }
       }
     }
-    for (const type of calls) playCall(type)
-    for (const tell of tells) playTell(tell)
+    for (const [type, enemy] of calls) playCall(type, heard(enemy))
+    for (const [tell, enemy] of tells) playTell(tell, heard(enemy))
 
     if (world.rooms) handleRooms(tickRooms(world.rooms, roomsContext(), dt))
     const roster = world.live.map((l) => l.enemy)
@@ -1530,7 +1542,7 @@ new Loop({
         tracers.emitImpact(worldX, outcome.worldY, worldZ, 0, 0, rng)
       } else if (outcome.kind === 'wall' || outcome.kind === 'expired') {
         tracers.emitImpact(worldX, outcome.worldY, worldZ, 0, 0, rng)
-        playSplat()
+        playSplat(heard({ x: outcome.x, z: outcome.z }))
       }
     }
 
@@ -1548,7 +1560,7 @@ new Loop({
       poseEnemy(entry.view, entry.enemy, world.s, world.level.wallHeight)
     deaths.still = stillQuery.matches
     deaths.update(dt)
-    deathSounds.flush(dt)
+    deathSounds.flush(dt, player)
 
     // One clock for every item, so a room full of them pulses together rather
     // than each bobbing on its own phase.

@@ -9,6 +9,7 @@
  */
 
 import type { Tell } from '../enemies/enemy.ts'
+import { placedSink, type Placement } from './placement.ts'
 
 let ctx: AudioContext | null = null
 let master: GainNode | null = null
@@ -55,9 +56,11 @@ export interface Sink {
  * name a parameter, and these are module-level. Returning the locals is what
  * actually narrows them.
  */
-export function audio(): (Sink & { ac: AudioContext; out: GainNode }) | null {
+export function audio(at?: Placement | null): (Sink & { ac: AudioContext }) | null {
   if (!ctx || !master) return null
-  return { ac: ctx, out: master, now: ctx.currentTime }
+  const sink = { ac: ctx, out: master, now: ctx.currentTime }
+  // A creature's sound is placed; the player's own go straight to the master.
+  return at ? { ...placedSink(sink, at), ac: ctx } : sink
 }
 
 function noiseSource(ac: AudioContext): AudioBufferSourceNode | null {
@@ -204,8 +207,8 @@ export function playBrineSpray(variation = 0): void {
 }
 
 /** A brined creature going: a long falling fizz, and nothing wet. */
-export function playShrivel(variation = 0): void {
-  const a = audio()
+export function playShrivel(variation = 0, at?: Placement): void {
+  const a = audio(at)
   if (!a) return
   const { ac, out, now } = a
   const src = noiseSource(ac)
@@ -259,8 +262,8 @@ export function playImpact(): void {
  * that asks the player to move rather than to aim, and it cannot teach that
  * with the sound of a miss.
  */
-export function playRicochet(): void {
-  const a = audio()
+export function playRicochet(at?: Placement): void {
+  const a = audio(at)
   if (!a) return
   const { ac, out, now } = a
 
@@ -343,8 +346,8 @@ export function playSwitch(): void {
  * pair is what gives it the wet quality -- a plain tone reads as a beep, and a
  * plain noise burst reads as static.
  */
-export function playSquelch(variation = 0, big = false): void {
-  const a = audio()
+export function playSquelch(variation = 0, big = false, at?: Placement): void {
+  const a = audio(at)
   if (!a) return
   const { ac, out, now } = a
 
@@ -417,8 +420,8 @@ export function playTrade(): void {
 }
 
 /** Noticed you. A short rising growl, so an alert is audible off-screen. */
-export function playAlert(variation = 0): void {
-  const a = audio()
+export function playAlert(variation = 0, at?: Placement): void {
+  const a = audio(at)
   if (!a) return
   const { ac, out, now } = a
 
@@ -581,8 +584,8 @@ export const TELLS: Record<Tell, Voice> = {
   },
 }
 
-function voice({ wave, gain: peak, notes }: Voice): void {
-  const a = audio()
+function voice({ wave, gain: peak, notes }: Voice, placement?: Placement): void {
+  const a = audio(placement)
   if (!a) return
   const { ac, out, now } = a
 
@@ -621,13 +624,13 @@ function voice({ wave, gain: peak, notes }: Voice): void {
   }
 }
 
-export function playCall(type: string): void {
+export function playCall(type: string, at?: Placement): void {
   const call = CALLS[type]
-  if (call) voice(call)
+  if (call) voice(call, at)
 }
 
-export function playTell(tell: Tell): void {
-  voice(TELLS[tell])
+export function playTell(tell: Tell, at?: Placement): void {
+  voice(TELLS[tell], at)
 }
 
 /** Taking a hit: a short, dull thud with a grunt under it. */
@@ -683,8 +686,8 @@ export function playDeath(): void {
 }
 
 /** A Spitter launching: a wet upward hock. */
-export function playSpit(variation = 0): void {
-  const a = audio()
+export function playSpit(variation = 0, at?: Placement): void {
+  const a = audio(at)
   if (!a) return
   const { ac, out, now } = a
 
@@ -707,8 +710,8 @@ export function playSpit(variation = 0): void {
 }
 
 /** Acid landing on stone: a short hiss. */
-export function playSplat(): void {
-  const a = audio()
+export function playSplat(at?: Placement): void {
+  const a = audio(at)
   if (!a) return
   const { ac, out, now } = a
 

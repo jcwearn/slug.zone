@@ -255,6 +255,8 @@ pool, with no thrown pieces and a ring that only fades. `deaths.test.ts`
 measures the drawn vertices, eyes included, against the floor: a bounding box
 is too loose and hid a dip.
 
+**A creature's sound is placed, the player's is not.** `audio/placement.ts` `place(source, listener)` is the one function: pan by side (from `movementDelta`'s right and `aimDirection`'s forward, tested against three.js's camera), gain 1/(1 + d/8) so half at 8 cells, and a low-pass that closes to 1400 Hz directly behind. Positions are cells, not world units. `audio(at)` in `sfx.ts` returns a sink routed through `placedSink`, which falls back to the unplaced sink rather than throw. Where several creatures sound one kind in a tick (calls, tells, `DeathSounds` cries and body beats) `main.ts` keeps the nearest; `DeathSounds.flush(dt, listener)` places it, and a sound with no position stays centred. The player's own shots, hurt, pickups and the Salt Lick's boom stay in the middle.
+
 **A cry, then the slug sound.** `audio/cries.ts` holds one cry per type and the
 body sounds; `DeathSounds` plays one cry per type and one body beat per kind a
 tick and `Crowd` thins a crowd, so six deaths at once stay under full scale.
