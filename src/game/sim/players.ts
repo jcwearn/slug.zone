@@ -29,7 +29,7 @@ import {
  * a run differs from another only by the world's seed.
  */
 
-export const PLAYERS = ['bot', 'hold', 'still', 'explore', 'script'] as const
+export const PLAYERS = ['bot', 'hold', 'still', 'explore', 'sprinter', 'runaway', 'script'] as const
 export type PlayerName = (typeof PLAYERS)[number]
 
 export interface Tester {
@@ -285,11 +285,21 @@ function toDoorstep(world: SimWorld, from: number): number[] | null {
   return route(level, from, (i) => beside.includes(i) && !level.cells[i].exit, world.keys)
 }
 
+/** The `runaway` player puts its head down once a creature is this near, cells. */
+const RUN_FROM = 4
+
+const creatureWithin = (world: SimWorld, cells: number): boolean =>
+  targetable(world.enemies).some(
+    (e) => Math.hypot(e.x - world.player.x, e.z - world.player.z) < cells,
+  )
+
 /**
  * Knows the way: to a nest while one is left, else the exit, else the nearest
- * key, fighting what gets in the way.
+ * key, fighting what gets in the way. It sprints between fights; `sprinter`
+ * holds Shift all the way and `runaway` also sprints once a creature is near,
+ * the two ways of playing that spend the sprint meter inside a fight.
  */
-function bot(): Tester {
+function bot(sprint: 'between' | 'always' | 'away' = 'between'): Tester {
   const walk = walker()
   const held = new Set<Action>()
   let replan = 0
@@ -332,6 +342,9 @@ function bot(): Tester {
         return held
       }
       if (!walkingAt(world, threat)) walk.steer(world, held, Boolean(threat))
+      if (sprint === 'always' || (sprint === 'away' && creatureWithin(world, RUN_FROM))) {
+        held.add('run')
+      }
       openAhead(world)
       return held
     },
@@ -577,6 +590,8 @@ function script(steps: ScriptStep[]): Tester {
 
 export function createTester(name: PlayerName, steps: ScriptStep[] = []): Tester {
   if (name === 'bot') return bot()
+  if (name === 'sprinter') return bot('always')
+  if (name === 'runaway') return bot('away')
   if (name === 'explore') return explore()
   if (name === 'hold') return hold()
   if (name === 'still') return still()

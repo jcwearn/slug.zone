@@ -7,6 +7,7 @@ import { GateScreen, type Gate } from './gate.ts'
 import { Intermission, type Outro } from './intermission.ts'
 import { Minimap } from './minimap.ts'
 import type { PerkChoice } from './perkchoice.ts'
+import { RunPlate } from './runplate.ts'
 import { PerkScreen } from './perkscreen.ts'
 import type { Tally } from './tally.ts'
 import type { DevMenu } from '../developer.ts'
@@ -14,6 +15,7 @@ import type { RunSummary } from '../run.ts'
 import type { Explored } from '../world/explored.ts'
 import type { Level } from '../world/level.ts'
 import type { PlayerHealth } from '../player/health.ts'
+import type { SprintState } from '../player/sprint.ts'
 import type { Arsenal } from '../weapons/arsenal.ts'
 import { FaceSheet, type Expression } from './face.ts'
 
@@ -48,6 +50,7 @@ export class ScreenLayer {
   private readonly hud = new Hud(this.faces)
   private readonly message = new MessageLine()
   private readonly prompt = new MessageLine(PROMPT_Y)
+  private readonly run = new RunPlate()
   private readonly take = new MessageLine(CRATE_LINES_Y)
   private readonly trade = new MessageLine(CRATE_LINES_Y)
   private readonly intermission = new Intermission(this.faces)
@@ -65,6 +68,7 @@ export class ScreenLayer {
       this.hud.mesh,
       this.message.mesh,
       this.prompt.mesh,
+      this.run.mesh,
       this.take.mesh,
       this.trade.mesh,
     )
@@ -108,6 +112,11 @@ export class ScreenLayer {
     // screen transition.
     this.flashMaterial.opacity = Math.min(0.55, health.painFlash * 0.55)
     this.flash.visible = this.flashMaterial.opacity > 0.002
+  }
+
+  /** The sprint meter's RUN plate; put away when full, and while a crate's lines are up. */
+  showRun(sprint: SprintState, crateLinesUp: boolean): void {
+    this.run.update(sprint, crateLinesUp)
   }
 
   /** The two lines at an open crate: take it, and give it up. Empty text puts one away. */
@@ -218,6 +227,7 @@ export class ScreenLayer {
     this.hud.dispose()
     this.message.dispose()
     this.prompt.dispose()
+    this.run.dispose()
     this.take.dispose()
     this.trade.dispose()
     this.intermission.dispose()

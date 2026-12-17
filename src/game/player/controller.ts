@@ -7,6 +7,14 @@ import {
 import { moveVector, type PlayerInput } from '../engine/input.ts'
 import { clamp } from '../engine/math.ts'
 import type { Level } from '../world/level.ts'
+import {
+  bobFrequency,
+  createSprint,
+  RUN_MULTIPLIER,
+  tickSprint,
+  WALK_BOB_RISE,
+  type SprintState,
+} from './sprint.ts'
 
 /**
  * Player state and movement, in GRID units. The renderer scales by cellSize.
@@ -17,10 +25,7 @@ import type { Level } from '../world/level.ts'
  */
 
 export const EYE_HEIGHT = 0.55
-const WALK_SPEED = 2.6
-const RUN_MULTIPLIER = 1.75
-const BOB_AMPLITUDE = 0.035
-const BOB_FREQUENCY = 9
+export const WALK_SPEED = 2.6
 const PITCH_LIMIT = 1.45
 
 export interface PlayerState {
@@ -29,7 +34,9 @@ export interface PlayerState {
   yaw: number
   pitch: number
   bobPhase: number
+  /** The walk's rise only: shots and globs read this. The camera adds a sprint's on top. */
   eyeOffset: number
+  sprint: SprintState
   /** Cells still to be thrown by a blow, and the seconds left to travel them. */
   push: { x: number; z: number; time: number } | null
 }
@@ -50,6 +57,7 @@ export function createPlayer(level: Level): PlayerState {
     pitch: 0,
     bobPhase: 0,
     eyeOffset: 0,
+    sprint: createSprint(),
     push: null,
   }
 }
@@ -69,7 +77,8 @@ export function updatePlayer(
   player.pitch = clamp(player.pitch + look.pitch, -PITCH_LIMIT, PITCH_LIMIT)
 
   const move = moveVector((a) => input.isDown(a))
-  const speed = WALK_SPEED * (input.isDown('run') ? RUN_MULTIPLIER : 1)
+  const sprinting = tickSprint(player.sprint, input.isDown('run'), move.x !== 0 || move.z !== 0, dt)
+  const speed = WALK_SPEED * (sprinting ? RUN_MULTIPLIER : 1)
 
   const delta = movementDelta(player.yaw, move.x, move.z)
   const dx = delta.x * speed * dt
@@ -87,8 +96,8 @@ export function updatePlayer(
   // After the walk is measured, so being thrown does not swing the head bob.
   thrown(player, level, dt)
   if (travelled > 1e-5) {
-    player.bobPhase += travelled * BOB_FREQUENCY
-    player.eyeOffset = Math.sin(player.bobPhase) * BOB_AMPLITUDE
+    player.bobPhase += travelled * bobFrequency(player.sprint.stride)
+    player.eyeOffset = Math.sin(player.bobPhase) * WALK_BOB_RISE
   } else {
     // Settle back to level rather than freezing mid-bob.
     player.eyeOffset += (0 - player.eyeOffset) * Math.min(1, dt * 8)

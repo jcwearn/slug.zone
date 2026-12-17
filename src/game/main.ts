@@ -34,6 +34,7 @@ import { lightWorld } from './world/lighting.ts'
 import { LEVELS, levelIndex } from './world/levels/index.ts'
 import { carryInto, onward, outroFor, type Onward } from './campaign.ts'
 import type { LevelSource } from './world/types.ts'
+import { sprintLift, sprintRoll } from './player/sprint.ts'
 import { createPlayer, EYE_HEIGHT, pushPlayer, updatePlayer } from './player/controller.ts'
 import { createHealth, damagePlayer, faceBucket, tickHealth } from './player/health.ts'
 import { clearHurt, createHurt, strike, tickHurt, type Blow } from './player/blow.ts'
@@ -347,6 +348,9 @@ const stillQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
  * the health (the creature update), straight to this, and so cannot be heard
  * without being seen.
  */
+/** The sprint's own stride in the picture; reduced motion keeps the walk's. */
+const strideShown = (): number => (stillQuery.matches ? 0 : player.sprint.stride)
+
 function showHit(blow: Blow, died: boolean): void {
   if (died) playDeath()
   else playHurt(rng())
@@ -1575,6 +1579,7 @@ new Loop({
     if (noticeTimer === 0) notice = NO_NOTICE
     const lines = crateLines()
     screen.showCrate(lines.take, lines.trade)
+    screen.showRun(player.sprint, lines.take.text !== '' || lines.trade.text !== '')
     screen.update(
       health,
       arsenal,
@@ -1586,7 +1591,7 @@ new Loop({
       countLabel(),
     )
     previousYaw = player.yaw
-    viewmodel.update(arsenal, dt, player.bobPhase, moving)
+    viewmodel.update(arsenal, dt, player.bobPhase, moving, strideShown())
     tickFeel(feel, dt)
     tickHurt(hurt, dt)
     tracers.update(dt)
@@ -1598,13 +1603,22 @@ new Loop({
   },
 
   render() {
-    const eyeY = world.space.eyeY(EYE_HEIGHT + player.eyeOffset)
+    // Shots and globs read the walk's rise; the camera alone adds a sprint's.
+    const stride = strideShown()
+    const eyeY = world.space.eyeY(
+      EYE_HEIGHT + player.eyeOffset + sprintLift(player.bobPhase, stride),
+    )
     view.camera.position.set(player.x * world.s, eyeY, player.z * world.s)
     // Every frame rather than every tick, so a fade put away behind the death
     // screen or the tally is not left drawn on the frozen picture.
     view.setHurt(hurt.fades, player.yaw)
     const kick = hitKickAngles(feel)
-    view.camera.rotation.set(player.pitch + feel.climb + kick.pitch, player.yaw, kick.roll, 'YXZ')
+    view.camera.rotation.set(
+      player.pitch + feel.climb + kick.pitch,
+      player.yaw,
+      kick.roll + sprintRoll(player.bobPhase, stride),
+      'YXZ',
+    )
     // A view offset rather than a moved camera, so the shake is whole pixels
     // of the low-resolution picture and the HUD stays put.
     const shake = shakeOffset(feel)
