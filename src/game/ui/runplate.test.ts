@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { barFilled, BAR_WIDTH, PLATE_GAP, PLATE_ROWS, RUN_PLATE_Y, runPlateUp } from './runplate.ts'
+import { measureText } from './font.ts'
+import {
+  barFilled,
+  BAR_X,
+  BAR_WIDTH,
+  PLATE_GAP,
+  PLATE_WIDTH,
+  PLATE_ROWS,
+  RUN_PLATE_Y,
+  runPlateUp,
+} from './runplate.ts'
 import { CRATE_LINES_Y } from './screen.ts'
 import { HUD_HEIGHT } from './hud.ts'
 import { createSprint, SPRINT_SECONDS } from '../player/sprint.ts'
@@ -28,5 +38,11 @@ describe('the RUN plate', () => {
     expect(barFilled(sprint)).toBe(BAR_WIDTH / 2)
     sprint.charge = 0
     expect(barFilled(sprint)).toBe(0)
+  })
+
+  it('keeps its label clear of the bar and the bar inside the plate', () => {
+    // Seen failing in a live frame: the label ran into the bar's first pixels.
+    expect(5 + measureText('RUN', 1)).toBeLessThan(BAR_X)
+    expect(BAR_X + BAR_WIDTH).toBeLessThanOrEqual(PLATE_WIDTH - 2)
   })
 })

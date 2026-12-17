@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { canvasQuad, type CanvasQuad } from './canvas.ts'
-import { drawText, glyphHeight } from './font.ts'
+import { drawText, glyphHeight, measureText } from './font.ts'
 import { bevel, css, fill } from './paint.ts'
 import { RAMPS } from '../data/palette.ts'
 import { HUD_HEIGHT } from './hud.ts'
@@ -20,6 +20,11 @@ export const PLATE_ROWS = 11
 export const PLATE_GAP = 3
 export const BAR_WIDTH = 48
 const BAR_HEIGHT = 5
+/** The label's left margin, and the air between it and the bar. */
+const LABEL_X = 5
+const LABEL_GAP = 3
+/** Where the bar starts: after the label, which leaves 2 pixels to the plate's edge. */
+export const BAR_X = LABEL_X + measureText('RUN', 1) + LABEL_GAP
 /** Steps the bar is drawn in, so a plate is not repainted for a change nobody can see. */
 const STEPS = BAR_WIDTH
 
@@ -63,9 +68,9 @@ export class RunPlate {
     fill(ctx, { x: 0, y: 0, w: PLATE_WIDTH, h: PLATE_ROWS }, '#050704')
     bevel(ctx, { x: 0, y: 0, w: PLATE_WIDTH, h: PLATE_ROWS }, css(colour[3]), css(colour[3]))
     const top = Math.floor((PLATE_ROWS - glyphHeight(1)) / 2)
-    drawText(ctx, 'RUN', 5, top, css(colour[5]))
+    drawText(ctx, 'RUN', LABEL_X, top, css(colour[5]))
 
-    const x = PLATE_WIDTH - 5 - BAR_WIDTH
+    const x = BAR_X
     const y = Math.floor((PLATE_ROWS - BAR_HEIGHT) / 2)
     fill(ctx, { x, y, w: BAR_WIDTH, h: BAR_HEIGHT }, '#1c2a10')
     fill(ctx, { x, y, w: filled, h: BAR_HEIGHT }, css(colour[5]))
