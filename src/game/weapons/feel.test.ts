@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { createFeel, hitKick, hitKickAngles, kickFeel, shakeOffset, tickFeel } from './feel.ts'
+import {
+  createFeel,
+  hitKick,
+  hitKickAngles,
+  kickFeel,
+  shakeFeel,
+  shakeOffset,
+  tickFeel,
+} from './feel.ts'
 import { WEAPONS } from './definitions.ts'
 
 /**
@@ -80,5 +88,21 @@ describe('a hit on the player', () => {
   it('leaves the shot recoil and shake alone', () => {
     const feel = kick(22, 1)
     expect(feel).toMatchObject({ climb: 0, shakePixels: 0, shakeLeft: 0 })
+  })
+})
+
+describe('under reduced motion', () => {
+  it('a shot neither tips nor shakes the view', () => {
+    const feel = createFeel()
+    kickFeel(feel, WEAPONS.grinder, true)
+    expect(feel).toEqual(createFeel())
+  })
+
+  it('a blast beside the player does not shake the view', () => {
+    const feel = createFeel()
+    shakeFeel(feel, 1, true)
+    expect(feel).toEqual(createFeel())
+    shakeFeel(feel, 1, false)
+    expect(shakeOffset(feel)).not.toEqual({ x: 0, y: 0 })
   })
 })

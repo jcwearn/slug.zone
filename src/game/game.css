@@ -21,3 +21,21 @@ body {
   image-rendering: pixelated;
   touch-action: none;
 }
+
+#status {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 2rem;
+  box-sizing: border-box;
+  text-align: center;
+  font:
+    700 1rem/1.6 ui-monospace,
+    monospace;
+  letter-spacing: 0.08em;
+  color: #9fd35a;
+  pointer-events: none;
+}

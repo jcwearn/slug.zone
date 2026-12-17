@@ -34,7 +34,9 @@ export function createFeel(): Feel {
   }
 }
 
-export function kickFeel(feel: Feel, def: WeaponDef): void {
+/** Under reduced motion `still` leaves the view alone, as the hit kick does. */
+export function kickFeel(feel: Feel, def: WeaponDef, still = false): void {
+  if (still) return
   feel.climb = def.recoil.climb
   feel.recover = def.recoil.recover
   feel.shakePixels = def.shake.pixels
@@ -73,7 +75,8 @@ const BLAST_PIXELS = 4
  * Shake for an explosion `near` from 1, on top of you, down to 0, too far to
  * feel. It never calms a stronger shake already running.
  */
-export function shakeFeel(feel: Feel, near: number): void {
+export function shakeFeel(feel: Feel, near: number, still = false): void {
+  if (still) return
   const pixels = Math.round(BLAST_PIXELS * near)
   if (pixels <= 0 || (feel.shakeLeft > 0 && feel.shakePixels > pixels)) return
   feel.shakePixels = pixels
