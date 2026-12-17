@@ -63,6 +63,22 @@ describe('loadWorld', () => {
     expect(one.explored.seen.length).not.toBe(two.explored.seen.length)
   })
 
+  it('gives each level a slime map of its own size, and disposes it on unload', () => {
+    // The map is sized from the level like `Explored`: one carried across levels would be
+    // indexed with the wrong stride, smearing a trail diagonally across the next floor.
+    const scene = new THREE.Scene()
+    const one = loadWorld(e1m1, scene, 1)
+    expect(one.slime.width * one.slime.height).toBe(one.slime.dryAt.length)
+    expect(one.slime.width).toBe(e1m1.width * 32)
+    const two = loadWorld(e1m2, scene, 1)
+    expect(two.slime).not.toBe(one.slime)
+    expect(two.slime.height).toBe(e1m2.height * 32)
+    let disposed = false
+    one.slime.texture.addEventListener('dispose', () => (disposed = true))
+    unloadWorld(one, scene)
+    expect(disposed).toBe(true)
+  })
+
   it('parses fresh, so doors opened on a previous visit are shut again', () => {
     // `cell.open` is runtime state written onto the Level. A re-entered level
     // that kept its parsed object would start with every door it had ever

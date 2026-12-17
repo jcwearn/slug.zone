@@ -693,6 +693,23 @@ test sees: without it every copy reads the light at the map's corner.
 line of sight and the bot never hear of it. A crate stays small enough to sit
 where a body stopped by two walls barely reaches.
 
+**Slime trails are a map the floor shader reads, and nothing else does.** `world/slime.ts`
+holds `World.slime`, a `Float32Array` of 32 texels a cell giving the clock time each point
+dries; `step(dt, creatures())` in main.ts runs the clock and lays a stretch every 0.06 cells
+a creature moves, and `sync` sends only the changed rectangles with `copyTextureToTexture`
+from a staging texture that is never uploaded (three.js cannot send part of a one-channel
+float texture any other way, and a source it has uploaded is read back from the GPU).
+`slimefilm.ts` is the GLSL, put into the `surface` material's `map_fragment` in
+`lighting.ts` for upward faces only, so the film is lit as the floor it lies on and costs no
+mesh. Nothing in a rule, a creature, a scripted player or a random stream reads it; keep it so.
+Where trails cross the later time wins (`lay` only ever raises a texel), which is what stops a
+crossing darkening or flickering. A trail is 0.6 of the body's radius a side, wavering out to
+0.73, so it cannot reach a wall, shut door or bars: a body never gets closer than its radius.
+Slime fades from the rim (45% of the time) to the middle (all of it); 20 seconds, green, no
+setting. The dead and the rooted lay nothing and a Spitter's hop leaves a gap, but the clock
+runs on game `dt`, so a trail pauses with the game and a new level starts clean. The film
+needs its own light (`GLOW`), or The Nest hides it. Bodies and death marks are not slime's.
+
 **The way out is drawn from the grid.** `world/exitview.ts` puts a drain, its
 glow, a light and an EXIT sign on every exit cell, with the sign on the static
 wall facing the way in, so a level says nothing about it. The sign is red while a
