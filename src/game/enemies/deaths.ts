@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { Source } from '../audio/placement.ts'
 import type { Remains } from '../audio/cries.ts'
 import { raycast } from '../engine/collision.ts'
 import { mulberry32 } from '../engine/math.ts'
@@ -102,7 +103,7 @@ export class DeathStage {
     'body',
   )
 
-  constructor(private readonly beat: (beat: Remains, big: boolean) => void = () => {}) {
+  constructor(private readonly beat: (beat: Remains, big: boolean, at: Source) => void = () => {}) {
     const lit = (extra: THREE.MeshPhongMaterialParameters) =>
       lightMaterial(new THREE.MeshPhongMaterial(extra), 'body')
     this.lumps = new Bits(
@@ -255,8 +256,8 @@ export class DeathStage {
       }
     }
 
-    if (look === 'wither') this.beat('wither', false)
-    else if (look === 'melt') this.beat('melt', boss)
+    if (look === 'wither') this.beat('wither', false, enemy)
+    else if (look === 'melt') this.beat('melt', boss, enemy)
     const burst = enemy.def.deathBurst
     if (burst && look !== 'wither') {
       const ring = this.rings.find((r) => r.age > RING_SECONDS) ?? this.rings[0]
@@ -625,7 +626,7 @@ export class DeathStage {
     this.dim(view, u > 0.45)
     if (!d.turned) {
       d.turned = true
-      this.beat(d.look === 'burst' ? 'pop' : d.look === 'keel' ? 'thud' : 'crumble', boss)
+      this.beat(d.look === 'burst' ? 'pop' : d.look === 'keel' ? 'thud' : 'crumble', boss, d.enemy)
     }
     if (u >= 1) {
       view.body.visible = false
@@ -688,7 +689,7 @@ export class DeathStage {
       while (d.ruptures < 2 && t >= at[d.ruptures]) {
         d.ruptures++
         this.throwBits(d, 'lump', 22, 0.26, 6, 7)
-        this.beat('pop', true)
+        this.beat('pop', true, enemy)
       }
     }
     if (t < pre) {
@@ -721,7 +722,7 @@ export class DeathStage {
         4.2 * harder * (boss ? 1.5 : 1),
         6.2 * Math.sqrt(harder),
       )
-      this.beat('pop', boss || harder > 1)
+      this.beat('pop', boss || harder > 1, enemy)
     }
     const u = clamp((t - pre) / 0.35)
     view.puddle.scale.setScalar(this.reach(d) * (0.35 + 0.45 * out(u)))
@@ -769,7 +770,7 @@ export class DeathStage {
     if (flip >= 1 && !d.turned) {
       d.turned = true
       this.throwBits(d, 'lump', boss ? 20 : 7, 0.06 + d.h * 0.015, 2.6, 2.6)
-      this.beat('thud', boss || enemy.def.height > 0.7)
+      this.beat('thud', boss || enemy.def.height > 0.7, enemy)
     }
     view.skin.skinCrust.value = sink * 0.75
     view.skin.skinPale.value = sink * 0.3
@@ -799,13 +800,13 @@ export class DeathStage {
       this.dim(view, set > 0.8)
       if (set >= 1 && !d.turned) {
         d.turned = true
-        this.beat('set', boss)
+        this.beat('set', boss, enemy)
       }
       return
     }
     const count = boss ? 170 : Math.round(36 + enemy.def.height * 44)
     this.throwBits(d, 'salt', count, 0.05 + d.h * 0.022, 2.1, 2.2)
-    this.beat('crumble', boss)
+    this.beat('crumble', boss, enemy)
     body.visible = false
     this.shadow(view, false)
     view.puddle.material = this.pool('salt', RAMPS.salt[3])
