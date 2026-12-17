@@ -203,6 +203,33 @@ a level, or arriving mid-level, has no routine.
 
 **A drain's boil has to be seen from where the wave is made to climb out.** `DrainViews` draws four bubbles and a glow over each drain a wave is about to use, and `WAVE_DISTANCE` puts the wave at least 3.5 cells from the player. Bubbles of radius 0.08 were one or two pixels at that range in the 320x200 picture and the warning went unseen; `views.test.ts` holds the smallest bubble at four rows from `WAVE_DISTANCE`, worked out from the camera's field of view rather than read from the drawing code.
 
+**Sprinting spends a meter, and has its own stride.** `player/sprint.ts` is plain
+state (`player.sprint`) ticked by `updatePlayer`, so the game and the test players
+share it: Shift with a movement key held drains 1 s a second (6 s full), waits
+0.5 s, then refills in 4 s. Once dry the player walks until it is half full (2.5 s
+with the rest). Standing still with Shift held costs nothing. `createPlayer` makes
+a full one, which is why every new level and run starts full (`beginLevel`
+assigns it). Both speeds are unchanged and switch at once; `stride` eases the
+PICTURE between them over 0.2 s.
+
+The bob advances 9 / 1.75 = 5.14 phase radians a cell in a sprint against the
+walk's 9, so a sprint bounces about 3.7 times a second like the walk. At the
+walk's own 9 it played 6.5 a second, which looked goofy. `player.eyeOffset` keeps
+the WALK's rise (0.035) always, because shots and globs read it; the sprint's
+extra rise (to 0.058) and a 0.012 rad roll at half the beat are added to the
+camera alone in `render()` through `sprintLift` and `sprintRoll`, and the
+weapon swings wider (`viewmodel.update`'s `stride`). Reduced motion passes a
+stride of 0 to both, keeping the walk's height and no roll. Never put the
+sprint's rise in `eyeOffset`: the muzzle would move with it.
+
+The meter shows as the RUN plate (`ui/runplate.ts`) just over the status bar,
+only while it is not full, and not while a crate's two lines are up: those sit on
+the same rows (`CRATE_LINES_Y`). Lime while it lasts; amber with a half mark once
+dry, where walking turns back into running. The playtest has `sprinter` (holds
+Shift the whole way) and `runaway` (sprints once a creature is within 4 cells),
+because the default bot sprints only between fights and so never spends the meter
+inside one.
+
 **Every shot that lands goes through `hitEnemy`.** It applies the damage, starts
 the white flash and pushes the creature by `WeaponDef.knockback` per point of
 damage, divided by its radius squared; `updateEnemy` plays the push out as a

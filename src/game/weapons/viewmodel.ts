@@ -1,3 +1,4 @@
+import { SPRINT_CARRY, SPRINT_LIFT, SPRINT_SWAY } from '../player/sprint.ts'
 import * as THREE from 'three'
 import { definition, LOWER_TIME, weaponOf, type Arsenal } from './arsenal.ts'
 import type { WeaponDef } from './types.ts'
@@ -156,7 +157,7 @@ export class Viewmodel {
     ;(this.flash.material as THREE.MeshBasicMaterial).color.setHex(def.flash.colour)
   }
 
-  update(arsenal: Arsenal, dt: number, bobPhase: number, moving: boolean): void {
+  update(arsenal: Arsenal, dt: number, bobPhase: number, moving: boolean, stride = 0): void {
     this.shaker.visible = arsenal.current === 'saltshaker'
     this.grinder.visible = arsenal.current === 'grinder'
     this.sprinkler.visible = arsenal.current === 'sprinkler'
@@ -228,8 +229,13 @@ export class Viewmodel {
       switchDrop = Math.max(0, arsenal.timer) / raise
     }
 
-    const sway = moving ? Math.sin(bobPhase) * 0.012 : 0
-    const bounce = moving ? Math.abs(Math.cos(bobPhase)) * 0.008 : 0
+    // A sprint swings the weapon wider and slower than the walk, at half its beat, and carries it lower.
+    const walkSway = Math.sin(bobPhase) * 0.012
+    const walkBounce = Math.abs(Math.cos(bobPhase)) * 0.008
+    const sprintSway = Math.sin(bobPhase / 2) * SPRINT_SWAY
+    const sprintBounce = Math.abs(Math.cos(bobPhase / 2)) * SPRINT_LIFT - SPRINT_CARRY
+    const sway = moving ? walkSway + (sprintSway - walkSway) * stride : 0
+    const bounce = moving ? walkBounce + (sprintBounce - walkBounce) * stride : 0
 
     // The engine shakes the whole saw, more as it revs. Picture only.
     this.buzz += dt * 70
