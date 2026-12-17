@@ -71,6 +71,8 @@ import {
   type DevMenu,
   type DevRow,
 } from './developer.ts'
+import { createEndWait, tickEndWait } from './ui/endwait.ts'
+import { globOf, LICK, type Cause } from './player/cause.ts'
 import { createTally, pressTally, snapTally, stepTally, type Tally } from './ui/tally.ts'
 import { browserStorage } from './save/storage.ts'
 import { bankLevel, createRun, levelSeed, summarise, type Run } from './run.ts'
@@ -270,6 +272,12 @@ let devMenu: DevMenu | null = null
 const useHold = newHold()
 /** The last level is behind the player: the win screen is up. */
 let won = false
+/** How long the death or win screen has been up. */
+const endWait = createEndWait()
+/** What killed the player, for the death screen. */
+let killedBy: Cause | null = null
+/** The deepest level reached in any run since the page loaded; memory only. */
+let bestLevel = 0
 /**
  * What the click on the finished tally will do.
  *
@@ -306,6 +314,7 @@ function runSummary() {
     { index: levelIndex(world.level.id), count: LEVELS.length, name: world.level.name },
     arsenal.owned,
     arsenal.perks,
+    { cause: killedBy, best: bestLevel },
   )
 }
 
@@ -359,16 +368,17 @@ const stillQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
 /** The sprint's own stride in the picture; reduced motion keeps the walk's. */
 const strideShown = (): number => (stillQuery.matches ? 0 : player.sprint.stride)
 
-function showHit(blow: Blow, died: boolean): void {
+function showHit(blow: Blow, died: boolean, by: Cause): void {
+  if (died) killedBy = by
   if (died) playDeath()
   else playHurt(rng())
   strike(hurt, feel, player, blow, stillQuery.matches)
 }
 
 /** Take a hit from `from` (grid units), and show it if it cost health. */
-function hitPlayer(amount: number, from: { x: number; z: number }): void {
+function hitPlayer(amount: number, from: { x: number; z: number }, by: Cause): void {
   const result = damagePlayer(health, amount)
-  if (result.died || result.applied) showHit({ amount, x: from.x, z: from.z }, result.died)
+  if (result.died || result.applied) showHit({ amount, x: from.x, z: from.z }, result.died, by)
 }
 
 /**
@@ -655,6 +665,7 @@ function beginLevel(): void {
 function newRun(): void {
   run = createRun(run.number + 1, runSeed())
   won = false
+  killedBy = null
   choice = null
   // God mode is the developer's switch, not the run's.
   Object.assign(health, createHealth(), { god: health.god })
@@ -1001,7 +1012,7 @@ function landLicks(dt: number): void {
     const x = at.x / world.s
     const z = at.z / world.s
     if (self > 0) {
-      hitPlayer(self, { x, z })
+      hitPlayer(self, { x, z }, LICK)
     }
     // Salt jump: the blast throws the player rather than hurting them.
     if (push) pushPlayer(player, push.x, push.z)
@@ -1128,18 +1139,23 @@ new Loop({
     cueMusic()
 
     if (health.dead || tally || choice || devMenu) setSawMotor(null)
+    // Counts only while a death or win screen is up.
+    if (!health.dead && !won) endWait.seconds = 0
 
     if (health.dead) {
       session.phase = 'dead'
+      bestLevel = Math.max(bestLevel, levelIndex(world.level.id) + 1)
       setThreat(false)
       Object.assign(feel, createFeel())
       clearHurt(hurt)
-      // Fire restarts. The button is already down from whatever killed you, so
-      // it has to be released first or the click that killed you also skips
-      // the death screen.
-      if (input.isDown('fire')) {
-        input.releaseFire()
+      // A fresh click restarts, no sooner than READ_TIME after the screen came
+      // up. The flag is dropped on every tick it is seen, so a button held
+      // from the killing blow, or a click inside the wait, starts nothing.
+      const press = input.isDown('fire')
+      input.releaseFire()
+      if (tickEndWait(endWait, dt, press)) {
         newRun()
+        return
       }
       tickHealth(health, dt)
       screen.update(health, arsenal, 'neutral', undefined, undefined, clutchCount(), countLabel())
@@ -1148,9 +1164,11 @@ new Loop({
 
     if (won) {
       setThreat(false)
-      // The same release as the death screen, for the same reason.
-      if (input.isDown('fire')) {
-        input.releaseFire()
+      bestLevel = Math.max(bestLevel, levelIndex(world.level.id) + 1)
+      // The same wait for a fresh click as the death screen.
+      const press = input.isDown('fire')
+      input.releaseFire()
+      if (tickEndWait(endWait, dt, press)) {
         newRun()
         return
       }
@@ -1394,7 +1412,7 @@ new Loop({
     const tells = new Set<Tell>()
     for (const event of events) {
       if (event.kind === 'hurt') {
-        showHit({ amount: event.amount, x: event.x, z: event.z }, event.died)
+        showHit({ amount: event.amount, x: event.x, z: event.z }, event.died, event.by)
       } else if (event.kind === 'shrivel') {
         playShrivel(rng())
       } else if (event.kind === 'perish') {
@@ -1491,7 +1509,11 @@ new Loop({
       const worldZ = outcome.kind === 'none' ? 0 : outcome.z * world.s
       if (outcome.kind === 'hit') {
         // It came in along its own line, so it is from where that line began.
-        hitPlayer(outcome.damage, { x: player.x - outcome.vx, z: player.z - outcome.vz })
+        hitPlayer(
+          outcome.damage,
+          { x: player.x - outcome.vx, z: player.z - outcome.vz },
+          globOf(outcome.by),
+        )
         tracers.emitImpact(worldX, outcome.worldY, worldZ, 0, 0, rng)
       } else if (outcome.kind === 'wall' || outcome.kind === 'expired') {
         tracers.emitImpact(worldX, outcome.worldY, worldZ, 0, 0, rng)

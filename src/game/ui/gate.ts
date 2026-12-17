@@ -3,6 +3,7 @@ import { canvasQuad, type CanvasQuad } from './canvas.ts'
 import { FRAME_HEIGHT, FRAME_WIDTH, frameOffset, type FaceSheet } from './face.ts'
 import { centred, css, frame, plate, PLATES } from './paint.ts'
 import { RAMPS } from '../data/palette.ts'
+import { causeLine } from '../player/cause.ts'
 import { summaryLines, type RunSummary } from '../run.ts'
 
 /**
@@ -88,13 +89,16 @@ export class GateScreen {
     this.clock += dt
     const lit = this.still || this.clock % (BLINK * 2) < BLINK
     const lines = summary ? summaryLines(summary) : []
-    const signature = gate === 'title' ? `title|${lit}|${developer}` : [gate, ...lines].join('|')
+    const signature =
+      gate === 'title'
+        ? `title|${lit}|${developer}`
+        : [gate, summary?.cause ?? '', ...lines].join('|')
     if (signature === this.signature) return
     this.signature = signature
 
     this.quad.ctx.clearRect(0, 0, WIDTH, HEIGHT)
     if (gate === 'title') this.drawTitle(lit, developer)
-    else this.drawEnd(gate, lines)
+    else this.drawEnd(gate, lines, causeLine(summary?.cause ?? null))
     this.quad.texture.needsUpdate = true
   }
 
@@ -118,7 +122,7 @@ export class GateScreen {
   }
 
   /** The death and win screens: one layout, with the run set out under the banner. */
-  private drawEnd(gate: 'death' | 'win', lines: string[]): void {
+  private drawEnd(gate: 'death' | 'win', lines: string[], lead: string): void {
     const ctx = this.quad.ctx
     const won = gate === 'win'
     ctx.fillStyle = won ? 'rgba(0, 24, 0, 0.9)' : 'rgba(48, 0, 0, 0.88)'
@@ -146,7 +150,7 @@ export class GateScreen {
 
     const words = won ? WIN_WORDS : DEATH_WORDS
     const colours = won ? WIN_SHADE : DEATH_SHADE
-    centred(ctx, words[0], MIDDLE, 52, colours, 2)
+    centred(ctx, won ? words[0] : lead, MIDDLE, 52, colours, 2)
     this.banner(words[1], 66, colours, won ? '#0a2a04' : '#3a0a04')
     lines.forEach((line, i) =>
       centred(ctx, line, MIDDLE, SUMMARY_Y + i * SUMMARY_PITCH, css(RAMPS.salt[3])),

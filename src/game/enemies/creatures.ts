@@ -60,7 +60,7 @@ export type CreatureEvent =
   /** Died during its own step without brine or a shot: a burn, or the wall a shove met. */
   | { kind: 'perish'; enemy: Enemy }
   /** What cost the player health, and where from: the creature's own spot. */
-  | { kind: 'hurt'; died: boolean; amount: number; x: number; z: number }
+  | { kind: 'hurt'; died: boolean; amount: number; x: number; z: number; by: string }
   /** A newcomer, for the caller to add to `enemies` before the next tick. */
   | { kind: 'spawn'; enemy: Enemy }
 
@@ -72,7 +72,14 @@ export function updateCreatures(world: CreatureWorld, dt: number): CreatureEvent
   const hurt = (amount: number, from: Enemy) => {
     const result = damagePlayer(health, amount)
     if (result.died || result.applied) {
-      events.push({ kind: 'hurt', died: result.died, amount, x: from.x, z: from.z })
+      events.push({
+        kind: 'hurt',
+        died: result.died,
+        amount,
+        x: from.x,
+        z: from.z,
+        by: from.def.id,
+      })
     }
   }
 
@@ -170,6 +177,7 @@ export function updateCreatures(world: CreatureWorld, dt: number): CreatureEvent
           space.eyeY(EYE_HEIGHT) - 0.35,
           def.projectile.speed,
           def.damage,
+          enemy.def.id,
         )
         if (glob) {
           glob.radius = def.projectile.radius

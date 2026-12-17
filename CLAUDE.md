@@ -616,6 +616,14 @@ the death and win screens say. Nothing about a run is saved; the only thing in
 storage is the volume and the developer mode switch (`save/settings.ts`), and a
 browser still holding the old best times ignores them.
 
+**The death and win screens answer a fresh click, not a held button.** `ui/endwait.ts` counts
+the seconds the screen has been up; a press counts only after `READ_TIME`, and main.ts drops the fire flag
+on every tick it sees one, so a held automatic weapon or a click inside the wait starts nothing. The
+death screen's small line is `causeLine` (`player/cause.ts`): the cause is the creature's `def.id`, a glob
+carries its thrower (`Glob.by`), and `showHit`/`hitPlayer` take it, so a new kind of damage names one.
+Lines are held under 304 pixels at scale 2; the font has no apostrophe. The best level this visit
+(`bestLevel` in main.ts) is memory only and shows from the second run.
+
 **Every level must be beatable from a Salt Shaker start.** A level that can only
 be finished with the Grinder you found on the previous one is a trap for anyone
 who reached it without it.
