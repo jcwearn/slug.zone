@@ -213,15 +213,33 @@ export interface MenuInput {
   down: number
   confirm: boolean
   back: boolean
+  /** The music is muted, so a step on its row turns it back on. */
+  musicOff?: boolean
 }
 
 export interface MenuResult {
-  /** The player asked to get the mouse back and play. */
-  lock: boolean
   /** The row a setting was changed on, for the caller to apply and save. */
   changed: RowId | null
   /** The full screen row was taken. */
   fullscreen: boolean
+}
+
+/**
+ * Whether a click at `click` (or Enter, for null) takes the mouse and plays.
+ * `Input` asks this inside the event handler, because WebKit only gives a
+ * pointer lock to a request made there. Anything on the settings page, a row or
+ * the title's settings plate is not play.
+ */
+export function meansPlay(
+  gate: 'title' | 'pause' | 'death' | 'win',
+  menu: GateMenu,
+  click: { x: number; y: number } | null,
+): boolean {
+  if (gate === 'death' || gate === 'win') return true
+  if (click === null) return gate === 'pause' || menu.page === 'main' ? menu.lit === 0 : false
+  const hit = hitTest(gate, menu, click.x, click.y)
+  if (gate === 'pause') return hit?.kind === 'plate'
+  return menu.page === 'main' && hit === null
 }
 
 /**
@@ -236,7 +254,7 @@ export function driveMenu(
   settings: Settings,
   input: MenuInput,
 ): MenuResult {
-  const out: MenuResult = { lock: false, changed: null, fullscreen: false }
+  const out: MenuResult = { changed: null, fullscreen: false }
   const count = litCount(gate, menu)
 
   for (let i = 0; i < Math.abs(input.down); i++) moveLit(menu, count, input.down > 0 ? 1 : -1)
@@ -244,14 +262,16 @@ export function driveMenu(
   const take = (index: number, direction: -1 | 1, wrap: boolean) => {
     const row = ROWS[index]
     if (row.id === 'fullscreen') out.fullscreen = true
-    else if (adjust(settings, row.id, direction, wrap)) out.changed = row.id
+    else if (row.id === 'music' && input.musicOff) {
+      adjust(settings, row.id, direction, wrap)
+      out.changed = 'music'
+    } else if (adjust(settings, row.id, direction, wrap)) out.changed = row.id
   }
   const press = (kind: 'plate' | 'settings') => {
     if (kind === 'settings') {
       menu.page = 'settings'
       menu.lit = 0
-    } else if (gate === 'pause') out.lock = true
-    else {
+    } else if (gate === 'title') {
       menu.page = 'main'
       menu.lit = 1
     }
@@ -264,7 +284,6 @@ export function driveMenu(
   if (input.confirm) {
     if (!onSettingsList) {
       if (menu.lit === 1) press('settings')
-      else out.lock = true
     } else if (menu.lit === 0) press('plate')
     else take(menu.lit - 1, 1, true)
   }
@@ -280,7 +299,7 @@ export function driveMenu(
     else if (hit?.kind === 'row') {
       menu.lit = hit.index + 1
       if (hit.direction !== 0) take(hit.index, hit.direction, false)
-    } else if (gate === 'title' && menu.page === 'main') out.lock = true
+    }
   }
   return out
 }

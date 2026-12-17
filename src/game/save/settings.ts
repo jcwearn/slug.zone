@@ -56,7 +56,7 @@ export const BASE_SENSITIVITY = 0.0022
 
 /**
  * How many times faster than today each mouse speed step turns. The middle one
- * is today's speed exactly, and the ends are a bit under 0.4 and exactly 2.5
+ * is today's speed exactly, and the ends are exactly 0.4 and 2.5
  * times it, each step about a quarter faster than the last.
  */
 export const MOUSE_FACTORS = [0.4, 0.5, 0.65, 0.8, 1, 1.25, 1.6, 2, 2.5] as const

@@ -14,6 +14,7 @@ import {
   KEYS_RIGHT,
   KEYS_HEAD_Y,
   litCount,
+  meansPlay,
   MIDDLE,
   PAUSE_PLATE_Y,
   plateRect,
@@ -196,9 +197,11 @@ describe('driving the pause screen', () => {
     gate: 'pause' | 'title' = 'pause',
   ) => driveMenu(gate, menu, s, { ...idle, ...input })
 
-  it('starts on the plate, and Enter there carries on', () => {
+  it('starts on the plate, where Enter carries on', () => {
     const menu = createGateMenu()
-    expect(press(menu, settings(), { confirm: true }).lock).toBe(true)
+    expect(meansPlay('pause', menu, null)).toBe(true)
+    press(menu, settings(), { down: 1 })
+    expect(meansPlay('pause', menu, null)).toBe(false)
   })
 
   it('moves the light down and up through the plate and six rows, round the ends', () => {
@@ -271,7 +274,7 @@ describe('driving the pause screen', () => {
     const s = settings()
     const before = JSON.stringify(s)
     const result = press({ page: 'main', lit: 1 + rowIndex('fullscreen') }, s, { confirm: true })
-    expect(result).toEqual({ lock: false, changed: null, fullscreen: true })
+    expect(result).toEqual({ changed: null, fullscreen: true })
     expect(JSON.stringify(s)).toBe(before)
   })
 
@@ -284,12 +287,20 @@ describe('driving the pause screen', () => {
     expect(JSON.stringify(s)).toBe(before)
   })
 
-  it('carries on from a click on the plate but not from one on empty screen', () => {
+  it('carries on from a click on the plate but not from one on empty screen or a row', () => {
     const r = plateRect(CARRY_ON, MIDDLE, PAUSE_PLATE_Y)
-    expect(press(createGateMenu(), settings(), { click: { x: r.x + 4, y: r.y + 4 } }).lock).toBe(
-      true,
-    )
-    expect(press(createGateMenu(), settings(), { click: { x: 3, y: 190 } }).lock).toBe(false)
+    const menu = createGateMenu()
+    expect(meansPlay('pause', menu, { x: r.x + 4, y: r.y + 4 })).toBe(true)
+    expect(meansPlay('pause', menu, { x: 3, y: 190 })).toBe(false)
+    expect(meansPlay('pause', menu, { x: VALUE_LEFT + 2, y: rowY(0) })).toBe(false)
+  })
+
+  it('turns a muted music back on with any step on its row', () => {
+    const s = settings()
+    s.musicVolume = 1
+    const menu: GateMenu = { page: 'main', lit: 1 }
+    expect(press(menu, s, { across: 1, musicOff: true }).changed).toBe('music')
+    expect(press(menu, s, { across: 1 }).changed).toBeNull()
   })
 })
 
@@ -298,20 +309,23 @@ describe('driving the title', () => {
     driveMenu('title', menu, settings(), { ...idle, ...input })
 
   it('plays on a click anywhere but the settings plate', () => {
-    expect(title(createGateMenu(), { click: { x: 4, y: 4 } }).lock).toBe(true)
-    expect(title(createGateMenu(), { click: { x: -1, y: -1 } }).lock).toBe(true)
+    expect(meansPlay('title', createGateMenu(), { x: 4, y: 4 })).toBe(true)
+    expect(meansPlay('title', createGateMenu(), { x: -1, y: -1 })).toBe(true)
     const r = plateRect(SETTINGS_PLATE, MIDDLE, TITLE_SETTINGS_Y)
     const menu = createGateMenu()
-    const result = title(menu, { click: { x: r.x + 4, y: r.y + 4 } })
-    expect(result.lock).toBe(false)
+    const click = { x: r.x + 4, y: r.y + 4 }
+    expect(meansPlay('title', menu, click)).toBe(false)
+    title(menu, { click })
     expect(menu).toEqual({ page: 'settings', lit: 0 })
+    expect(meansPlay('title', menu, { x: 4, y: 4 })).toBe(false)
   })
 
   it('opens settings by arrows and Enter, and comes back with Enter on the top plate or Escape', () => {
     const menu = createGateMenu()
     expect(litCount('title', menu)).toBe(2)
     title(menu, { down: 1 })
-    expect(title(menu, { confirm: true }).lock).toBe(false)
+    expect(meansPlay('title', menu, null)).toBe(false)
+    title(menu, { confirm: true })
     expect(menu).toEqual({ page: 'settings', lit: 0 })
     expect(litCount('title', menu)).toBe(1 + ROWS.length)
     title(menu, { confirm: true })
@@ -322,7 +336,14 @@ describe('driving the title', () => {
   })
 
   it('plays with Enter while the light is on the play plate', () => {
-    expect(title(createGateMenu(), { confirm: true }).lock).toBe(true)
+    expect(meansPlay('title', createGateMenu(), null)).toBe(true)
+  })
+
+  it('plays from any click or Enter on a death or win screen', () => {
+    for (const gate of ['death', 'win'] as const) {
+      expect(meansPlay(gate, createGateMenu(), { x: 9, y: 9 })).toBe(true)
+      expect(meansPlay(gate, createGateMenu(), null)).toBe(true)
+    }
   })
 
   it('does not let the arrows edit anything on the plain title', () => {
@@ -333,7 +354,6 @@ describe('driving the title', () => {
   it('does not close the settings page on Escape while paused', () => {
     const menu: GateMenu = { page: 'main', lit: 0 }
     expect(driveMenu('pause', menu, settings(), { ...idle, back: true })).toEqual({
-      lock: false,
       changed: null,
       fullscreen: false,
     })

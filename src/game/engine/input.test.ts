@@ -351,4 +351,28 @@ describe('asking for the mouse after Escape', () => {
       vi.unstubAllGlobals()
     }
   })
+
+  it('asks for the lock inside the click itself when the click means play', () => {
+    // WebKit gives a lock only to a request made within the gesture, never to a
+    // frame callback that follows it.
+    const { input, asks } = world('no')
+    const box = { left: 0, top: 0, width: 640, height: 400 }
+    const canvas = (input as unknown as { canvas: { getBoundingClientRect: () => unknown } }).canvas
+    canvas.getBoundingClientRect = () => box
+    input.meansPlay = (click) => click !== null && click.x < 160
+    const click = (clientX: number) =>
+      window.dispatchEvent(Object.assign(new Event('mousedown'), { clientX, clientY: 100 }))
+    click(500)
+    expect(asks).not.toHaveBeenCalled()
+    click(100)
+    expect(asks).toHaveBeenCalledTimes(1)
+    expect(input.consumeClick()).toEqual({ x: 50, y: 50 })
+  })
+
+  it('asks for the lock inside the Enter press when Enter means play', () => {
+    const { input, asks } = world('no')
+    input.meansPlay = (click) => click === null
+    window.dispatchEvent(Object.assign(new Event('keydown'), { code: 'Enter', repeat: false }))
+    expect(asks).toHaveBeenCalledTimes(1)
+  })
 })

@@ -91,7 +91,7 @@ import {
   stepVolume,
   volumePercent,
 } from './save/settings.ts'
-import { createGateMenu, driveMenu, type RowId } from './ui/pausemenu.ts'
+import { createGateMenu, driveMenu, meansPlay, type RowId } from './ui/pausemenu.ts'
 import type { MenuView } from './ui/gate.ts'
 import { aimDirection, shotEndpoint } from './player/aim.ts'
 import {
@@ -684,11 +684,19 @@ function freeMouse(gate: 'title' | 'pause' | 'death' | 'win'): void {
   const back = input.consumeBack()
 
   if (gate === 'title' || gate === 'pause') {
-    const result = driveMenu(gate, gateMenu, settings, { click, across, down, confirm, back })
+    const result = driveMenu(gate, gateMenu, settings, {
+      click,
+      across,
+      down,
+      confirm,
+      back,
+      musicOff: !isMusicOn(),
+    })
     applySettings(result.changed)
+    // A step on a muted music row brings the music back at that volume.
+    if (result.changed === 'music' && !isMusicOn()) toggleMusic()
     if (result.fullscreen) toggleFullscreen()
-    if (result.lock) input.requestLock()
-  } else if (click || confirm) input.requestLock()
+  }
 
   if (input.consumeMute()) toggleMusic()
   const notches = input.consumeVolume()
@@ -696,6 +704,20 @@ function freeMouse(gate: 'title' | 'pause' | 'death' | 'win'): void {
     settings.musicVolume = stepVolume(musicVolume(), notches > 0 ? 1 : -1)
     applySettings('music')
   }
+}
+
+/** Which screen is up. The loop and the lock listener both ask. */
+function gateNow(): 'death' | 'win' | 'pause' | 'title' | null {
+  if (health.dead) return 'death'
+  if (won) return 'win'
+  if (input.isEngaged) return null
+  return started ? 'pause' : 'title'
+}
+
+// The lock is requested inside the click or Enter handler, where WebKit allows it.
+input.meansPlay = (click) => {
+  const gate = gateNow()
+  return gate !== null && meansPlay(gate, gateMenu, click)
 }
 
 function menuView(): MenuView {
@@ -1235,6 +1257,9 @@ document.addEventListener('visibilitychange', () => {
 })
 document.addEventListener('pointerlockchange', () => {
   if (!document.pointerLockElement) setSawMotor(null)
+  // The loop stops in a hidden tab while the music plays on, so the duck
+  // cannot wait for it.
+  duckMusic(started && !document.pointerLockElement && !health.dead && !won)
 })
 
 new Loop({
@@ -1249,15 +1274,7 @@ new Loop({
       return
     }
     // Death stays up over a released mouse: it is what the next click answers.
-    const gate = health.dead
-      ? 'death'
-      : won
-        ? 'win'
-        : input.isEngaged
-          ? null
-          : started
-            ? 'pause'
-            : 'title'
+    const gate = gateNow()
     screen.showGate(
       gate,
       dt,

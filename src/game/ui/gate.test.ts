@@ -57,7 +57,7 @@ describe('the title and death screens', () => {
       'WHEEL SWAP',
       'M MUSIC',
       '[ ] VOLUME',
-      'ESC RELEASE',
+      'ESC PAUSE',
     ]) {
       expect(all).toContain(control)
     }

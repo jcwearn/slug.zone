@@ -147,8 +147,12 @@ export class Input {
   /** Radians of look per pixel of mouse movement. */
   sensitivity = 0.0022
   invertLook = false
-  /** Where the mouse is over the picture, in its 320x200 pixels, while it is free. */
-  private pointerAt: { x: number; y: number } | null = null
+  /**
+   * Whether a click (its place on the 320x200 picture, or null for Enter) means
+   * play. Asked inside the event handler so the lock is requested there: WebKit
+   * refuses a request made outside a user gesture, and a frame callback is one.
+   */
+  meansPlay: ((click: { x: number; y: number } | null) => boolean) | null = null
   private clicked: { x: number; y: number } | null = null
   /** When the lock last ended, and whether a click is waiting for one to be possible. */
   private released = Number.NEGATIVE_INFINITY
@@ -193,11 +197,6 @@ export class Input {
     window.addEventListener('wheel', this.onWheel, { passive: true })
     window.addEventListener('contextmenu', this.onContextMenu)
     document.addEventListener('pointerlockerror', this.onLockError)
-  }
-
-  /** The mouse over the picture while it is free, or null. */
-  get pointer(): { x: number; y: number } | null {
-    return this.pointerAt
   }
 
   /** The press of the mouse button since the last call, where the picture was under it. */
@@ -399,6 +398,9 @@ export class Input {
   private onKeyDown = (e: KeyboardEvent) => {
     // Cmd and Ctrl chords are the browser's (find, print, zoom), never the game's.
     if (e.metaKey || e.ctrlKey) return
+    if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !this.engaged && !e.repeat) {
+      if (this.meansPlay?.(null)) this.requestLock()
+    }
     // Left alone, so Escape still leaves full screen.
     if (e.code === 'Escape') {
       if (!e.repeat) this.backPressed = true
@@ -489,7 +491,9 @@ export class Input {
   private onMouseDown = (e: MouseEvent) => {
     if (!this.engaged) {
       // What the click means is the caller's: a plate, a row, or just play.
-      this.clicked = this.overPicture(e.clientX, e.clientY) ?? { x: -1, y: -1 }
+      const at = this.overPicture(e.clientX, e.clientY)
+      this.clicked = at ?? { x: -1, y: -1 }
+      if (this.meansPlay?.(this.clicked)) this.requestLock()
       return
     }
     this.held.add('fire')
@@ -520,7 +524,6 @@ export class Input {
     if (nowEngaged) {
       this.lockWanted = false
       this.clicked = null
-      this.pointerAt = null
     } else {
       this.backPressed = false
     }
@@ -548,10 +551,7 @@ export class Input {
   }
 
   private onMouseMove = (e: MouseEvent) => {
-    if (!this.engaged) {
-      this.pointerAt = this.overPicture(e.clientX, e.clientY)
-      return
-    }
+    if (!this.engaged) return
     const look = lookDelta(e.movementX, e.movementY, this.sensitivity, this.invertLook)
     this.yawDelta += look.yaw
     this.pitchDelta += look.pitch
