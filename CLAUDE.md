@@ -50,7 +50,11 @@ by killing it on the way in.
 **Vertical autoaim is not a nicety.** A Grub is 1.4 units tall and the player's
 eye is at 2.2, so a level shot passes over its head. `verticalAutoAim()` keeps
 the horizontal aim exactly — spread still matters — and snaps only the vertical,
-within a full 3D cone so aiming at the ceiling still misses.
+within a full 3D cone so aiming at the ceiling still misses. Nearer than 1.5
+cells a Grub is below that cone, so a creature the heading crosses is helped as
+well while the aim passes within `OVER` of its top (`inTheWay` in `hitscan.ts`).
+Widening the cone instead would let a Grub at your side pull down a shot meant
+for something behind it. Brine and salt blocks take the same aim (`aimTarget`).
 
 **Player/enemy collision is asymmetric on purpose.** The player is BLOCKED by
 creatures and slides along them; enemies are PUSHED out of the player. Both

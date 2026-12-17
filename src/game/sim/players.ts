@@ -88,8 +88,6 @@ function engage(world: SimWorld): Enemy | undefined {
   const threat = seen[0]
   if (!threat) return undefined
   const { arsenal } = world
-  // The pitch matters as much as the yaw: a Grub is knee-high, and close up it
-  // falls outside the autoaim cone of a level shot.
   const distance = aimAt(world, threat)
   // A salt lick into a group or the Matriarch from far enough off, else the
   // Sprinkler into a swarm, the Ice Melter on a bloat or a Shellback it can

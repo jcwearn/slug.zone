@@ -91,7 +91,7 @@ import { updateCreatures } from './enemies/creatures.ts'
 import { nestsLeft, sealHolds } from './enemies/objective.ts'
 import { poseEnemy } from './enemies/render.ts'
 import { isAlive, shrivelled } from './enemies/fsm.ts'
-import { nearestHit, verticalAutoAim, type HitCandidate } from './enemies/hitscan.ts'
+import { AUTOAIM_CONE, nearestHit, verticalAutoAim, type HitCandidate } from './enemies/hitscan.ts'
 import { Droplets } from './weapons/droplets.ts'
 import { landBlocks } from './weapons/blast.ts'
 import { cut, goreCount } from './weapons/melee.ts'
@@ -717,16 +717,6 @@ function completeLevel(): void {
 
 let lastPhase = arsenal.phase
 
-/** Hitscan one pellet and draw what it did. */
-/**
- * Doom-style vertical aim assist, in radians.
- *
- * A Grub is knee-high and the player's eye is well above it, so a level shot
- * passes over its head. Doom avoided this by not having free look at all. The
- * cone is a full 3D angle, so aiming deliberately at the ceiling still misses.
- */
-const AUTOAIM_CONE = 0.25
-
 /** One pellet's worth of damage, held back so a volley lands as a single hit. */
 interface PelletHit {
   target: Enemy
@@ -735,6 +725,7 @@ interface PelletHit {
   shield: number
 }
 
+/** Hitscan one pellet and draw what it did. */
 function shootPellet(angleOffset: number): PelletHit | null {
   // Destructured because a pellet cannot outlive the world it was fired in --
   // nothing between here and the return can swap levels -- and because the

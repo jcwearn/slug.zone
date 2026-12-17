@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { nearestHit, rayCylinder, verticalAutoAim, type Cylinder } from './hitscan.ts'
+import { AUTOAIM_CONE, nearestHit, rayCylinder, verticalAutoAim, type Cylinder } from './hitscan.ts'
 
 const cyl = (x: number, z: number, radius = 0.5, yMin = 0, yMax = 2): Cylinder => ({
   x,
@@ -48,6 +48,13 @@ describe('rayCylinder', () => {
     const t = rayCylinder(0, 1, 5, 0, 0, 1, cyl(0, 5, 0.5), 50)
     expect(t).not.toBeNull()
     expect(t!).toBeGreaterThanOrEqual(0)
+  })
+
+  // Brine thrown at something standing over the muzzle starts inside it and
+  // dives for its middle, so it leaves through the floor and not the side.
+  it('hits from inside the cylinder when the ray leaves through the bottom', () => {
+    const t = rayCylinder(0, 1, 5, 0, -0.8, 0.6, cyl(0, 5, 1), 50)
+    expect(t).toBeCloseTo(1.25, 9)
   })
 
   it('handles a perfectly vertical ray without dividing by zero', () => {
@@ -205,5 +212,53 @@ describe('verticalAutoAim', () => {
   it('is a no-op with no candidates', () => {
     const d = { x: 0, y: 0, z: 1 }
     expect(verticalAutoAim(0, EYE, 0, d.x, d.y, d.z, [], 100, 0.25)).toEqual(d)
+  })
+})
+
+// The ask: a level shot at a Grub one cell away hits it without looking down.
+// Every cell is 4 units, and a Grub is 1.2 units in radius and 1.4 tall.
+describe('verticalAutoAim onto a Grub close up', () => {
+  const EYE = 2.2
+  const CELL = 4
+  const grubAt = (x: number, z: number) => ({ target: 'grub', cylinder: cyl(x, z, 1.2, 0, 1.4) })
+  const aimed = (pitch: number, targets: { target: string; cylinder: Cylinder }[], eye = EYE) =>
+    verticalAutoAim(
+      0,
+      eye,
+      0,
+      0,
+      Math.sin(pitch),
+      Math.cos(pitch),
+      targets,
+      18 * CELL,
+      AUTOAIM_CONE,
+    )
+  const struck = (
+    dir: { x: number; y: number; z: number },
+    targets: { target: string; cylinder: Cylinder }[],
+    eye = EYE,
+  ) => nearestHit(0, eye, 0, dir.x, dir.y, dir.z, targets, 18 * CELL)?.target
+
+  it('reaches one pressed against the player at the top of a walking step', () => {
+    // 0.28 of player and 0.3 of Grub, with the eye 0.035 of the room up.
+    const grub = [grubAt(0, 0.58 * CELL)]
+    const eye = EYE + 0.14
+    expect(struck(aimed(0, grub, eye), grub, eye)).toBe('grub')
+  })
+
+  it('still lets a shot aimed over one a cell away go over it', () => {
+    const grub = [grubAt(0, CELL)]
+    expect(struck(aimed(0.2, grub), grub)).toBeUndefined()
+  })
+
+  it('does not bend a shot down for one beside its line', () => {
+    const spitter = { target: 'spitter', cylinder: cyl(0, 8 * CELL, 1.44, 0, 2) }
+    const targets = [grubAt(1.5, CELL), spitter]
+    expect(struck(aimed(0, targets), targets)).toBe('spitter')
+  })
+
+  it('leaves a shot at the floor in front of one where it was pointed', () => {
+    const { y } = aimed(-1, [grubAt(0, CELL)])
+    expect(y).toBeCloseTo(Math.sin(-1), 9)
   })
 })

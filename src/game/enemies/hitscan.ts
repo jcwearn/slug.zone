@@ -78,9 +78,12 @@ export function rayCylinder(
     if (face >= near && face <= far && face >= 0 && face <= maxDistance) return face
   }
 
-  // The far root matters only when the origin is inside the cylinder, which
-  // happens when an enemy is pressed against the player.
-  return onSide(far) ? far : null
+  // Otherwise only an origin inside the cylinder can meet it, on the way out:
+  // an enemy pressed against the player, or the muzzle of brine inside one.
+  if (onSide(far)) return far
+  if (dirY === 0) return null
+  const exit = ((dirY < 0 ? cyl.yMin : cyl.yMax) - originY) / dirY
+  return exit >= near && exit <= far && exit >= 0 && exit <= maxDistance ? exit : null
 }
 
 export interface HitCandidate<T> {
@@ -128,9 +131,52 @@ export function nearestHit<T>(
   return best
 }
 
+/** How far off the middle of a creature the aim can be and still be helped, radians. */
+export const AUTOAIM_CONE = 0.25
+
 /**
- * The nearest target inside the aim cone, as its flat distance and the height
- * of its middle above the origin, or null.
+ * How far over the top of a creature in its way an aim can pass and still be
+ * brought down onto it, radians. The cone alone cannot do this close up: the
+ * middle of a Grub one cell off is 0.36 below a level aim. A level aim passes
+ * 0.26 over a Grub pressed against the player at the top of a walking step,
+ * and the rest is for a hand that is not quite level.
+ */
+const OVER = 0.3
+
+/**
+ * Whether an aim meets a body, or passes over its top by no more than `OVER`.
+ *
+ * Only a body the heading crosses counts. One beside the line would otherwise
+ * pull down a shot meant for something behind it, and the shot would hit
+ * neither. A shot that meets the floor short of the body is left alone too, or
+ * a salt lick could not be thrown at your own feet.
+ */
+function inTheWay(
+  dirX: number,
+  dirY: number,
+  dirZ: number,
+  dx: number,
+  dz: number,
+  originY: number,
+  { radius, yMin, yMax }: Cylinder,
+): boolean {
+  const horizontal = Math.hypot(dirX, dirZ)
+  if (horizontal < 1e-6 || dx * dirX + dz * dirZ <= 0) return false
+  if (Math.abs(dx * dirZ - dz * dirX) > radius * horizontal) return false
+
+  const flat = Math.hypot(dx, dz)
+  const near = Math.max(0, flat - radius)
+  const top = yMax - originY
+  // From above its top, the highest part of a body in view is the far rim.
+  const highest = Math.atan2(top, top < 0 ? flat + radius : near)
+  const lowest = Math.atan2(yMin - originY, near)
+  const pitch = Math.atan2(dirY, horizontal)
+  return pitch >= lowest && pitch <= highest + OVER
+}
+
+/**
+ * The nearest target inside the aim cone or in the way of the aim, as its flat
+ * distance and the height of its middle above the origin, or null.
  */
 export function aimTarget<T>(
   originX: number,
@@ -157,7 +203,7 @@ export function aimTarget<T>(
 
     // Angle between the player's aim and the direction to this target.
     const dot = (dirX * dx + dirY * dy + dirZ * dz) / full
-    if (dot < Math.cos(cone)) continue
+    if (dot < Math.cos(cone) && !inTheWay(dirX, dirY, dirZ, dx, dz, originY, cylinder)) continue
 
     if (!best || flat < best.flat) best = { flat, rise: dy }
   }
@@ -176,8 +222,10 @@ export function aimTarget<T>(
  * vertical component snap onto a target.
  *
  * The cone is a full 3D angle, not just horizontal, so deliberately aiming at
- * the ceiling does not still hit the slug by your feet. Inside the cone the
- * assist is total; outside it the player's aim is untouched.
+ * the ceiling does not still hit the slug by your feet. Close up that slug is
+ * below the cone of a level shot, so one in the way of the shot is also helped
+ * while the shot passes near its top (`inTheWay`). For any of these the assist
+ * is total; otherwise the player's aim is untouched.
  */
 export function verticalAutoAim<T>(
   originX: number,

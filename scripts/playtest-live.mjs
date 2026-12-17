@@ -395,7 +395,6 @@ async function drive() {
     const held = now.weapon === 'saltsaw' ? 400 : 60
     const shootNearest = async () => {
       if (!nearest) return
-      // Knee-high creatures close up fall outside the autoaim of a level shot.
       await turn(aim(player, nearest, (nearest.height * level.wallHeight) / 2))
       await click(held)
     }
