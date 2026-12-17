@@ -84,14 +84,14 @@ export function plateWidth(text: string, keyCap = false): number {
   return measureText(text, 1) + PAD * 2 + (keyCap ? KEY_CAP + KEY_GAP : 0)
 }
 
-/** Text on a dark plate centred on `middle`, after an E key cap if asked. */
+/** Text on a dark plate centred on `middle`, after a key cap (E unless `key` says) if asked. */
 export function plate(
   ctx: CanvasRenderingContext2D,
   text: string,
   middle: number,
   y: number,
   style: PlateStyle,
-  { keyCap = false, showText = true } = {},
+  { keyCap = false, showText = true, key = 'E' } = {},
 ): void {
   const w = plateWidth(text, keyCap)
   const x = Math.round(middle - w / 2)
@@ -106,7 +106,7 @@ export function plate(
     const cap = { x: x + 2, y: y + 1, w: KEY_CAP, h: KEY_CAP }
     fill(ctx, cap, css(RAMPS.salt[6]))
     bevel(ctx, cap, css(RAMPS.salt[7]), css(RAMPS.salt[2]))
-    drawText(ctx, 'E', cap.x + 3, cap.y + 2, PLATE_BACK)
+    drawText(ctx, key, cap.x + 3, cap.y + 2, PLATE_BACK)
     left = cap.x + KEY_CAP + KEY_GAP + 1
   }
   if (showText) drawText(ctx, text, left, top, style.text)

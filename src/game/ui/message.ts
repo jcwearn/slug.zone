@@ -37,6 +37,8 @@ export interface Notice {
   kind: NoticeKind
   /** How full a bar along the plate's foot is, 0 to 1. Absent draws none. */
   progress?: number
+  /** The letter on a `use` plate's key cap. Absent is E. */
+  key?: string
 }
 
 /** Steps a bar is drawn in, so a plate is not repainted for a change nobody can see. */
@@ -86,19 +88,19 @@ export class MessageLine {
   }
 
   /** Empty text hides the line rather than drawing an empty plate. */
-  update({ text, kind, progress }: Notice): void {
+  update({ text, kind, progress, key }: Notice): void {
     const filled =
       progress === undefined ? -1 : Math.round(Math.min(1, Math.max(0, progress)) * BAR_STEPS)
-    const key = `${text}|${kind}|${filled}`
-    if (key === this.drawn) return
-    this.drawn = key
+    const drawn = `${text}|${kind}|${filled}|${key ?? ''}`
+    if (drawn === this.drawn) return
+    this.drawn = drawn
 
     this.mesh.visible = text.length > 0
     if (text.length === 0) return
 
     const ctx = this.quad.ctx
     ctx.clearRect(0, 0, WIDTH, HEIGHT)
-    plate(ctx, text, WIDTH / 2, 1, NOTICE_STYLES[kind], { keyCap: kind === 'use' })
+    plate(ctx, text, WIDTH / 2, 1, NOTICE_STYLES[kind], { keyCap: kind === 'use', key })
     if (filled >= 0) {
       // Along the plate's foot, inside its edge.
       const w = plateWidth(text, kind === 'use') - 4
