@@ -11,11 +11,15 @@ import {
   targetable,
   updateEnemy,
   tell,
+  type Enemy,
 } from './enemy.ts'
 import { createMind, damage, isAlive, rouse } from './fsm.ts'
 import { ENEMIES } from './definitions.ts'
-import { nearestHit, verticalAutoAim } from './hitscan.ts'
+import { AUTOAIM_CONE, nearestHit, verticalAutoAim } from './hitscan.ts'
 import { createArsenal, damageAtRange, definition, fire, tickArsenal } from '../weapons/arsenal.ts'
+import { WEAPONS } from '../weapons/definitions.ts'
+import type { WeaponDef } from '../weapons/types.ts'
+import { advance, buildSim, shoot } from '../sim/world.ts'
 import { aimDirection } from '../player/aim.ts'
 import { mulberry32 } from '../engine/math.ts'
 import { EYE_HEIGHT } from '../player/controller.ts'
@@ -36,7 +40,6 @@ const space = worldSpace(level)
 const s = level.cellSize
 const STEP = 1 / 60
 const eyeY = space.eyeY(EYE_HEIGHT)
-const AUTOAIM_CONE = 0.25
 
 /** Yaw that points from (fromX,fromZ) at (toX,toZ), player convention. */
 const facing = (fromX: number, fromZ: number, toX: number, toZ: number) =>
@@ -107,11 +110,6 @@ describe('shooting an enemy', () => {
     // never be true and `playGib` was dead code. `resolveVolley` in main.ts
     // sums a volley per creature before applying it, which is what this
     // mirrors.
-    //
-    // Two cells, not point blank: a Grub tops out at 1.4 world units against
-    // an eye at 2.2, and at arm's length the angle down to it falls outside
-    // the 0.25 rad autoaim cone, so every pellet sails over its head. Which is
-    // its own small lesson about where the shotgun actually works.
     const rng = mulberry32(9)
     const [px, pz] = [5.5, 9.5]
     const grub = spawnEnemy('grub', 7.5, 9.5)
@@ -174,6 +172,45 @@ describe('shooting an enemy', () => {
     const dead = spawnEnemy('grub', 5.5, 1.5)
     damage(dead.mind, dead.def, 999, () => 1)
     expect(targetable([dead])).toHaveLength(0)
+  })
+})
+
+// The ask: a level shot at a Grub one cell away hits it without looking down, with
+// every gun. It bites from 0.85 cells, and 0.6 is as near as two bodies stand.
+describe('a level shot at a Grub close up', () => {
+  const guns = Object.values(WEAPONS).filter((w) => !w.melee)
+
+  /** Pull the trigger once, looking level down the cellar's first corridor, and let it land. */
+  function pull(gun: WeaponDef, grubs: Enemy[]): void {
+    const world = buildSim(level, mulberry32(1), grubs)
+    const { arsenal } = world
+    arsenal.owned.add(gun.id)
+    arsenal.current = gun.id
+    if (gun.ammo) arsenal.ammo[gun.ammo] = 1
+    let left = false
+    for (let t = 0; t < 0.5; t += STEP) {
+      left ||= shoot(world, { autoAim: true })
+      advance(world, new Set())
+    }
+    expect(left, 'never fired').toBe(true)
+  }
+
+  const cases = guns.flatMap((gun) =>
+    [0.6, 0.85, 1].map((cells) => [gun.name, cells, gun] as const),
+  )
+
+  it.each(cases)('%s hits one %f cells away', (_name, cells, gun) => {
+    const grub = spawnEnemy('grub', 1.5 + cells, 1.5)
+    pull(gun, [grub])
+    expect(grub.mind.hp).toBeLessThan(ENEMIES.grub.hp)
+  })
+
+  it('goes to the nearer of two in line, not over it to the one behind', () => {
+    const near = spawnEnemy('grub', 2.5, 1.5)
+    const far = spawnEnemy('grub', 5.5, 1.5)
+    pull(WEAPONS.saltshaker, [near, far])
+    expect(near.mind.hp).toBeLessThan(ENEMIES.grub.hp)
+    expect(far.mind.hp).toBe(ENEMIES.grub.hp)
   })
 })
 

@@ -76,7 +76,7 @@ import { updateCreatures, type CreatureEvent } from '../enemies/creatures.ts'
 import { activeDef, isAlive } from '../enemies/fsm.ts'
 import { nestsLeft, sealHolds } from '../enemies/objective.ts'
 import { createAmbushes, type Ambush } from '../enemies/spawner.ts'
-import { nearestHit, verticalAutoAim } from '../enemies/hitscan.ts'
+import { AUTOAIM_CONE, nearestHit, verticalAutoAim } from '../enemies/hitscan.ts'
 import { Globs } from '../enemies/projectiles.ts'
 import { atExit, createSession, tickRun, type Session } from '../session.ts'
 
@@ -94,8 +94,6 @@ import { atExit, createSession, tickRun, type Session } from '../session.ts'
  */
 
 export const STEP = 1 / 60
-/** The autoaim cone main.ts uses, radians. */
-const AUTOAIM_CONE = 0.25
 /** How far past a plated body's edge a lick is put, cells. */
 const BEHIND_GAP = 0.3
 /** How far round from its facing it is put, which is past any plating arc. */
