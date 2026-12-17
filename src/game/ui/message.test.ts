@@ -55,7 +55,6 @@ describe('a message plate', () => {
   it('is no wider than the picture for the longest line the game says', () => {
     const lines = [
       'SOMETHING STILL GUARDS THE WAY',
-      'YOU NEED THE YELLOW KEYCARD',
       ...Object.values(ITEMS).map((item) => `GOT ${item.name}`),
     ]
     for (const line of lines) expect(plateWidth(line), line).toBeLessThanOrEqual(320)

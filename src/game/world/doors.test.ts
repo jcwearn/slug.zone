@@ -268,8 +268,7 @@ describe('e1m1', () => {
     const shut = reach()
     expect(shut).toBeLessThan(walkable.length)
 
-    // The red door needs its card and the way out its objective; the flood is only claiming what a player
-    // holding everything can walk to.
+    // Every door opened and the exit unsealed: the flood now claims the whole floor.
     for (const door of doors) tryOpen(doors, door.x, door.z)
     unseal(doors)
     openFully(level, doors)

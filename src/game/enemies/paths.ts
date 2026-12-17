@@ -62,8 +62,8 @@ export function roomOf(level: Level, from: number): Set<number> {
 }
 
 /**
- * Steps from `from` to every cell, through every door whether or not it is open
- * or its card is held, and -1 where there is no way. Secrets are walls.
+ * Steps from `from` to every cell, through every door whether or not it is open,
+ * and -1 where there is no way. Secrets are walls.
  */
 export function walkSteps(level: Level, from: number): Int32Array {
   const steps = new Int32Array(level.width * level.height).fill(-1)
