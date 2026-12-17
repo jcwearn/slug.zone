@@ -4,8 +4,8 @@ import { KEY_COLOURS, LIME } from '../data/palette.ts'
 import { buildDoors, resetDoors, unseal } from './doors.ts'
 import { DRAIN, ExitViews, SIGN } from './exitview.ts'
 import { parseLevel, type Level } from './level.ts'
-import { LEVELS } from './levels/index.ts'
 import type { LevelSource } from './types.ts'
+import { FLOORS } from './floors.fixture.ts'
 
 /**
  * SLZ-48, the approved plan: the way out is a drain in the floor with an EXIT
@@ -26,7 +26,7 @@ const source: LevelSource = {
   legend: {
     '#': { wall: 'brick' },
     '.': { floor: true },
-    '|': { door: { key: null, seal: true } },
+    '|': { door: { seal: true } },
     X: { exit: true },
   },
   grid: ['#######', '#..|X##', '##.##.#', '#X....#', '#######'],
@@ -76,7 +76,7 @@ describe('exit views', () => {
   })
 
   it('has somewhere to hang a sign at every shipped exit', () => {
-    for (const src of LEVELS) {
+    for (const src of FLOORS) {
       const level = parseLevel(src)
       const exits = level.cells.filter((c) => c.exit).length
       expect(named(new ExitViews(level), SIGN), level.id).toHaveLength(exits)

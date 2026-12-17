@@ -1,6 +1,5 @@
 import * as THREE from 'three'
-import { SECRET, texture } from '../engine/textures.ts'
-import { KEY_COLOURS } from '../data/palette.ts'
+import { texture } from '../engine/textures.ts'
 import { GATE, LEAF } from '../engine/collision.ts'
 import type { Door } from './doors.ts'
 import type { Level } from './level.ts'
@@ -11,13 +10,11 @@ import { textureFor } from './themes.ts'
  * The moving half of a door: one box per leaf, lifted out of the doorway.
  *
  * Separate meshes rather than faces in `geometry.ts`'s merged batches, because
- * a merged face cannot move. There are three leaves on E1M1 -- 36 triangles --
- * so nothing here is worth culling or instancing.
+ * a merged face cannot move. A floor has a dozen leaves or so, so nothing here is worth
+ * culling or instancing.
  *
- * Leaves rise into the ceiling, Doom-style, rather than sliding sideways. A
- * push-wall needs somewhere to go, and E1M1's secret has open floor on BOTH
- * sides: it would slide into a walkable cell and stand there as an
- * unexplained block, in a cell whose own neighbours were never given faces.
+ * Leaves rise into the ceiling, Doom-style, rather than sliding sideways: a
+ * leaf sliding aside would stand in a walkable cell as an unexplained block.
  */
 
 /**
@@ -91,23 +88,15 @@ export class DoorViews {
   }
 
   private materialFor(door: Door, levelId: string): THREE.Material {
-    // Keyed doors are the door texture tinted with the card's own colour, so
-    // the thing blocking you and the pip on the status bar are the same red.
-    // A separate painter per colour would be three more textures to keep in
-    // step for no visual gain.
-    const tint = door.key ? KEY_COLOURS[door.key as keyof typeof KEY_COLOURS] : undefined
-    // Themed like a wall, because a secret's leaf has to match the wall it
-    // hides among.
-    const themed = textureFor(levelId, 'wall', door.texture)
-    const key = door.secret ? SECRET + themed : themed
-    const cacheKey = `${key}:${tint ?? 'plain'}`
+    const key = textureFor(levelId, 'wall', door.texture)
+    const cacheKey = key
 
     let material = this.materials.get(cacheKey)
     if (!material) {
       material = lightMaterial(
         new THREE.MeshLambertMaterial({
           map: texture(key),
-          color: tint ?? 0xffffff,
+          color: 0xffffff,
         }),
         'surface',
       )

@@ -3,7 +3,7 @@ import { canvasQuad, type CanvasQuad } from './canvas.ts'
 import { drawBig, drawText, measureBig, measureText, bigHeight } from './font.ts'
 import { FaceSheet, FRAME_HEIGHT, FRAME_WIDTH, frameOffset, type Expression } from './face.ts'
 import { bevel, centred, css, fill, frame, rivet, sprite, type Rect } from './paint.ts'
-import { KEY_COLOURS, RAMPS } from '../data/palette.ts'
+import { RAMPS } from '../data/palette.ts'
 import { faceBucket, type PlayerHealth } from '../player/health.ts'
 import { definition, type Arsenal } from '../weapons/arsenal.ts'
 import { WEAPONS } from '../weapons/definitions.ts'
@@ -16,7 +16,7 @@ import type { AmmoKind } from '../weapons/types.ts'
  * Into the render target rather than as DOM, for the same reason the crosshair
  * is: a DOM HUD draws at the display's real resolution and puts crisp text
  * under a chunky world. This is redrawn only when something it shows actually
- * changes -- health, ammo, weapon, keys -- because repainting a canvas and
+ * changes -- health, ammo, weapon, perks -- because repainting a canvas and
  * re-uploading the texture every frame for a number that changes twice a
  * minute is pure waste.
  */
@@ -101,7 +101,7 @@ const AMMO_ICONS: Record<AmmoKind | 'none' | 'saw', { rows: string[]; colour: nu
 
 /**
  * The one-letter marks of the perks on the weapon in hand, for the three small
- * places the keycards use. A weapon has at most three perks, one to a place.
+ * places on the bar. A weapon has at most three perks, one to a place.
  */
 export function perkMarks(arsenal: Arsenal): string[] {
   return heldPerks(arsenal.perks)
@@ -132,7 +132,6 @@ export class Hud {
   update(
     health: PlayerHealth,
     arsenal: Arsenal,
-    keys: Set<string>,
     expression: Expression = 'neutral',
     clutches: number | null = null,
     label: CountLabel = 'CLUTCHES',
@@ -147,7 +146,6 @@ export class Hud {
       [...arsenal.owned].sort().join(''),
       faceBucket(health),
       expression,
-      [...keys].sort().join(''),
       perkMarks(arsenal).join(''),
       clutches,
       label,
@@ -155,13 +153,12 @@ export class Hud {
 
     if (signature === this.signature) return
     this.signature = signature
-    this.draw(health, arsenal, keys, expression, clutches, label)
+    this.draw(health, arsenal, expression, clutches, label)
   }
 
   private draw(
     health: PlayerHealth,
     arsenal: Arsenal,
-    keys: Set<string>,
     expression: Expression,
     clutches: number | null,
     label: CountLabel,
@@ -182,7 +179,7 @@ export class Hud {
       armoured ? LIT : DIM,
     )
 
-    this.drawKeys(keys, perkMarks(arsenal))
+    this.drawMarks(perkMarks(arsenal))
     this.drawFace(faceBucket(health), expression)
     this.drawArms(arsenal, clutches, label)
     this.drawAmmo(arsenal)
@@ -242,29 +239,18 @@ export class Hud {
     drawBig(ctx, text, rect.x + rect.w - FIGURE_RIGHT - measureBig(text), FIGURE_Y, colour)
   }
 
-  /**
-   * Three slots. A card sits in each one you hold; on a generated floor, where
-   * there are none, each shows a perk of the weapon in hand.
-   */
-  private drawKeys(keys: Set<string>, marks: string[]): void {
+  /** Three slots, each showing a perk mark of the weapon in hand. */
+  private drawMarks(marks: string[]): void {
     const ctx = this.quad.ctx
-    // Colours come from the shared table rather than being written out here,
-    // so the card here and the one lying on the cellar floor cannot drift apart.
-    Object.entries(KEY_COLOURS).forEach(([name, colour], i) => {
+    for (let i = 0; i < 3; i++) {
       const slot = { x: SEGMENTS.keys.x + 2, y: 5 + i * 13, w: 12, h: 10 }
       fill(ctx, slot, css(RAMPS.murk[1]))
       bevel(ctx, slot, css(RAMPS.steel[0]), css(RAMPS.steel[5]))
-      if (!keys.has(name)) {
-        const mark = marks[i]
-        if (!mark) return
-        fill(ctx, { x: slot.x + 1, y: slot.y + 1, w: 10, h: 8 }, css(RAMPS.lime[2]))
-        drawText(ctx, mark, slot.x + 4, slot.y + 2, LIT)
-        return
-      }
-      fill(ctx, { x: slot.x + 1, y: slot.y + 1, w: 10, h: 8 }, css(colour))
-      fill(ctx, { x: slot.x + 2, y: slot.y + 3, w: 8, h: 2 }, BONE)
-      fill(ctx, { x: slot.x + 2, y: slot.y + 6, w: 4, h: 1 }, '#080a08')
-    })
+      const mark = marks[i]
+      if (!mark) continue
+      fill(ctx, { x: slot.x + 1, y: slot.y + 1, w: 10, h: 8 }, css(RAMPS.lime[2]))
+      drawText(ctx, mark, slot.x + 4, slot.y + 2, LIT)
+    }
   }
 
   private drawArms(arsenal: Arsenal, clutches: number | null, label: CountLabel): void {

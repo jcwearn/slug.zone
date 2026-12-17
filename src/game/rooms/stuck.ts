@@ -3,7 +3,7 @@ import { arm, play, standInFirstDoorway } from '../sim/run.ts'
 import { createTester, type PlayerName } from '../sim/players.ts'
 import { createSim, type SimWorld } from '../sim/world.ts'
 import { parseLevel } from '../world/level.ts'
-import { generateLevelOne } from './generate.ts'
+import { generateLevel } from './generate.ts'
 import { roomsAt } from './rooms.ts'
 
 /**
@@ -48,7 +48,7 @@ export function stuck(
   seconds: number,
   doorway = false,
 ): string | null {
-  const world = createSim(parseLevel(generateLevelOne(seed).source), seed)
+  const world = createSim(parseLevel(generateLevel(0, seed).source), seed)
   arm(world, false)
   if (doorway) standInFirstDoorway(world)
   const rooms = world.rooms!

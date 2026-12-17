@@ -21,10 +21,8 @@ const level: LevelSource = {
     '=': { wall: 'metal' },
     '.': { floor: true },
     ' ': { void: true },
-    D: { door: { key: null } },
-    R: { door: { key: 'red' } },
-    '|': { door: { key: null, seal: true } },
-    S: { secretWall: 'brick' },
+    D: { door: {} },
+    '|': { door: { seal: true } },
     X: { exit: true },
   },
   // A hall with a wing to the north and one to the south, each entered by two
@@ -33,15 +31,15 @@ const level: LevelSource = {
   // a shot in the hall from waking a whole wing.
   grid: [
     '          ###############      ',
-    '          #.....##......####   ',
-    '          #..#......#...S..#   ',
-    '          #..#..........#..#   ',
-    '          #.....##......####   ',
+    '          #.....##......#      ',
+    '          #..#......#...#      ',
+    '          #..#..........#      ',
+    '          #.....##......#      ',
     '          #####D######D##      ',
     '###############.######.######  ',
     '#......................#....#  ',
     '#......................#....###',
-    '#......................R....|X#',
+    '#......................D....|X#',
     '#......................#....###',
     '###############D######D#....#  ',
     '          #####.######.######  ',
@@ -177,23 +175,11 @@ const level: LevelSource = {
     { type: 'pickup', item: 'health', x: 12.5, z: 13.5 },
     { type: 'pickup', item: 'coarsebox', x: 15.5, z: 13.5 },
     { type: 'pickup', item: 'armour', x: 15.5, z: 15.5 },
-    { type: 'pickup', item: 'redkey', x: 11.5, z: 16.5 },
     { type: 'pickup', item: 'coarsebox', x: 19.5, z: 16.5 },
     { type: 'pickup', item: 'armour', x: 24.5, z: 9.5 },
     { type: 'pickup', item: 'medkit', x: 24.5, z: 11.5 },
   ],
-  // Taking the red card lets three more in behind the player.
-  ambushes: [
-    {
-      on: { key: 'red' },
-      creatures: ['grub', 'grub', 'grub'],
-      vents: [
-        { x: 15.5, z: 12.5 },
-        { x: 22.5, z: 12.5 },
-        { x: 11.5, z: 13.5 },
-      ],
-    },
-  ],
+  ambushes: [],
   par: 150_000,
 }
 

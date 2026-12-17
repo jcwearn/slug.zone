@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { PLAYER_RADIUS } from '../engine/collision.ts'
+import { hasLineOfSight, PLAYER_RADIUS } from '../engine/collision.ts'
 import { mulberry32 } from '../engine/math.ts'
 import { createHealth } from '../player/health.ts'
 import { parseLevel, type Level } from '../world/level.ts'
-import { LEVELS } from '../world/levels/index.ts'
+import { CELLAR } from '../world/cellar.fixture.ts'
 import { updateCreatures, type CreatureEvent, type CreatureWorld } from './creatures.ts'
 import { countsAsKill, hitEnemy, ROAR_SECONDS, spawnEnemy, type Enemy } from './enemy.ts'
 import { isAlive, isUnaware } from './fsm.ts'
 import { Globs } from './projectiles.ts'
 import { hatch } from './spawner.ts'
+import { generateLevel } from '../rooms/generate.ts'
 
 /**
  * The approved brood plan for the Matriarch: in her first phase she lays a pair
@@ -21,8 +22,8 @@ const STEP = 1 / 60
 
 const room = (grid: string[]) =>
   parseLevel({
-    ...LEVELS[0],
-    legend: { ...LEVELS[0].legend, D: { door: { key: null } } },
+    ...CELLAR,
+    legend: { ...CELLAR.legend, D: { door: {} } },
     grid,
     ambushes: [],
     entities: [{ type: 'player', x: 1.5, z: 1.5 }],
@@ -250,33 +251,42 @@ describe("the Matriarch's roar", () => {
     expect(isUnaware(farCorner.mind)).toBe(true)
   })
 
-  it("wakes E1M5's nest and nothing outside it, even with every door open", () => {
-    const source = LEVELS.find((l) => l.id === 'e1m5')!
-    const level = parseLevel(source)
-    for (const cell of level.cells) if (cell.door) cell.open = true
-    const enemies = level.entities
-      .filter((e) => e.type !== 'pickup')
-      .map((e) => spawnEnemy(e.type, e.x, e.z))
-    const boss = enemies.find((e) => e.def.id === 'matriarch')!
-    boss.mind.hp = boss.def.hp * 0.4 - 1
-    // Behind the secret panel, where none of them can see the player, so only
-    // the roar can wake one.
-    updateCreatures(world(level, enemies, 8.5, 10.5), STEP)
+  it("wakes the creatures of the last room's floor and nothing outside it, even with every door open", () => {
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const { source, plan } = generateLevel(4, seed)
+      const level = parseLevel(source)
+      for (const cell of level.cells) if (cell.door) cell.open = true
+      const nest = new Set(plan.rooms[plan.exit].cells)
+      const enemies = level.entities
+        .filter((e) => e.type !== 'pickup')
+        .map((e) => spawnEnemy(e.type, e.x, e.z))
+      const boss = enemies.find((e) => e.def.id === 'matriarch')!
+      boss.mind.hp = boss.def.hp * 0.4 - 1
+      // From the start room, where only the roar can wake a creature of the nest.
+      const from = plan.rooms[plan.start].cells[0]
+      const player = { x: (from % level.width) + 0.5, z: Math.floor(from / level.width) + 0.5 }
+      updateCreatures(world(level, enemies, player.x, player.z), STEP)
 
-    const woken = enemies
-      .filter((e) => e !== boss && !isUnaware(e.mind))
-      .map((e) => `${e.def.id} ${e.postX},${e.postZ}`)
-    expect(woken.sort()).toEqual([
-      'brute 28.5,17.5',
-      'grub 21.5,10.5',
-      'grub 21.5,14.5',
-      'grub 25.5,2.5',
-      'grub 29.5,16.5',
-      'shellback 22.5,3.5',
-      'slimebloat 26.5,6.5',
-      'spitter 26.5,17.5',
-      'spitter 29.5,2.5',
-    ])
+      const inside = (e: Enemy) => nest.has(Math.floor(e.postZ) * level.width + Math.floor(e.postX))
+      const others = enemies.filter((e) => e !== boss)
+      expect(
+        others.filter((e) => inside(e) && isUnaware(e.mind)).map((e) => e.def.id),
+        `seed ${seed}: the nest's own`,
+      ).toEqual([])
+      expect(
+        others
+          .filter(
+            (e) =>
+              !inside(e) &&
+              !e.def.rooted &&
+              !isUnaware(e.mind) &&
+              // One that sees the player from the start room has noticed them, not heard her.
+              !hasLineOfSight(level, e.x, e.z, player.x, player.z),
+          )
+          .map((e) => `${e.def.id} ${e.postX},${e.postZ}`),
+        `seed ${seed}: outside`,
+      ).toEqual([])
+    }
   })
 })
 

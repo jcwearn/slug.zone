@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseLevel } from '../world/level.ts'
-import { LEVELS } from '../world/levels/index.ts'
+import { CELLAR } from '../world/cellar.fixture.ts'
 import { spawnEnemy } from './enemy.ts'
 import { nestsLeft, sealHolds } from './objective.ts'
 import { createAmbushes } from './spawner.ts'
@@ -12,7 +12,7 @@ import { createAmbushes } from './spawner.ts'
 
 const level = (extra: object = {}) =>
   parseLevel({
-    ...LEVELS[0],
+    ...CELLAR,
     ambushes: [],
     grid: ['#####', '#...#', '#####'],
     entities: [{ type: 'player', x: 1.5, z: 1.5 }],

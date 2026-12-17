@@ -98,8 +98,7 @@ export function hatch(
   })
 }
 
-function fires(on: Trigger, level: Level, player: Player, keys: ReadonlySet<string>): boolean {
-  if ('key' in on) return keys.has(on.key)
+function fires(on: Trigger, level: Level, player: Player): boolean {
   if ('door' in on) {
     const at = Math.floor(on.door.z) * level.width + Math.floor(on.door.x)
     return Boolean(level.cells[at]?.open)
@@ -118,7 +117,6 @@ export function releaseAmbushes(
   level: Level,
   enemies: readonly Enemy[],
   player: Player,
-  keys: ReadonlySet<string>,
   rng: () => number,
 ): Enemy[] {
   const out: Enemy[] = []
@@ -132,7 +130,7 @@ export function releaseAmbushes(
     )
 
   for (const ambush of ambushes) {
-    if (!ambush.fired && fires(ambush.spec.on, level, player, keys)) {
+    if (!ambush.fired && fires(ambush.spec.on, level, player)) {
       ambush.fired = true
       ambush.waiting = [...ambush.spec.creatures]
     }

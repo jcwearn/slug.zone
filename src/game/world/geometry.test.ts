@@ -30,12 +30,11 @@ const source: LevelSource = {
     '#': { wall: 'brick' },
     '.': { floor: true },
     ' ': { void: true },
-    D: { door: { key: null } },
-    S: { secretWall: 'brick' },
+    D: { door: {} },
     X: { exit: true },
   },
   //  A door and a secret, each with a wall jamb above and below.
-  grid: ['#######', '#.#.#.#', '#.D.S.X', '#.#.#.#', '#######'],
+  grid: ['#######', '#.#.#.#', '#.D...X', '#.#.#.#', '#######'],
   entities: [{ type: 'player', x: 1.5, z: 2.5 }],
   par: 1000,
 }
@@ -64,7 +63,7 @@ function quads(batches: Batches) {
 
 /** Cells a body could ever stand in: floor, exit, and under a lifted leaf. */
 function standable(level: Level) {
-  return level.cells.filter((c) => c.floor ?? c.exit ?? c.door ?? c.secretWall)
+  return level.cells.filter((c) => c.floor ?? c.exit ?? c.door)
 }
 
 describe.each([
@@ -101,11 +100,11 @@ describe.each([
     expect(horizontal(h, false)).toHaveLength(standable(level).length)
   })
 
-  it('walls the jambs beside every door and secret', () => {
+  it('walls the jambs beside every door', () => {
     // The other half of the same bug. A wall next to a door culls its face
     // against it, so lifting the leaf exposes the inside of the wall block --
     // unlit, backfacing, and a straight view through to whatever is beyond.
-    const leaves = level.cells.filter((c) => c.door ?? c.secretWall)
+    const leaves = level.cells.filter((c) => c.door)
     const naked: string[] = []
 
     for (const leaf of leaves) {

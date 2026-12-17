@@ -24,7 +24,7 @@ import { runnerImport } from 'vite'
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
 const HELP = `npm run playtest -- [options]
-  --level <id|all>     e1m1 to e1m5, comma separated (default all); e1m1 is a floor generated from each seed
+  --level <id|all>     e1m1 to e1m5, comma separated (default all); each is a floor generated from each seed
   --player <name>      bot, hold, still, explore or script, comma separated (default bot)
   --rolls <n>          seeds 1 to n (default 16)
   --seed <n>           one seed instead of --rolls

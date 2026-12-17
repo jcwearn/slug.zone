@@ -39,7 +39,7 @@ describe('outroFor', () => {
 })
 
 describe('carryInto', () => {
-  /** A player mid-level: hurt, armoured, holding the shotgun and a keycard. */
+  /** A player mid-level: hurt, armoured, holding the shotgun. */
   const inProgress = () => {
     const health = createHealth()
     health.hp = 43
@@ -56,39 +56,30 @@ describe('carryInto', () => {
     arsenal.timer = 0.09
     arsenal.cooldown = 0.4
 
-    return { health, arsenal, keys: new Set(['blue']) }
+    return { health, arsenal }
   }
 
   it('keeps health and armour exactly', () => {
-    const { health, arsenal, keys } = inProgress()
-    carryInto(health, arsenal, keys)
+    const { health, arsenal } = inProgress()
+    carryInto(health, arsenal)
     expect(health.hp).toBe(43)
     expect(health.armour).toBe(27)
   })
 
   it('keeps the weapons and the ammo', () => {
     // Not a pistol start. Finding the Grinder once should mean having it.
-    const { health, arsenal, keys } = inProgress()
-    carryInto(health, arsenal, keys)
+    const { health, arsenal } = inProgress()
+    carryInto(health, arsenal)
     expect(arsenal.owned.has('grinder')).toBe(true)
     expect(arsenal.ammo.coarse).toBe(31)
     expect(arsenal.current).toBe('grinder')
   })
 
-  it('drops the keycards', () => {
-    // Carrying a card forward opens a door the next level is designed around,
-    // and `reachableFromStart` certifies every level assuming you arrive with
-    // nothing.
-    const { health, arsenal, keys } = inProgress()
-    carryInto(health, arsenal, keys)
-    expect(keys.size).toBe(0)
-  })
-
   it('clears the screen flash and the immunity window', () => {
     // Otherwise the next level opens on a red screen and a free moment of
     // invulnerability.
-    const { health, arsenal, keys } = inProgress()
-    carryInto(health, arsenal, keys)
+    const { health, arsenal } = inProgress()
+    carryInto(health, arsenal)
     expect(health.painFlash).toBe(0)
     expect(health.immunity).toBe(0)
     expect(health.dead).toBe(false)
@@ -98,8 +89,8 @@ describe('carryInto', () => {
   it('settles a weapon caught mid-switch', () => {
     // Advancing while lowering leaves the viewmodel stuck down and desyncs
     // `lastPhase`, so the switch sound fires at nothing on the next level.
-    const { health, arsenal, keys } = inProgress()
-    carryInto(health, arsenal, keys)
+    const { health, arsenal } = inProgress()
+    carryInto(health, arsenal)
     expect(arsenal.phase).toBe('ready')
     expect(arsenal.pending).toBeNull()
     expect(arsenal.timer).toBe(0)
@@ -109,11 +100,11 @@ describe('carryInto', () => {
   it('lets go of a trigger held through the exit', () => {
     // The approved gunplay plan's Sprinkler spins up and widens. Arriving
     // already spun up with an open cone would skip the one and keep the other.
-    const { health, arsenal, keys } = inProgress()
+    const { health, arsenal } = inProgress()
     arsenal.pulled = true
     arsenal.spin = 1
     arsenal.bloom = 1
-    carryInto(health, arsenal, keys)
+    carryInto(health, arsenal)
     expect(arsenal).toMatchObject({ pulled: false, spin: 0, bloom: 0 })
   })
 })

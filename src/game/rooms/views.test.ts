@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { parseLevel } from '../world/level.ts'
-import { generateLevelOne } from './generate.ts'
+import { generateLevel } from './generate.ts'
 import { createRooms, WAVE_DISTANCE } from './rooms.ts'
 import { ChestViews, DrainViews, LAMP_PULSE, LID_SECONDS } from './views.ts'
 
@@ -17,7 +17,7 @@ function disposals(group: THREE.Object3D) {
 }
 
 describe('an ammo crate', () => {
-  const level = parseLevel(generateLevelOne(7).source)
+  const level = parseLevel(generateLevel(0, 7).source)
   const room = level.plan!.rooms.find((r) => r.chest)!
 
   it('frees everything it built with the level, glow and lamp included', () => {
@@ -87,9 +87,9 @@ describe('an ammo crate', () => {
 
 describe('a boiling drain', () => {
   const seed = Array.from({ length: 40 }, (_, i) => i + 1).find((n) =>
-    parseLevel(generateLevelOne(n).source).plan!.rooms.some((r) => r.drains.length > 0),
+    parseLevel(generateLevel(0, n).source).plan!.rooms.some((r) => r.drains.length > 0),
   )!
-  const level = parseLevel(generateLevelOne(seed).source)
+  const level = parseLevel(generateLevel(0, seed).source)
   const room = level.plan!.rooms.find((r) => r.drains.length > 0)!
 
   // The picture is 200 rows for a 75 degree vertical view, so a body d across

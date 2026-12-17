@@ -103,7 +103,6 @@ export interface SimWorld {
   player: PlayerState
   health: PlayerHealth
   arsenal: Arsenal
-  keys: Set<string>
   doors: Door[]
   /** The rooms of a generated level, or null for a hand-built one. */
   rooms: Rooms | null
@@ -155,7 +154,6 @@ export function buildSim(level: Level, rng: () => number, enemies: Enemy[]): Sim
     player: createPlayer(level),
     health: createHealth(),
     arsenal: createArsenal(),
-    keys: new Set<string>(),
     doors: buildDoors(level),
     rooms: createRooms(level),
     pickups,
@@ -271,11 +269,9 @@ function volley(
     const dir = autoAim
       ? verticalAutoAim(x, eyeY, z, raw.x, raw.y, raw.z, targets, range, AUTOAIM_CONE)
       : raw
-    // A grain that can bounce is stopped by the wall it would miss on, and on a generated floor
-    // every grain is, as in main.ts: it never reaches the next room. The hand-built levels'
-    // encounter counts were set with pellets that pass through walls, and are left as they are
-    // until that is settled for them.
-    const wall = weapon.mods.bounce || world.level.plan ? wallAlong(world, dir, range) : null
+    // A grain is stopped by the first wall or shut door on its line, as in main.ts, so a shot
+    // never reaches the next room.
+    const wall = wallAlong(world, dir, range)
     const hit = nearestHit(x, eyeY, z, dir.x, dir.y, dir.z, targets, wall ? wall.along : range)
     let landed: { target: Enemy; distance: number } | null = hit
     if (!hit && wall && weapon.mods.bounce) {
@@ -416,9 +412,9 @@ function openAt(world: SimWorld, room: number): boolean {
 
 /** A tap at a crate: everything in it. */
 function takeFrom(world: SimWorld, room: number): boolean {
-  const { rooms, health, arsenal, keys, crates } = world
+  const { rooms, health, arsenal, crates } = world
   if (!rooms) return false
-  const took = takeCrate(rooms, room, { health, arsenal, keys })
+  const took = takeCrate(rooms, room, { health, arsenal })
   if (took.any) crates.taken++
   if (took.counts) world.session.items++
   if (took.perk) chooseAtRandom(world)
@@ -461,7 +457,7 @@ export function openAhead(world: SimWorld): boolean {
   if (!ahead) return false
   const room = world.rooms ? roomDoor(world.rooms, ahead, player) : null
   if (room === 'step') return false
-  const opened = tryOpen(world.doors, ahead.x, ahead.z, world.keys).outcome === 'opened'
+  const opened = tryOpen(world.doors, ahead.x, ahead.z).outcome === 'opened'
   if (opened && room === 'enter')
     world.entered.push(...enterRoom(world.rooms!, roomsContext(world), ahead))
   return opened
@@ -477,7 +473,7 @@ export interface Tick {
 
 /** Move the player by what is held, then everything else by one step. */
 export function advance(world: SimWorld, held: ReadonlySet<Action>): Tick {
-  const { level, player, health, arsenal, keys, rng, enemies, session } = world
+  const { level, player, health, arsenal, rng, enemies, session } = world
   const space = world.space
 
   tickDoors(world.doors, level, STEP)
@@ -496,7 +492,7 @@ export function advance(world: SimWorld, held: ReadonlySet<Action>): Tick {
 
   let picked = false
   for (const item of pickupsTouching(world.pickups, player.x, player.z, PLAYER_RADIUS)) {
-    const result = collect(item.def, { health, arsenal, keys })
+    const result = collect(item.def, { health, arsenal })
     if (!result.taken) continue
     item.taken = true
     if (result.perk) chooseAtRandom(world)
@@ -546,7 +542,7 @@ export function advance(world: SimWorld, held: ReadonlySet<Action>): Tick {
       health,
       globs: world.globs,
       rng,
-      ambush: { list: world.ambushes, keys },
+      ambush: world.ambushes,
       hatching: world.rooms ? hatchesHere(world.rooms) : undefined,
     },
     STEP,

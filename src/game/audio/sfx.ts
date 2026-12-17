@@ -768,31 +768,6 @@ export function playPickup(): void {
 }
 
 /**
- * A keycard: a three-note rise, longer and brighter than an ordinary pickup.
- *
- * Keys are the one item that changes where you can go, so they get their own
- * sound rather than sharing the blip -- otherwise the moment a level opens up
- * sounds exactly like finding another box of ammo.
- */
-export function playKeyPickup(): void {
-  const a = audio()
-  if (!a) return
-  const { ac, out, now } = a
-  const osc = ac.createOscillator()
-  osc.type = 'triangle'
-  osc.frequency.setValueAtTime(600, now)
-  osc.frequency.setValueAtTime(800, now + 0.06)
-  osc.frequency.setValueAtTime(1180, now + 0.12)
-  const gain = ac.createGain()
-  gain.gain.setValueAtTime(0.13, now)
-  gain.gain.setValueAtTime(0.13, now + 0.16)
-  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.3)
-  osc.connect(gain).connect(out)
-  osc.start(now)
-  osc.stop(now + 0.32)
-}
-
-/**
  * A door grinding upward: noise through a lowpass sweeping up, over a slow
  * rumble.
  *

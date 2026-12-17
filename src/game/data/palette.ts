@@ -12,9 +12,9 @@ export const SLUG_BROWN = 0x8b6b3f
 export const SLUG_DARK = 0x4a3520
 export const SLUG_PALE = 0xc4a878
 
-// The three keycards. One table, because the HUD pip and the card lying on the
-// floor being different reds is exactly the kind of mismatch nobody reports as
-// a bug and everybody notices.
+// The three signal colours: the red and blue a health or armour pickup glows,
+// and the yellow on the crates. One table, so a red on the floor and a red on
+// the bar cannot drift apart.
 export const KEY_COLOURS = {
   red: 0xc8341a,
   blue: 0x3a6ad0,

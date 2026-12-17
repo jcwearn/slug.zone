@@ -13,7 +13,7 @@ import {
   solidAt,
 } from '../engine/collision.ts'
 import { createSim, type SimWorld } from '../sim/world.ts'
-import { generateLevelOne } from '../rooms/generate.ts'
+import { generateLevel } from '../rooms/generate.ts'
 import { Puddles } from '../weapons/puddles.ts'
 import { Droplets } from '../weapons/droplets.ts'
 import { explode } from '../weapons/blast.ts'
@@ -35,7 +35,7 @@ interface Hall {
 }
 
 function hallway(): Hall {
-  const world = createSim(parseLevel(generateLevelOne(7).source), 7)
+  const world = createSim(parseLevel(generateLevel(0, 7).source), 7)
   const plan = world.level.plan!
   const spec = plan.doors.find((d) => d.a === plan.start || d.b === plan.start)!
   const cell = world.level.cells[spec.z * world.level.width + spec.x]
@@ -274,7 +274,7 @@ describe('a shut door or bars stop', () => {
 
 describe('the exit seal of a generated floor', () => {
   it('is a thin door with a lamp of its own and no bars', () => {
-    const world = createSim(parseLevel(generateLevelOne(7).source), 7)
+    const world = createSim(parseLevel(generateLevel(0, 7).source), 7)
     const seals = world.level.cells.filter((c) => c.door?.seal)
     expect(seals.length).toBeGreaterThan(0)
     for (const seal of seals) {

@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { bankLevel, createRun, levelSeed, summarise, summaryLines } from './run.ts'
 import { createSession } from './session.ts'
 import { measureText, hasGlyph } from './ui/font.ts'
-import { LEVELS } from './world/levels/index.ts'
 import { parseLevel } from './world/level.ts'
+import { FLOORS } from './world/floors.fixture.ts'
 
-const level = parseLevel(LEVELS[0])
+const level = parseLevel(FLOORS[0])
 const finished = (kills: number, elapsed: number) => {
   const session = createSession(level, 10, 0)
   session.kills = kills

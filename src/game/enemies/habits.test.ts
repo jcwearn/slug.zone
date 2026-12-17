@@ -5,12 +5,13 @@ import { updatePlayer, createPlayer, pushPlayer } from '../player/controller.ts'
 import { createHealth } from '../player/health.ts'
 import { isSolid, parseLevel, type Level } from '../world/level.ts'
 import { WEAPONS } from '../weapons/definitions.ts'
-import { LEVELS } from '../world/levels/index.ts'
+import { CELLAR } from '../world/cellar.fixture.ts'
 import { updateCreatures, type CreatureEvent } from './creatures.ts'
 import { ENEMIES } from './definitions.ts'
 import { armourScale, brineEnemy, hitEnemy, spawnEnemy, tell, type Enemy } from './enemy.ts'
 import { damage, douse, hear } from './fsm.ts'
 import { Globs } from './projectiles.ts'
+import { FLOORS } from '../world/floors.fixture.ts'
 
 /**
  * The approved personalities plan: each creature has its own way to move,
@@ -22,7 +23,7 @@ const STEP = 1 / 60
 
 const room = (grid: string[]) =>
   parseLevel({
-    ...LEVELS[0],
+    ...CELLAR,
     grid,
     ambushes: [],
     entities: [{ type: 'player', x: 1.5, z: 1.5 }],
@@ -307,7 +308,7 @@ describe('a Spitter', () => {
     const pinned: string[] = []
     let approaches = 0
     let ducked = 0
-    for (const source of LEVELS) {
+    for (const source of FLOORS) {
       for (const placed of source.entities.filter((e) => e.type === 'spitter')) {
         for (const [ox, oz] of [
           [3, 0],

@@ -156,21 +156,11 @@ const MODELS: Record<string, Build> = {
     part(g, box(1.05, 0.78, 0.85), 'lickblock')
     part(g, ring(0.2, 0.055), 'rope', 0, 0.48)
   },
-  redkey: (g) => keycard(g, 'cardred'),
-  bluekey: (g) => keycard(g, 'cardblue'),
-  yellowkey: (g) => keycard(g, 'cardyellow'),
   grinder: (g) => weapon(g, buildGrinder(skin).group),
   sprinkler: (g) => weapon(g, buildSprinkler(skin).group),
   icemelter: (g) => weapon(g, buildMelter(skin)),
   saltlick: (g) => weapon(g, buildLobber(skin).group),
   saltsaw: (g) => weapon(g, buildSaw(skin).group),
-}
-
-function keycard(group: THREE.Group, face: string): void {
-  const card = new THREE.Mesh(box(1, 1.34, 0.08), skin(face, CARD_LIT))
-  group.add(card)
-  part(group, ring(0.14, 0.035), 'chrome', 0, 0.8)
-  part(group, box(0.16, 0.14, 0.1), 'chrome', 0, 0.68)
 }
 
 /** A weapon tipped over on its side, blown up to a length that reads from a few cells. */

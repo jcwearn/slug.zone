@@ -5,8 +5,8 @@ import { cellAt, type Level } from '../world/level.ts'
  * `enemies/paths.ts`, which counts a shut door as a wall.
  */
 
-/** Can a body walk into this cell, given the keys it holds? */
-function passable(level: Level, index: number, keys: ReadonlySet<string>): boolean {
+/** Can a body walk into this cell? */
+function passable(level: Level, index: number): boolean {
   const x = index % level.width
   const z = Math.floor(index / level.width)
   const cell = cellAt(level, x, z)
@@ -14,8 +14,7 @@ function passable(level: Level, index: number, keys: ReadonlySet<string>): boole
   if (cell.floor ?? cell.exit) return true
   // The seal answers to the objective rather than to anything held.
   if (cell.door?.seal) return Boolean(cell.open)
-  if (cell.door) return cell.door.key === null || keys.has(cell.door.key)
-  return false
+  return Boolean(cell.door)
 }
 
 const NEIGHBOURS = [
@@ -30,7 +29,6 @@ export function route(
   level: Level,
   from: number,
   isGoal: (index: number) => boolean,
-  keys: ReadonlySet<string>,
 ): number[] | null {
   const previous = new Map<number, number>([[from, -1]])
   const queue = [from]
@@ -48,7 +46,7 @@ export function route(
       const nz = z + dz
       if (nx < 0 || nz < 0 || nx >= level.width || nz >= level.height) continue
       const next = nz * level.width + nx
-      if (previous.has(next) || !passable(level, next, keys)) continue
+      if (previous.has(next) || !passable(level, next)) continue
       previous.set(next, index)
       queue.push(next)
     }

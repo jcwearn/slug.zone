@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { KEY_COLOURS, RAMPS } from '../data/palette.ts'
+import { RAMPS } from '../data/palette.ts'
 import { bevel, css, fill } from './paint.ts'
 import { isExplored, type Explored } from '../world/explored.ts'
 import type { Level } from '../world/level.ts'
@@ -213,11 +213,8 @@ export class Minimap {
       let colour = UNSEEN
       if (cell.exit) colour = EXIT
       else if (cell.door?.seal && !cell.open) colour = OBJECTIVE
-      else if (cell.door) {
-        // Keyed doors wear their card's colour, the same tint the leaf itself
-        // is drawn in -- so a red block on the map is the red door.
-        colour = cell.door.key ? colourOf(cell.door.key) : DOOR
-      } else if (cell.wall ?? cell.secretWall) colour = WALL
+      else if (cell.door) colour = DOOR
+      else if (cell.wall) colour = WALL
       else colour = cleared?.has(cell.z * level.width + cell.x) ? CLEARED : FLOOR
 
       ctx.fillStyle = colour
@@ -276,9 +273,4 @@ export class Minimap {
     material.dispose()
     this.texture.dispose()
   }
-}
-
-function colourOf(key: string): string {
-  const value = KEY_COLOURS[key as keyof typeof KEY_COLOURS]
-  return value === undefined ? DOOR : `#${value.toString(16).padStart(6, '0')}`
 }

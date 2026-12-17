@@ -98,14 +98,13 @@ export class ScreenLayer {
   update(
     health: PlayerHealth,
     arsenal: Arsenal,
-    keys: Set<string>,
     expression: Expression = 'neutral',
     notice: Notice = NO_NOTICE,
     prompt: Notice = NO_NOTICE,
     clutches: number | null = null,
     label: CountLabel = 'CLUTCHES',
   ): void {
-    this.hud.update(health, arsenal, keys, expression, clutches, label)
+    this.hud.update(health, arsenal, expression, clutches, label)
     this.message.update(notice)
     this.prompt.update(prompt)
     // Capped well below 1: the flash should read as being hit, not as a

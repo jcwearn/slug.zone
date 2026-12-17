@@ -7,7 +7,7 @@ import {
   unreachableWalkableCells,
   type Level,
 } from '../world/level.ts'
-import e1m1 from '../world/levels/e1m1.ts'
+import { LOOKS, type Look } from '../world/levels/looks.ts'
 import type {
   DoorPlan,
   EntitySpec,
@@ -60,14 +60,14 @@ const CAP: Record<string, number> = {
 export const WAVE_FROM = 5
 /** The share of those that come first, the rest being the second wave. */
 const FIRST_SHARE = 0.6
-/** Budget per level one room, before the double and side room extras; scaled by `SCALE`. */
-const BUDGET = 5
+/** A look's budget is scaled by this before the double and side room extras. */
 const SCALE = 0.8
-const KINDS: Record<string, number> = { grub: 6, spitter: 3, slimebloat: 2, brute: 0.6 }
+/** What a side room is lighter by than a room on the way, in strength budget: it pays the same, so the trip is worth making. */
+const SIDE_EASE = 3.5
 /** Rooms on the way from the start to the exit, counting the exit, not the start. */
 const PATH = 3
-/** Places of floor, which sets how many rooms there are. */
-const SLOTS = 7
+/** Where the way may run to if no room is that far from a way out: a door longer. */
+const PATH_LONG = 4
 const WEAPONS = ['grinder', 'sprinkler', 'icemelter', 'saltlick']
 
 /** Headings tried when turning a creature from the doors it can be seen from. */
@@ -75,7 +75,13 @@ const FACINGS = 72
 /** A turn from the way in counts for less than one from any other door, so it is favoured. */
 const ENTRY_WEIGHT = 0.5
 
-class Reject extends Error {}
+/** A layout that failed a check. Not an Error: a stack trace per rejected draw costs more than the draw. */
+class Reject {
+  why: string
+  constructor(why: string) {
+    this.why = why
+  }
+}
 
 const pick = <T>(list: readonly T[], rng: () => number): T => list[Math.floor(rng() * list.length)]
 const shuffle = <T>(list: readonly T[], rng: () => number): T[] => {
@@ -130,7 +136,7 @@ function reaches(
 const toward = (fromX: number, fromZ: number, toX: number, toZ: number) =>
   Math.atan2(-(toX - fromX), -(toZ - fromZ))
 
-function layout(rng: () => number) {
+function layout(rng: () => number, look: Look) {
   const owner = Array.from({ length: ROWS }, () => Array<number>(COLS).fill(-1))
   const rooms: Bare[] = []
   const fits = (c: number, r: number, w: number, h: number) => {
@@ -149,26 +155,7 @@ function layout(rng: () => number) {
   }
   let area = 0
   let big = 0
-  while (area < SLOTS) {
-    const options: [number, number, number, number, number][] = []
-    for (const [w, h, weight] of [
-      [1, 1, 6],
-      [2, 1, 2],
-      [1, 2, 2],
-    ] as const) {
-      if (area + w * h > SLOTS || (w * h === 2 && big >= 2)) continue
-      for (let r = 0; r < ROWS; r++)
-        for (let c = 0; c < COLS; c++) {
-          if (!fits(c, r, w, h)) continue
-          const t = touching(c, r, w, h)
-          if (rooms.length && !t) continue
-          options.push([c, r, w, h, t <= 1 ? weight * 2 : weight])
-        }
-    }
-    if (!options.length) throw new Reject('no room fits')
-    let roll = rng() * options.reduce((a, o) => a + o[4], 0)
-    const [c, r, w, h] = options.find((o) => (roll -= o[4]) <= 0) ?? options[0]
-    if (w * h === 2) big++
+  const place = (c: number, r: number, w: number, h: number) => {
     for (let z = r; z < r + h; z++) for (let x = c; x < c + w; x++) owner[z][x] = rooms.length
     const piece: Piece = pick(PIECES[`${w}x${h}`], rng)
     rooms.push({
@@ -185,6 +172,34 @@ function layout(rng: () => number) {
     })
     area += w * h
   }
+  // The last room of a level with a boss is the biggest the board holds, drawn first so that it
+  // has somewhere to stand whatever else follows.
+  if (look.boss) {
+    place(Math.floor(rng() * (COLS - 1)), Math.floor(rng() * (ROWS - 1)), 2, 2)
+    rooms[0].piece = 'nest'
+  }
+  while (area < look.slots) {
+    const options: [number, number, number, number, number][] = []
+    for (const [w, h, weight] of [
+      [1, 1, 6],
+      [2, 1, 2],
+      [1, 2, 2],
+    ] as const) {
+      if (area + w * h > look.slots || (w * h === 2 && big >= 2)) continue
+      for (let r = 0; r < ROWS; r++)
+        for (let c = 0; c < COLS; c++) {
+          if (!fits(c, r, w, h)) continue
+          const t = touching(c, r, w, h)
+          if (rooms.length && !t) continue
+          options.push([c, r, w, h, t <= 1 ? weight * 2 : weight])
+        }
+    }
+    if (!options.length) throw new Reject('no room fits')
+    let roll = rng() * options.reduce((a, o) => a + o[4], 0)
+    const [c, r, w, h] = options.find((o) => (roll -= o[4]) <= 0) ?? options[0]
+    if (w * h === 2) big++
+    place(c, r, w, h)
+  }
   return { owner, rooms }
 }
 
@@ -195,12 +210,23 @@ function stock(
   doors: { x: number; z: number; a: number; b: number }[],
   seal: { x: number; z: number },
   rng: () => number,
+  look: Look,
 ) {
   const spots = [...doors.map((d) => [d.x, d.z] as const), [seal.x, seal.z] as const]
-  const gap = (x: number, z: number) => Math.min(...spots.map(([a, b]) => Math.hypot(a - x, b - z)))
-  const clearRound = (x: number, z: number) => {
-    for (let a = -1; a <= 1; a++)
-      for (let b = -1; b <= 1; b++) if (isSolid(level, x + a, z + b)) return false
+  const gaps = new Map<number, number>()
+  const gap = (x: number, z: number) => {
+    const key = z * level.width + x
+    let known = gaps.get(key)
+    if (known === undefined) {
+      known = Infinity
+      for (const [a, b] of spots) known = Math.min(known, Math.hypot(a - x, b - z))
+      gaps.set(key, known)
+    }
+    return known
+  }
+  const clearRound = (x: number, z: number, reach = 1) => {
+    for (let a = -reach; a <= reach; a++)
+      for (let b = -reach; b <= reach; b++) if (isSolid(level, x + a, z + b)) return false
     return true
   }
   const nestRoom = pick(
@@ -214,16 +240,23 @@ function stock(
   for (const room of rooms) {
     if (room.role === 'start') continue
     let budget = Math.round(
-      (BUDGET * SCALE + (room.w * room.h > 1 ? 2 : 0) + (room.onPath ? 0 : 1)) *
+      (look.budget * SCALE + (room.w * room.h > 1 ? 2 : 0) - (room.onPath ? 0 : SIDE_EASE)) *
         (0.85 + rng() * 0.3),
     )
     const list: string[] = []
+    // Her room holds her and no one else: she lays her own.
+    const boss = room.role === 'exit' && look.boss ? look.boss : null
+    if (boss) {
+      list.push(boss)
+      budget = 0
+    }
     if (room === nestRoom) {
       list.push('clutch')
       budget -= COST.clutch
     }
     // Three kinds a room, drawn by weight, so a room has a character.
     const kinds: string[] = []
+    const KINDS = look.kinds
     const pool = Object.keys(KINDS)
     while (kinds.length < 3 && pool.length) {
       let roll = rng() * pool.reduce((a, k) => a + KINDS[k], 0)
@@ -244,20 +277,28 @@ function stock(
 
     const used = new Set<string>()
     const spot = (type: string): [number, number] => {
-      const heavy = type === 'brute' || type === 'shellback'
+      // A Spitter backs away from the player, so it needs open floor behind it as much as a
+      // charger needs open floor beside it: one placed against a wall is pinned there.
+      const heavy = type === 'brute' || type === 'shellback' || type === 'spitter'
       const cells = room.cells.filter(
         ([x, z]) => !used.has(`${x},${z}`) && gap(x, z) > 2.5 && (!heavy || clearRound(x, z)),
       )
       if (!cells.length) throw new Reject(`no room for a ${type}`)
+      // The Matriarch is wider than a cell and walks a map of her own: she stands where five by
+      // five cells are open, as far from every door as the room allows.
+      const roomy = type === boss ? cells.filter(([x, z]) => clearRound(x, z, 2)) : []
+      if (type === boss && !roomy.length) throw new Reject('no ground for the boss')
       const c =
-        type === 'clutch'
-          ? cells.reduce((a, b) => (gap(b[0], b[1]) > gap(a[0], a[1]) ? b : a))
+        type === 'clutch' || type === boss
+          ? (type === boss ? roomy : cells).reduce((a, b) =>
+              gap(b[0], b[1]) > gap(a[0], a[1]) ? b : a,
+            )
           : pick(cells, rng)
       used.add(`${c[0]},${c[1]}`)
       return c
     }
     const split = list.length >= WAVE_FROM ? Math.ceil(list.length * FIRST_SHARE) : list.length
-    const order = list[0] === 'clutch' ? list : shuffle(list, rng)
+    const order = list[0] === 'clutch' || boss ? list : shuffle(list, rng)
     const first = order.slice(0, split).map((type): PlannedCreature => {
       const [x, z] = spot(type)
       return { type, x: x + 0.5, z: z + 0.5 }
@@ -351,8 +392,12 @@ function mouthOf(
   return best
 }
 
-function draw(rng: () => number): { source: LevelSource; plan: FloorPlan } {
-  const { owner, rooms } = layout(rng)
+function draw(
+  rng: () => number,
+  look: Look,
+  weapons: readonly string[],
+): { source: LevelSource; plan: FloorPlan } {
+  const { owner, rooms } = layout(rng, look)
   const W = PAD * 2 + COLS * (PLACE_W + 1) + 1
   const H = PAD * 2 + ROWS * (PLACE_H + 1) + 1
   const g = Array.from({ length: H }, () => Array<string>(W).fill(' '))
@@ -454,15 +499,20 @@ function draw(rng: () => number): { source: LevelSource; plan: FloorPlan } {
         }
       }
   })
+  // Three doors from the start to the way out, or four where no room is three away.
   const ends: [number, number][] = []
+  const longer: [number, number][] = []
   for (const exit of outs.keys()) {
+    if (look.boss && exit !== 0) continue
     const d = hops(exit)
     d.forEach((k, start) => {
-      if (k === PATH && rooms[start].w * rooms[start].h === 1) ends.push([start, exit])
+      if (rooms[start].w * rooms[start].h !== 1) return
+      if (k === PATH) ends.push([start, exit])
+      else if (k === PATH_LONG) longer.push([start, exit])
     })
   }
-  if (!ends.length) throw new Reject('too short a way')
-  const [start, exit] = pick(ends, rng)
+  if (!ends.length && !longer.length) throw new Reject('too short a way')
+  const [start, exit] = pick(ends.length ? ends : longer, rng)
   const fromStart = hops(start)
   const fromExit = hops(exit)
   rooms.forEach((q, i) => {
@@ -510,25 +560,25 @@ function draw(rng: () => number): { source: LevelSource; plan: FloorPlan } {
   }
   const seal = { x: ex + dx - x0, z: ez + dz - z0 }
 
-  const base = e1m1
   const source: LevelSource = {
-    id: base.id,
-    name: base.name,
-    music: base.music,
-    cellSize: base.cellSize,
-    wallHeight: base.wallHeight,
-    floorTex: base.floorTex,
-    ceilingTex: base.ceilingTex,
-    fog: base.fog,
-    par: base.par,
+    id: look.id,
+    name: look.name,
+    music: look.music,
+    cellSize: look.cellSize,
+    wallHeight: look.wallHeight,
+    floorTex: look.floorTex,
+    ceilingTex: look.ceilingTex,
+    fog: look.fog,
+    par: look.par,
+    boss: look.boss,
     legend: {
       '#': { wall: 'brick' },
       '=': { wall: 'metal' },
-      '%': { wall: 'metal' },
+      '%': { wall: look.second },
       '.': { floor: true },
       ' ': { void: true },
-      D: { door: { key: null } },
-      '|': { door: { key: null, seal: true } },
+      D: { door: {} },
+      '|': { door: { seal: true } },
       X: { exit: true },
     },
     grid: g.slice(z0, z1 + 1).map((row) => row.slice(x0, x1 + 1).join('')),
@@ -553,7 +603,7 @@ function draw(rng: () => number): { source: LevelSource; plan: FloorPlan } {
   ]
   const level = parseLevel(source)
 
-  const stocked = stock(level, rooms, links, seal, rng)
+  const stocked = stock(level, rooms, links, seal, rng, look)
 
   // What pays out. The farthest side room holds a perk, and so does the last room. Health goes
   // to side rooms first.
@@ -568,7 +618,8 @@ function draw(rng: () => number): { source: LevelSource; plan: FloorPlan } {
   ).sort((a, b) => Number(b.must) - Number(a.must))
   const reward = new Map<Bare, Reward>()
   reward.set(sides[0], 'perk')
-  reward.set(rooms[exit], 'perk')
+  // The way out of the last level is the Matriarch's room, and winning is what she pays.
+  if (!look.boss) reward.set(rooms[exit], 'perk')
   if (ways.length) reward.set(ways[0], 'weapon')
   // No crate holds health: it is bought by giving an item up. Armour and ammo take its place.
   const rest: Reward[] = ['armour', 'ammo', 'armour', 'armour', 'ammo']
@@ -591,7 +642,11 @@ function draw(rng: () => number): { source: LevelSource; plan: FloorPlan } {
       )
       const open = room.cells
         .filter(
-          ([x, z]) => !used.has(`${x},${z}`) && stocked.clearRound(x, z) && stocked.gap(x, z) > 1.5,
+          ([x, z]) =>
+            !used.has(`${x},${z}`) &&
+            stocked.clearRound(x, z) &&
+            stocked.gap(x, z) > 1.5 &&
+            !(got?.drains ?? []).some(([a, b]) => a === x && b === z),
         )
         .sort(
           (a, b) =>
@@ -600,8 +655,6 @@ function draw(rng: () => number): { source: LevelSource; plan: FloorPlan } {
         )
       if (!open.length) throw new Reject('no place for a chest')
       chest = { x: open[0][0], z: open[0][1] }
-      for (const [x, z] of got?.drains ?? [])
-        if (x === chest.x && z === chest.z) throw new Reject('chest on a drain')
     }
     return {
       id,
@@ -639,7 +692,7 @@ function draw(rng: () => number): { source: LevelSource; plan: FloorPlan } {
     start,
     exit,
     seal,
-    weapons: shuffle(WEAPONS, rng),
+    weapons: [...weapons],
   }
   source.plan = plan
   source.entities = [
@@ -670,16 +723,30 @@ export function faults(source: LevelSource): string[] {
 
 const TRIES = 5000
 
-/** Level one for a run's seed. The same seed gives the same floor. */
-export function generateLevelOne(seed: number): Floor {
+/** The weapons a run's chests hand out, in order: three of the four, the fourth never appears. */
+export function chestWeapons(runSeed: number): string[] {
+  return shuffle(WEAPONS, mulberry32((Math.imul(runSeed >>> 0, 104729) + 3) >>> 0)).slice(0, 3)
+}
+
+/**
+ * One level of a run, from that level's seed. The same seed gives the same
+ * floor, and a floor that fails its checks is drawn again from the same stream.
+ * `weapons` is the run's list, in the order its chests give them out.
+ */
+export function generateLevel(
+  index: number,
+  seed: number,
+  weapons: readonly string[] = WEAPONS,
+): Floor {
+  const look = LOOKS[index]
   const rng = mulberry32((Math.imul(seed >>> 0, 7919) + 17) >>> 0)
   for (let attempt = 0; attempt < TRIES; attempt++) {
     try {
-      const floor = draw(rng)
+      const floor = draw(rng, look, weapons)
       if (faults(floor.source).length === 0) return floor
     } catch (error) {
       if (!(error instanceof Reject)) throw error
     }
   }
-  throw new Error(`no floor for seed ${seed} in ${TRIES} draws`)
+  throw new Error(`no floor for level ${index + 1} seed ${seed} in ${TRIES} draws`)
 }

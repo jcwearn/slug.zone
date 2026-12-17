@@ -25,8 +25,7 @@ const source = (grid: string[]): LevelSource => ({
     '#': { wall: 'brick' },
     '.': { floor: true },
     ' ': { void: true },
-    D: { door: { key: null } },
-    S: { secretWall: 'brick' },
+    D: { door: {} },
     X: { exit: true },
   },
   grid,
@@ -152,7 +151,7 @@ describe('revealFrom', () => {
     revealFrom(level, explored, 1.5, 1.5)
     expect(isExplored(explored, 3, 1)).toBe(false)
 
-    tryOpen(doors, 2, 1, new Set())
+    tryOpen(doors, 2, 1)
     for (let t = 0; t < 2; t += 1 / 60) tickDoors(doors, level, 1 / 60)
 
     // Moved far enough to force a fresh sweep.
@@ -181,7 +180,7 @@ describe('e1m1', () => {
   /** Every cell a player can stand in, with every door opened. */
   function walkable(open: Level): [number, number][] {
     const doors = buildDoors(open)
-    for (const door of doors) tryOpen(doors, door.x, door.z, new Set(['red']))
+    for (const door of doors) tryOpen(doors, door.x, door.z)
     for (let t = 0; t < 2; t += 1 / 60) tickDoors(doors, open, 1 / 60)
     return open.cells.filter((c) => !isSolid(open, c.x, c.z)).map((c) => [c.x, c.z])
   }

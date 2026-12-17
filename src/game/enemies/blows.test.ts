@@ -4,7 +4,7 @@ import { mulberry32 } from '../engine/math.ts'
 import { createHealth } from '../player/health.ts'
 import { bearingTo, relativeTo } from '../player/blow.ts'
 import { parseLevel } from '../world/level.ts'
-import { LEVELS } from '../world/levels/index.ts'
+import { CELLAR } from '../world/cellar.fixture.ts'
 import { updateCreatures, type CreatureEvent } from './creatures.ts'
 import { ENEMIES } from './definitions.ts'
 import { spawnEnemy, tell, type Enemy } from './enemy.ts'
@@ -19,7 +19,7 @@ import { Globs } from './projectiles.ts'
 const STEP = 1 / 60
 
 const hall = parseLevel({
-  ...LEVELS[0],
+  ...CELLAR,
   ambushes: [],
   grid: ['#'.repeat(16), ...Array<string>(7).fill('#' + '.'.repeat(14) + '#'), '#'.repeat(16)],
   entities: [{ type: 'player', x: 1.5, z: 1.5 }],

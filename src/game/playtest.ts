@@ -38,7 +38,6 @@ export interface LiveGame {
   seed: number | null
   seconds: number
   weapon: string
-  keys: ReadonlySet<string>
   engaged: boolean
   rooms: Rooms | null
   /** The perk choice that is up, by perk id and the one lit, or null. */
@@ -59,7 +58,6 @@ export function playtestState(game: LiveGame) {
     armour: health.armour,
     dead: health.dead,
     weapon: game.weapon,
-    keys: [...game.keys],
     choice: game.choice ? { ids: [...game.choice.ids], lit: game.choice.lit } : null,
     perks: [...game.perks],
     rooms: game.rooms

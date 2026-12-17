@@ -219,30 +219,24 @@ function walker() {
 const exitAt = (world: SimWorld, i: number) =>
   Boolean(cellAt(world.level, i % world.level.width, Math.floor(i / world.level.width))?.exit)
 
-const keyColour = (id: string) => /^(red|blue|yellow)key$/.exec(id)?.[1] ?? null
-
 /** A cell to shoot a live nest from, if `known` allows any. */
 function toNest(
   world: SimWorld,
   from: number,
   known: (nest: Enemy) => boolean = () => true,
 ): number[] | null {
-  const { level, keys } = world
+  const { level } = world
   const nests = world.enemies.filter((e) => e.def.rooted && isAlive(e.mind) && known(e))
   if (nests.length === 0) return null
-  return route(
-    level,
-    from,
-    (i) =>
-      nests.some((nest) => {
-        const x = (i % level.width) + 0.5
-        const z = Math.floor(i / level.width) + 0.5
-        return (
-          Math.hypot(nest.x - x, nest.z - z) <= NEST_REACH &&
-          hasLineOfSight(level, x, z, nest.x, nest.z)
-        )
-      }),
-    keys,
+  return route(level, from, (i) =>
+    nests.some((nest) => {
+      const x = (i % level.width) + 0.5
+      const z = Math.floor(i / level.width) + 0.5
+      return (
+        Math.hypot(nest.x - x, nest.z - z) <= NEST_REACH &&
+        hasLineOfSight(level, x, z, nest.x, nest.z)
+      )
+    }),
   )
 }
 
@@ -256,12 +250,12 @@ function toFight(world: SimWorld, from: number): number[] | null {
   const cells = fightCells(world.rooms, world.enemies)
   if (!cells) return null
   const at = new Set(cells)
-  return route(world.level, from, (i) => at.has(i), world.keys)
+  return route(world.level, from, (i) => at.has(i))
 }
 
 /** Out to a crate in a room the player has cleared and not yet opened. */
 function toCrate(world: SimWorld, from: number): number[] | null {
-  const { level, rooms, keys } = world
+  const { level, rooms } = world
   if (!rooms) return null
   const at = new Set(
     level
@@ -269,7 +263,7 @@ function toCrate(world: SimWorld, from: number): number[] | null {
       .map((r) => r.chest!.z * level.width + r.chest!.x),
   )
   if (at.size === 0) return null
-  return route(level, from, (i) => at.has(i), keys)
+  return route(level, from, (i) => at.has(i))
 }
 
 /**
@@ -282,7 +276,7 @@ function toDoorstep(world: SimWorld, from: number): number[] | null {
   const { level } = world
   const seal = plan.seal.z * level.width + plan.seal.x
   const beside = [seal - 1, seal + 1, seal - level.width, seal + level.width]
-  return route(level, from, (i) => beside.includes(i) && !level.cells[i].exit, world.keys)
+  return route(level, from, (i) => beside.includes(i) && !level.cells[i].exit)
 }
 
 /** The `runaway` player puts its head down once a creature is this near, cells. */
@@ -306,10 +300,10 @@ function bot(sprint: 'between' | 'always' | 'away' = 'between'): Tester {
   let roomWas = -1
   return {
     step(world) {
-      const { level, player, keys, pickups } = world
+      const { level, player } = world
       if (replan <= 0 || walk.arrived) {
         const from = cellOf(level, player.x, player.z)
-        const toExit = route(level, from, (i) => exitAt(world, i), keys)
+        const toExit = route(level, from, (i) => exitAt(world, i))
         walk.plan(
           // Locked in with creatures, they come first; then its crate.
           toFight(world, from) ??
@@ -318,15 +312,6 @@ function bot(sprint: 'between' | 'always' | 'away' = 'between'): Tester {
             toNest(world, from) ??
             toExit ??
             toDoorstep(world, from) ??
-            route(
-              level,
-              from,
-              (i) =>
-                pickups.some(
-                  (p) => !p.taken && keyColour(p.def.id) && cellOf(level, p.x, p.z) === i,
-                ),
-              keys,
-            ) ??
             [],
         )
         replan = fighting(world) ? FIGHT_REPLAN : REPLAN
@@ -387,9 +372,9 @@ function explore(): Tester {
   }
 
   function choose(world: SimWorld): number[] | null {
-    const { level, player, keys, pickups } = world
+    const { level, player } = world
     const from = cellOf(level, player.x, player.z)
-    const to = (goal: (i: number) => boolean) => route(level, from, goal, keys)
+    const to = (goal: (i: number) => boolean) => route(level, from, goal)
     const fight = toFight(world, from)
     if (fight) {
       errand = true
@@ -400,24 +385,27 @@ function explore(): Tester {
       errand = true
       return loot
     }
-    const card = to((i) =>
-      pickups.some(
-        (p) => !p.taken && keyColour(p.def.id) && seen.has(i) && cellOf(level, p.x, p.z) === i,
-      ),
-    )
-    errand = true
-    if (card) return card
     errand = false
     const room = roomOf(level, from)
-    const fresh = to((i) => room.has(i) && !seen.has(i)) ?? to((i) => !seen.has(i))
+    // A player who clears every room leaves the last one, where the way out is, for after the rest.
+    const plan = level.plan
+    const lastRoom = new Set(plan ? plan.rooms[plan.exit].cells : [])
+    const fresh =
+      to((i) => room.has(i) && !seen.has(i) && !lastRoom.has(i)) ??
+      to((i) => !seen.has(i) && !lastRoom.has(i)) ??
+      to((i) => !seen.has(i))
     if (fresh) return fresh
     errand = true
     const last =
       toNest(world, from, (nest) => nests.has(nest)) ??
       to((i) => exitAt(world, i)) ??
       toDoorstep(world, from)
-    // The way out is not passable until the seal has finished rising.
-    return last ?? (world.doors.some((d) => d.phase === 'opening') ? [] : null)
+    // The way out is not passable until the seal has finished rising, and a locked room whose
+    // second wave is still bubbling in its drains has no one to fight yet.
+    const waiting =
+      world.doors.some((d) => d.phase === 'opening') ||
+      Boolean(world.rooms?.state.some((state) => state === 'locked'))
+    return last ?? (waiting ? [] : null)
   }
 
   return {
@@ -430,7 +418,13 @@ function explore(): Tester {
       const stale = !errand && walk.goal !== undefined && seen.has(walk.goal)
       if (replan <= 0 || walk.arrived || stale) {
         const path = choose(world)
-        if (!path) return null
+        if (!path) {
+          // Nowhere left to walk, but something it can shoot from here -- a Spitter backed into the
+          // doorway of the sealed exit is out of any route's reach -- is not the end of the run.
+          if (!engage(world)) return null
+          held.clear()
+          return held
+        }
         walk.plan(path)
         replan = fighting(world) ? FIGHT_REPLAN : REPLAN
       }
@@ -522,7 +516,7 @@ function script(steps: ScriptStep[]): Tester {
     step(world) {
       const step = steps[at]
       if (!step || problem) return null
-      const { level, player, keys, arsenal } = world
+      const { level, player, arsenal } = world
       const fail = (why: string) => {
         problem = `step ${at + 1} (${JSON.stringify(step)}): ${why}`
         return null
@@ -534,7 +528,7 @@ function script(steps: ScriptStep[]): Tester {
         const goal = cellOf(level, step.walk[0], step.walk[1])
         const from = cellOf(level, player.x, player.z)
         if (!planned) {
-          const path = from === goal ? [] : route(level, from, (i) => i === goal, keys)
+          const path = from === goal ? [] : route(level, from, (i) => i === goal)
           if (!path) return fail('no way there with the cards held')
           walk.plan(path)
           planned = true

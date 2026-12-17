@@ -4,11 +4,8 @@ export interface CellSpec {
   wall?: string
   /** Open, walkable floor. */
   floor?: true
-  /** Looks like a wall, opens when used. `key` gates it on a keycard. */
-  /** `seal` marks the way out: no key or hand opens it, only the level's objective. */
-  door?: { key: string | null; seal?: true }
-  /** Looks like a wall; counts toward the level's secret total when opened. */
-  secretWall?: string
+  /** Looks like a wall, opens when used. `seal` marks the way out: no hand opens it, only the level's objective. */
+  door?: { seal?: true }
   /** Walkable, and touching it ends the level. */
   exit?: true
   /** Nothing -- outside the map. Solid, never drawn. */
@@ -22,8 +19,7 @@ export interface Spot {
 
 /** What sets an ambush off, once. */
 export type Trigger =
-  | { key: string }
-  /** The cell of a door or secret panel. */
+  /** The cell of a door. */
   | { door: Spot }
   /** A rectangle of cells, both corners included. */
   | { room: { x0: number; z0: number; x1: number; z1: number } }

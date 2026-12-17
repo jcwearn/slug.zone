@@ -54,12 +54,6 @@ export function createTally(session: Session): Tally {
         : []),
       { label: 'KILLS', value: 0, target: percent(session.kills, session.killsTotal), suffix: '%' },
       { label: 'ITEMS', value: 0, target: percent(session.items, session.itemsTotal), suffix: '%' },
-      {
-        label: 'SECRETS',
-        value: 0,
-        target: percent(session.secrets, session.secretsTotal),
-        suffix: '%',
-      },
     ],
     active: 0,
     done: false,

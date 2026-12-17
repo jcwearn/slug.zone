@@ -8,7 +8,7 @@ import { arm, play } from '../sim/run.ts'
 import { createTester, type PlayerName } from '../sim/players.ts'
 import { advance, createSim, facing, openAhead, shoot, type SimWorld } from '../sim/world.ts'
 import { parseLevel } from '../world/level.ts'
-import { generateLevelOne } from './generate.ts'
+import { generateLevel } from './generate.ts'
 import { reachableAlive } from './stuck.ts'
 import { roomsAt } from './rooms.ts'
 
@@ -94,7 +94,7 @@ function couldWalkAway(world: SimWorld, rooms: readonly number[]): boolean {
 }
 
 export function audit(who: PlayerName | 'mash', seed: number, seconds: number): Audit {
-  const world = createSim(parseLevel(generateLevelOne(seed).source), seed)
+  const world = createSim(parseLevel(generateLevel(0, seed).source), seed)
   arm(world, false)
   const rooms = world.rooms!
   const plan = world.level.plan!

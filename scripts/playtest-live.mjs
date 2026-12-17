@@ -13,7 +13,7 @@ import { createServer, runnerImport } from 'vite'
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
 const HELP = `npm run playtest:live -- [options]
-  --level <id>         e1m1 to e1m5 (default e1m1); e1m1 is the floor the seed draws
+  --level <id>         e1m1 to e1m5 (default e1m1); each is a floor the seed draws
   --seed <n>           where creatures stand (default 7)
   --player <name>      still, hold or script (default hold)
   --script <file>      the same JSON steps the headless script player takes
@@ -405,7 +405,7 @@ async function drive() {
         // clutch included. Creatures move, so the way to them is worked out afresh each time.
         path = null
         const quarry = new Set(now.rooms.fight)
-        const hunt = nearest ? null : route(level, from, (i) => quarry.has(i), new Set(now.keys))
+        const hunt = nearest ? null : route(level, from, (i) => quarry.has(i))
         if (hunt) await toward(hunt[1], 0)
         else {
           await page.keyboard.up('KeyW')
@@ -414,10 +414,9 @@ async function drive() {
       } else if ('walk' in step) {
         const goal = Math.floor(step.walk[1]) * level.width + Math.floor(step.walk[0])
         const gap = Math.hypot(step.walk[0] - player.x, step.walk[1] - player.z)
-        path ??=
-          from === goal ? [] : route(level, from, (i) => i === goal, new Set(now.keys))?.slice(1)
+        path ??= from === goal ? [] : route(level, from, (i) => i === goal)?.slice(1)
         if (!path) {
-          stopped = `step ${at + 1}: no way there with the cards held`
+          stopped = `step ${at + 1}: no way there`
           at = steps.length
         } else if (path.length === 0 || gap < (step.within ?? 0)) {
           await page.keyboard.up('KeyW')

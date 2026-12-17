@@ -5,13 +5,14 @@ import { createHealth } from '../player/health.ts'
 import { createSim } from '../sim/world.ts'
 import { WEAPONS } from '../weapons/definitions.ts'
 import { parseLevel, type Level } from '../world/level.ts'
-import { LEVELS } from '../world/levels/index.ts'
+import { CELLAR } from '../world/cellar.fixture.ts'
 import { updateCreatures, type CreatureEvent } from './creatures.ts'
 import { ENEMIES } from './definitions.ts'
 import { hitEnemy, makeNoise, spawnEnemy, type Enemy } from './enemy.ts'
 import { createMind, GIVE_UP_SECONDS, rouse, step, WATCH_SECONDS } from './fsm.ts'
 import { Globs } from './projectiles.ts'
 import { createAmbushes, releaseAmbushes } from './spawner.ts'
+import { FLOORS } from '../world/floors.fixture.ts'
 
 /**
  * The keep-each-fight-where-it-starts plan, creature by creature: how much it
@@ -23,7 +24,7 @@ const STEP = 1 / 60
 
 const room = (grid: string[], extra: object = {}) =>
   parseLevel({
-    ...LEVELS[0],
+    ...CELLAR,
     ambushes: [],
     grid,
     entities: [{ type: 'player', x: 1.5, z: 1.5 }],
@@ -273,7 +274,6 @@ describe('a creature and its area', () => {
       level,
       [],
       { x: 2.5, z: 1.5 },
-      new Set(),
       mulberry32(1),
     )
     grub.braved = true
@@ -305,7 +305,7 @@ describe('the way a creature faces at its post', () => {
     expect(Math.abs(angleDelta(east.facing, WEST))).toBeLessThan(0.1)
   })
 
-  it.each(LEVELS.map((l) => [l.id, l] as const))('is not one for all of %s', (_id, source) => {
+  it.each(FLOORS.map((l) => [l.id, l] as const))('is not one for all of %s', (_id, source) => {
     const facings = createSim(parseLevel(source), 1).enemies.map((e) => e.facing.toFixed(1))
     expect(new Set(facings).size).toBeGreaterThan(3)
   })

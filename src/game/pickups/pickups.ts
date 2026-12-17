@@ -66,7 +66,6 @@ export function pickupsTouching(pickups: Pickup[], x: number, z: number, radius:
 export interface Collector {
   health: PlayerHealth
   arsenal: Arsenal
-  keys: Set<string>
 }
 
 export interface CollectResult {
@@ -119,10 +118,6 @@ export function collect(def: ItemDef, into: Collector): CollectResult {
       if (isNew) takeUp(into.arsenal, effect.weapon)
       return isNew || rounds > 0 ? { taken: true, message: got } : refused
     }
-
-    case 'key':
-      into.keys.add(effect.key)
-      return { taken: true, message: got }
 
     case 'perk': {
       if (available(into.arsenal.owned, into.arsenal.perks).length > 0) {

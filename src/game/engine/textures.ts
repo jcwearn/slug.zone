@@ -23,9 +23,13 @@ export const SIZE = 64
 const cache = new Map<string, THREE.Texture>()
 
 /**
- * What a painter may name. `card` is the three keycard colours, for the cards
- * themselves and the one true red the palette has.
+ * What a painter may name. `card` is the three signal colours, for the one true
+ * red the palette has.
  */
+/** Where `KEY_COLOURS` sit on the `card` ink. */
+const RED = 0
+const YELLOW = 2
+
 const INKS = { ...RAMPS, card: Object.values(KEY_COLOURS) }
 type Ink = keyof typeof INKS
 
@@ -378,55 +382,8 @@ const crate: Painter = (put) => {
   }
 }
 
-/** Texture rows a secret leaf's courses sit below the wall's beside it. */
-const SLIP = 3
-
-/**
- * A secret leaf: the wall it hides among, given away only up close by a dark
- * seam down each edge, courses out of line with the wall beside them, and
- * scrapes where hands have pushed at it.
- */
-const secretTell =
-  (base: Painter): Painter =>
-  (put) => {
-    const under = new Array<[Ink, number]>(SIZE * SIZE)
-    base((x, y, ramp, step) => {
-      const at = (((y % SIZE) + SIZE) % SIZE) * SIZE + (((x % SIZE) + SIZE) % SIZE)
-      // Clamped here, so a step taken from it below starts from what was drawn.
-      under[at] = [ramp, Math.max(0, Math.min(7, Math.round(step)))]
-    })
-    const slipped = (x: number, y: number) => under[Math.max(0, y - SLIP) * SIZE + x]
-    const shade = (x: number, y: number, by: number) => {
-      const [ramp, step] = slipped(x, y)
-      put(x, y, ramp, step + by)
-    }
-
-    for (let y = 0; y < SIZE; y++) {
-      for (let x = 1; x < SIZE - 1; x++) shade(x, y, 0)
-      put(0, y, 'murk', 0)
-      put(SIZE - 1, y, 'murk', 0)
-      shade(1, y, -1)
-      shade(SIZE - 2, y, -1)
-    }
-    // Rows 36 to 46 are between knee and shoulder on a wall four units high.
-    for (let i = 0; i < 16; i++) {
-      const x = 16 + Math.floor(hash(i, 101) * 30)
-      const y = 36 + Math.floor(hash(i, 102) * 8)
-      const length = 2 + Math.floor(hash(i, 103) * 3)
-      for (let t = 0; t < length; t++) {
-        shade(x + t, y + (t >> 1), 1)
-        shade(x + t, y + (t >> 1) + 1, -1)
-      }
-    }
-  }
-
 const METAL = plating({ plate: 'steel', streak: 'rust', streakStep: 2 })
 const BRICK = brickwork({ face: 'brick', mortar: 'stone', growth: 'moss', growthStep: 2.6 })
-
-/** Where `KEY_COLOURS` sit on the `card` ink. */
-const RED = 0
-const BLUE = 1
-const YELLOW = 2
 
 /** Every texel from one function of where it is, as the small skins need. */
 const fill =
@@ -553,9 +510,6 @@ const SKINS: Record<string, Painter> = {
     return ['salt', 5 + edge + (grain(x * 2, y * 2) - 0.5) * 1.4]
   }),
   rope: fill((x, y) => ['slug', (x + y * 2) % 8 < 4 ? 6 : 3.5]),
-  cardred: keycard(RED),
-  cardblue: keycard(BLUE),
-  cardyellow: keycard(YELLOW),
   glass: fill((x, y, grain) => {
     const glint = x % 32 > 4 && x % 32 < 8
     // Salt fills the lower two thirds; the glass above it shows what is behind.
@@ -605,24 +559,6 @@ const SKINS: Record<string, Painter> = {
   }),
 }
 
-/** A white pass with a band in the card's colour, a photo and lines of print. */
-function keycard(colour: number): Painter {
-  return fill((x, y) => {
-    if (x < 3 || x > 60 || y < 3 || y > 60) return ['card', colour]
-    if (y < 22) {
-      const slot = y > 7 && y < 12 && x > 22 && x < 41
-      return slot ? ['grey', 1] : ['card', colour]
-    }
-    if (y > 28 && y < 46 && x > 8 && x < 27) {
-      const head = Math.hypot(x - 17.5, y - 35) < 4.5 || (y > 39 && Math.abs(x - 17.5) < 7)
-      return head ? ['slug', 3] : ['lamp', 5]
-    }
-    if (x > 32 && x < 56 && y > 30 && y < 44 && y % 6 < 2) return ['grey', 3]
-    if (x > 8 && x < 56 && y > 50 && y < 55) return x % 5 < 3 ? ['grey', 1] : ['salt', 6]
-    return ['salt', 6.4]
-  })
-}
-
 const PAINTERS: Record<string, Painter> = {
   brick: BRICK,
   greybrick: brickwork({ face: 'stone', mortar: 'grey', growth: 'rust', growthStep: 1.6 }),
@@ -644,9 +580,6 @@ const PAINTERS: Record<string, Painter> = {
 
 export const TEXTURE_KEYS: readonly string[] = Object.keys(PAINTERS)
 
-/** Ahead of a wall's key, asks for that wall as a secret's leaf. */
-export const SECRET = 'secret:'
-
 /** The texels of one texture as 0xRRGGBB, row by row. An unknown key is concrete. */
 export function paint(key: string): number[] {
   const texels = new Array<number>(SIZE * SIZE).fill(0)
@@ -655,9 +588,8 @@ export function paint(key: string): number[] {
     const at = (((y % SIZE) + SIZE) % SIZE) * SIZE + (((x % SIZE) + SIZE) % SIZE)
     texels[at] = colours[Math.max(0, Math.min(colours.length - 1, Math.round(step)))]
   }
-  const secret = key.startsWith(SECRET)
-  const painter = PAINTERS[secret ? key.slice(SECRET.length) : key] ?? concrete
-  ;(secret ? secretTell(painter) : painter)(put)
+  const painter = PAINTERS[key] ?? concrete
+  painter(put)
   return texels
 }
 

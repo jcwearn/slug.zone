@@ -9,7 +9,6 @@ import {
   type Pickup,
 } from './pickups.ts'
 import { ITEMS } from './definitions.ts'
-import e1m3 from '../world/levels/e1m3.ts'
 import { createHealth } from '../player/health.ts'
 import { createArsenal, tickArsenal, type Arsenal } from '../weapons/arsenal.ts'
 import { available, PERKS } from '../weapons/perks.ts'
@@ -28,7 +27,6 @@ import type { LevelSource } from '../world/types.ts'
 const target = (): Collector => ({
   health: createHealth(),
   arsenal: createArsenal(),
-  keys: new Set<string>(),
 })
 
 describe('collect', () => {
@@ -160,22 +158,6 @@ describe('collect', () => {
     expect(into.arsenal.current).toBe('saltshaker')
   })
 
-  it('files a keycard under its colour, not its item id', () => {
-    // The HUD pips look up 'red'; the level authors 'redkey'. If the item id
-    // leaked through, the pip would never light.
-    const into = target()
-    expect(collect(ITEMS.redkey, into).taken).toBe(true)
-    expect([...into.keys]).toEqual(['red'])
-    expect(into.keys.has('redkey')).toBe(false)
-  })
-
-  it('takes a keycard regardless of how full anything else is', () => {
-    const into = target()
-    into.health.hp = into.health.hpMax
-    into.arsenal.ammo.coarse = into.arsenal.ammoMax.coarse
-    expect(collect(ITEMS.bluekey, into).taken).toBe(true)
-  })
-
   it('names every item it hands over', () => {
     // A message of '' would render as an empty band rather than a notice.
     const into = target()
@@ -300,7 +282,6 @@ describe('the Sprinkler and its fine salt', () => {
   const collector = () => ({
     health: createHealth(),
     arsenal: createArsenal(),
-    keys: new Set<string>(),
   })
 
   it('arrives loaded with 40 and goes into the hand', () => {
@@ -327,7 +308,6 @@ describe('the Ice Melter and its brine', () => {
   const collector = () => ({
     health: createHealth(),
     arsenal: createArsenal(),
-    keys: new Set<string>(),
   })
 
   it('arrives loaded and goes into the hand', () => {
@@ -345,9 +325,5 @@ describe('the Ice Melter and its brine', () => {
     const into = collector()
     collect(ITEMS[item], into)
     expect(into.arsenal.ammo.brine).toBe(amount)
-  })
-
-  it('lies on The Brine Vats', () => {
-    expect(e1m3.entities).toContainEqual(expect.objectContaining({ item: 'icemelter' }))
   })
 })

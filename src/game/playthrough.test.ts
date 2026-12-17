@@ -3,9 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { mulberry32 } from './engine/math.ts'
 import type { Action } from './engine/input.ts'
 import { parseLevel } from './world/level.ts'
-import { LEVELS } from './world/levels/index.ts'
-import { generateLevelOne } from './rooms/generate.ts'
-import type { LevelSource } from './world/types.ts'
+import { CELLAR } from './world/cellar.fixture.ts'
 import { EYE_HEIGHT } from './player/controller.ts'
 import { damagePlayer } from './player/health.ts'
 import { type Arsenal, hasAmmoFor, selectWeapon, weaponOf } from './weapons/arsenal.ts'
@@ -14,62 +12,13 @@ import { WEAPONS } from './weapons/definitions.ts'
 import { ENEMIES } from './enemies/definitions.ts'
 import { burstChain, burstDamage, spawnEnemy, targetable, type Enemy } from './enemies/enemy.ts'
 import { activeDef } from './enemies/fsm.ts'
-import { createTester, GRINDER_REACH, LICK_NEAREST } from './sim/players.ts'
-import { arm, play as playOut, TIME_LIMIT } from './sim/run.ts'
-import { advance, buildSim, closeIn, createSim, facing, shoot } from './sim/world.ts'
+import { GRINDER_REACH, LICK_NEAREST } from './sim/players.ts'
+import { advance, buildSim, closeIn, facing, shoot } from './sim/world.ts'
 
 /**
- * Play each level to the exit, headlessly, through the real systems.
- *
- * Every other level check in this repo reasons about the GRID: flood fills,
- * adjacency, whether a cell is solid. This one moves a body through the level
- * with the real swept collision, opens the real doors, and lets the real
- * creatures hit back. The two are not the same question. A flood fill says the
- * exit is reachable; it cannot say a doorway is wide enough for a body with a
- * radius, that a corridor is not permanently corked by something standing in
- * it, or that a key can actually be walked to and picked up.
- *
- * It is also a difficulty measurement. A bot with perfect aim and no nerves is
- * not a player, and the damage it takes is a floor rather than an estimate --
- * but a floor that moves when a level is retuned is worth more than nothing.
- *
- * The bot is `sim/players.ts` and the world it plays in `sim/world.ts`, which
- * the playtest harness drives too.
+ * The weapon and creature duels: one player, one weapon, in an empty room.
+ * Whole runs of the generated levels are held by `sim/difficulty.*.test.ts`.
  */
-
-/** The seed every one-run figure comes from. */
-const BOT_SEED = 7
-/**
- * The runs a Salt Shaker start is judged over. A run turns on when the bot
- * happens to pick something up and plan again, so one seed says more about that
- * than about whether the level can be beaten.
- */
-const PISTOL_SEEDS = [BOT_SEED, 1, 2, 3, 4, 5, 6, 8]
-
-interface Report {
-  finished: boolean
-  seconds: number
-  kills: number
-  killsTotal: number
-  /** Health and armour lost over the run. */
-  damageTaken: number
-  died: boolean
-}
-
-/** `saltOnly` is the pistol start a player gets after dying. */
-function play(source: LevelSource, { saltOnly = false, seed = BOT_SEED } = {}): Report {
-  const world = createSim(parseLevel(source), seed)
-  arm(world, saltOnly)
-  const end = playOut(world, createTester('bot'), TIME_LIMIT)
-  return {
-    finished: end === 'exit',
-    seconds: world.t,
-    kills: world.session.kills,
-    killsTotal: world.session.killsTotal,
-    damageTaken: world.damageTaken,
-    died: end === 'died',
-  }
-}
 
 /** Grid units between neighbours in a pack. */
 const PACK_SPACING = 1.2
@@ -119,7 +68,7 @@ function duel(
   } = {},
 ) {
   const arena = parseLevel({
-    ...LEVELS[0],
+    ...CELLAR,
     grid: Array.from({ length: 19 }, (_, z) =>
       z === 0 || z === 18 ? '#'.repeat(19) : '#' + '.'.repeat(17) + '#',
     ),
@@ -494,116 +443,5 @@ describe('the Salt Lick against the Matriarch', () => {
       expect(fight.seconds, `seed ${seed}`).toBeLessThan(75)
       expect(fight.sawSecondPhase, `seed ${seed}`).toBe(true)
     }
-  })
-})
-
-describe('a headless playthrough', () => {
-  // Level one in play is generated from the run's seed; the hand-built first
-  // level is no longer played, so a floor stands in for it.
-  const floors: { id: string; source: LevelSource }[] = [
-    { id: 'e1m1 generated', source: generateLevelOne(BOT_SEED).source },
-    ...LEVELS.slice(1).map((source) => ({ id: source.id, source })),
-  ]
-  const played = floors.map(({ id, source }) => [id, play(source)] as const)
-  const shakerOnly = floors.map(
-    ({ id, source }) =>
-      [id, PISTOL_SEEDS.map((seed) => play(source, { saltOnly: true, seed }))] as const,
-  )
-
-  // Set PLAY_OUT to a path to dump what the bot did. This is the instrument a
-  // level gets tuned against -- E1M3 was moved three times on the strength of
-  // it -- and it is quiet unless asked, so it costs a normal run nothing.
-  if (process.env.PLAY_OUT) {
-    appendFileSync(
-      process.env.PLAY_OUT,
-      [...played, ...shakerOnly.map(([id, runs]) => [`${id}/shaker-only`, runs[0]] as const)]
-        .map(
-          ([id, r]) =>
-            `${id}: finished=${r.finished} died=${r.died} t=${r.seconds.toFixed(1)}s kills=${r.kills}/${r.killsTotal} damage=${r.damageTaken.toFixed(0)}`,
-        )
-        .join('\n') + '\n',
-    )
-  }
-
-  it.each(played)('%s can be walked from the spawn to the exit', (_id, report) => {
-    // Not a flood fill. A body with a radius, moving under the real swept
-    // collision, through doors it has to find the keys for.
-    expect(report.finished, `bot stalled after ${report.seconds.toFixed(0)}s`).toBe(true)
-  })
-
-  it.each(shakerOnly)('%s can be finished alive with the Salt Shaker alone', (_id, runs) => {
-    // Dying restarts a level with nothing but the Shaker, so a level that
-    // needs more than that is unwinnable for anyone who died on it.
-    expect(
-      runs.some((run) => run.finished && !run.died),
-      'no run got out alive',
-    ).toBe(true)
-  })
-
-  it.each(played)('%s does not trap the player behind its own creatures', (_id, report) => {
-    // The player is BLOCKED by creatures rather than pushing through them, so
-    // something standing in a one-cell corridor is a cork. The bot shoots what
-    // it can see, so reaching the exit at all is the proof.
-    expect(report.died).toBe(false)
-  })
-
-  it.each(played)('%s lets its creatures actually be killed', (_id, report) => {
-    // This is the regression test for a bug the bot found on its first run.
-    // `step` clears `justDied` at the top of every tick, and the loop read it
-    // AFTER stepping -- while the player's shots land earlier in the same tick.
-    // Every creature the player shot therefore died unobserved: the kill
-    // counter never left zero, the intermission always read KILLS 0%, and no
-    // Slimebloat ever burst. Nothing had been played since G5, so nothing had
-    // noticed.
-    expect(report.kills, 'nothing died, or nothing noticed').toBeGreaterThan(0)
-  })
-
-  it.each(played)('%s costs a bot with perfect aim something to cross', (_id, report) => {
-    // The floor under "is this level a fight". A bot that never turns, never
-    // panics and never misses should still not walk it untouched -- if it can,
-    // no human is going to find it dangerous either.
-    expect(report.damageTaken, 'a bot crossed this level without being hit').toBeGreaterThan(0)
-  })
-
-  it('gets harder as the episode goes on', () => {
-    // The only difficulty measurement there is, and a weak one -- it is the
-    // cost to a bot rather than to a person. It is held anyway because the
-    // direction is not in question even if the numbers are: a level later in
-    // the episode that costs LESS than an earlier one is either mis-ordered or
-    // under-populated, and both are worth being told about.
-    //
-    // Compared against the first level rather than pairwise, so reordering two
-    // levels of similar weight does not fail it for no reason.
-    const first = played[0][1].damageTaken
-    const last = played[played.length - 1][1].damageTaken
-    expect(last, 'the episode does not escalate').toBeGreaterThan(first)
-  })
-})
-
-const ROLLS = Array.from({ length: 16 }, (_, i) => i + 1)
-const SALT_STARTS = Array.from({ length: 40 }, (_, i) => i + 1)
-/** Pistol starts in forty the route bot failed on the generated level one when it was first measured. */
-const SALT_FAILURES = 0
-
-// A player carrying weapons in finishes every generated floor, and dying
-// leaves the first level no harder to beat from the Shaker than it was.
-describe('the generated level one', () => {
-  const failed = (seeds: number[], saltOnly: boolean) =>
-    seeds
-      .map((seed) => ({ seed, ...play(generateLevelOne(seed).source, { saltOnly, seed }) }))
-      .filter((run) => !run.finished || run.died)
-      .map((run) => run.seed)
-
-  // Played while the file loads, like the runs above: fifty-odd whole levels do
-  // not fit a single test's time limit on a busy machine.
-  const rolls = failed(ROLLS, false)
-  const seeds = failed(SALT_STARTS, true)
-
-  it('is finished on every roll', () => {
-    expect(rolls, 'seeds the bot did not get out of').toEqual([])
-  })
-
-  it('fails no more Salt Shaker starts than it did when measured', () => {
-    expect(seeds.length, `failed seeds ${seeds.join(' ')}`).toBeLessThanOrEqual(SALT_FAILURES)
   })
 })
