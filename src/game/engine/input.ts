@@ -16,6 +16,8 @@ export type Action =
   | 'back'
   | 'left'
   | 'right'
+  | 'turnLeft'
+  | 'turnRight'
   | 'use'
   | 'fire'
   | 'run'
@@ -49,6 +51,8 @@ const BINDINGS: Record<string, Action> = {
   ArrowDown: 'back',
   KeyA: 'left',
   KeyD: 'right',
+  ArrowLeft: 'turnLeft',
+  ArrowRight: 'turnRight',
   KeyE: 'use',
   Space: 'use',
   KeyF: 'melee',
@@ -86,8 +90,25 @@ const STEPS: Record<string, { across: number; down: number }> = {
   ArrowRight: RIGHT,
 }
 
+/** Radians a second the arrow keys turn the view. */
+export const TURN_RATE = 2.2
+
+/**
+ * Wheel pixels that make one weapon step, and the quiet after which the next
+ * gesture starts. A trackpad flick sends dozens of events, decaying over most
+ * of a second with gaps of about 16 ms, so it stays one gesture; a notched
+ * wheel's click sends one event of 100 or so and is one gesture each.
+ */
+export const WHEEL_STEP = 40
+export const WHEEL_GAP_MS = 80
+
 export class Input {
+  /** Actions held, and by which physical keys: letting go of W must not stop Up. */
   private readonly held = new Set<Action>()
+  private readonly keysFor = new Map<Action, Set<string>>()
+  private wheelSum = 0
+  private wheelSpent = false
+  private lastWheelAt = -Infinity
   /** Mouse movement accumulated since the last consume(), in radians. */
   private yawDelta = 0
   private pitchDelta = 0
@@ -132,6 +153,7 @@ export class Input {
     window.addEventListener('mousedown', this.onMouseDown)
     window.addEventListener('mouseup', this.onMouseUp)
     window.addEventListener('wheel', this.onWheel, { passive: true })
+    window.addEventListener('contextmenu', this.onContextMenu)
   }
 
   get isEngaged() {
@@ -152,6 +174,12 @@ export class Input {
    */
   releaseFire(): void {
     this.held.delete('fire')
+  }
+
+  /** Turn the view by the arrow keys held for `dt` seconds; the next `consumeLook` returns it. */
+  applyTurn(dt: number): void {
+    const turn = (this.held.has('turnLeft') ? 1 : 0) - (this.held.has('turnRight') ? 1 : 0)
+    this.yawDelta += turn * TURN_RATE * dt
   }
 
   /** Returns look deltas accumulated since the last call, and resets them. */
@@ -260,10 +288,30 @@ export class Input {
 
   private onWheel = (e: WheelEvent) => {
     if (!this.engaged) return
-    this.wheelDelta += e.deltaY > 0 ? 1 : -1
+    // Sideways scrolling is a trackpad's other axis, not a weapon change.
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1
+    if (e.timeStamp - this.lastWheelAt > WHEEL_GAP_MS) {
+      this.wheelSum = 0
+      this.wheelSpent = false
+    }
+    this.lastWheelAt = e.timeStamp
+    if (this.wheelSpent) return
+    this.wheelSum += e.deltaY * unit
+    if (Math.abs(this.wheelSum) >= WHEEL_STEP) {
+      this.wheelDelta += this.wheelSum > 0 ? 1 : -1
+      this.wheelSpent = true
+    }
+  }
+
+  /** In play the right button is not for the browser's menu. */
+  private onContextMenu = (e: Event) => {
+    if (this.engaged) e.preventDefault()
   }
 
   private onKeyDown = (e: KeyboardEvent) => {
+    // Cmd and Ctrl chords are the browser's (find, print, zoom), never the game's.
+    if (e.metaKey || e.ctrlKey) return
     // Digit1..Digit9 select a weapon slot. Queued rather than held, because a
     // tap between two frames must not be lost.
     const digit = /^Digit([1-9])$/.exec(e.code)
@@ -302,12 +350,22 @@ export class Input {
       if (action === 'confirm') this.confirmPressed = true
       if (action === 'screenshot') this.screenshotPressed = true
     }
-    this.held.add(action)
+    this.hold(action, e.code)
   }
 
   private onKeyUp = (e: KeyboardEvent) => {
     const action = BINDINGS[e.code]
-    if (action) this.held.delete(action)
+    if (!action) return
+    const keys = this.keysFor.get(action)
+    keys?.delete(e.code)
+    if (!keys || keys.size === 0) this.held.delete(action)
+  }
+
+  private hold(action: Action, code: string): void {
+    this.held.add(action)
+    let keys = this.keysFor.get(action)
+    if (!keys) this.keysFor.set(action, (keys = new Set()))
+    keys.add(code)
   }
 
   /**
@@ -316,9 +374,10 @@ export class Input {
    * player returns to a character walking into a wall on their own.
    */
   private onBlur = () => {
-    this.held.clear()
+    this.releaseAll()
     this.slotQueue.length = 0
     this.wheelDelta = 0
+    this.wheelSum = 0
     this.usePressed = false
     this.meleePressed = false
     this.mutePressed = false
@@ -328,6 +387,11 @@ export class Input {
     this.clearSteps()
     this.screenshotPressed = false
     this.volumeDelta = 0
+  }
+
+  private releaseAll(): void {
+    this.held.clear()
+    this.keysFor.clear()
   }
 
   private onMouseDown = () => {
@@ -360,7 +424,7 @@ export class Input {
     // merely wanted to know when input started.
     this.engaged = nowEngaged
     if (!nowEngaged) {
-      this.held.clear()
+      this.releaseAll()
       this.usePressed = false
       this.meleePressed = false
       this.mutePressed = false
@@ -396,6 +460,7 @@ export class Input {
     window.removeEventListener('mousedown', this.onMouseDown)
     window.removeEventListener('mouseup', this.onMouseUp)
     window.removeEventListener('wheel', this.onWheel)
+    window.removeEventListener('contextmenu', this.onContextMenu)
   }
 }
 

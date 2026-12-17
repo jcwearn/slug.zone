@@ -14,7 +14,7 @@ import { summaryLines, type RunSummary } from '../run.ts'
  * type has the world's pixels.
  */
 
-export type Gate = 'title' | 'death' | 'win'
+export type Gate = 'title' | 'death' | 'win' | 'loading'
 
 const WIDTH = 320
 const HEIGHT = 200
@@ -31,6 +31,7 @@ export const TITLE_KEYS = [
 ]
 /** Under the keys while developer mode is on, and nowhere while it is off. */
 export const DEVELOPER_KEYS = 'DEVELOPER MODE · TAB MENU · P SCREENSHOT'
+export const LOADING_WORD = 'LOADING'
 export const DEATH_WORDS = ['YOU HAVE BEEN', 'SALTED']
 export const DEATH_PROMPT = 'CLICK TO START A NEW RUN'
 export const WIN_WORDS = ['EVERY SLUG', 'SALTED']
@@ -90,16 +91,27 @@ export class GateScreen {
     const lit = this.still || this.clock % (BLINK * 2) < BLINK
     const lines = summary ? summaryLines(summary) : []
     const signature =
-      gate === 'title'
-        ? `title|${lit}|${developer}`
-        : [gate, summary?.cause ?? '', ...lines].join('|')
+      gate === 'loading'
+        ? 'loading'
+        : gate === 'title'
+          ? `title|${lit}|${developer}`
+          : [gate, summary?.cause ?? '', ...lines].join('|')
     if (signature === this.signature) return
     this.signature = signature
 
     this.quad.ctx.clearRect(0, 0, WIDTH, HEIGHT)
-    if (gate === 'title') this.drawTitle(lit, developer)
+    if (gate === 'loading') this.drawLoading()
+    else if (gate === 'title') this.drawTitle(lit, developer)
     else this.drawEnd(gate, lines, causeLine(summary?.cause ?? null))
     this.quad.texture.needsUpdate = true
+  }
+
+  /** Opaque: it is up for the frame before a level builds, which can take most of a second. */
+  private drawLoading(): void {
+    const ctx = this.quad.ctx
+    ctx.fillStyle = '#000'
+    ctx.fillRect(0, 0, WIDTH, HEIGHT)
+    centred(ctx, LOADING_WORD, MIDDLE, 92, css(RAMPS.lime[4]), 2)
   }
 
   private drawTitle(lit: boolean, developer: boolean): void {

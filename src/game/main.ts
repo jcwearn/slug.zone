@@ -693,7 +693,19 @@ function newRun(): void {
   // God mode is the developer's switch, not the run's.
   Object.assign(health, createHealth(), { god: health.god })
   Object.assign(arsenal, createArsenal())
-  loadLevel(levelFor(run, 0))
+  loadAfterDraw(() => loadLevel(levelFor(run, 0)))
+}
+
+/**
+ * Building a level blocks the thread for up to most of a second, so the
+ * frame saying LOADING has to be drawn first: `pendingLoad` runs on the first
+ * tick after a render that showed it (a frame can run several ticks).
+ */
+let pendingLoad: (() => void) | null = null
+let loadDrawn = false
+function loadAfterDraw(build: () => void): void {
+  pendingLoad = build
+  loadDrawn = false
 }
 
 /**
@@ -712,7 +724,7 @@ function newRun(): void {
 function advance(next: Look): void {
   bankLevel(run, session)
   carryInto(health, arsenal)
-  loadLevel(levelFor(run, levelIndex(next.id)))
+  loadAfterDraw(() => loadLevel(levelFor(run, levelIndex(next.id))))
 }
 
 /**
@@ -1042,7 +1054,7 @@ function landLicks(dt: number): void {
     blockRenderer.explode(at, radius * world.s * 0.4)
     // Debris in every direction, since there is no surface to scatter it off.
     tracers.emitImpact(at.x, at.y, at.z, 0, 0, rng, weapon.grain, 48)
-    shakeFeel(feel, 1 - Math.hypot(x - player.x, z - player.z) / BLAST_FELT)
+    shakeFeel(feel, 1 - Math.hypot(x - player.x, z - player.z) / BLAST_FELT, stillQuery.matches)
     playBoom(rng())
   }
 }
@@ -1145,6 +1157,15 @@ document.addEventListener('pointerlockchange', () => {
 
 new Loop({
   update(dt) {
+    if (pendingLoad) {
+      screen.showGate('loading', dt)
+      if (loadDrawn) {
+        const build = pendingLoad
+        pendingLoad = null
+        build()
+      }
+      return
+    }
     // Death stays up over a released mouse: it is what the next click answers.
     const gate = health.dead ? 'death' : won ? 'win' : input.isEngaged ? null : 'title'
     screen.showGate(
@@ -1286,6 +1307,7 @@ new Loop({
       z: e.z,
       radius: e.def.radius,
     }))
+    input.applyTurn(dt)
     updatePlayer(player, world.level, input, dt, blockers)
     const moving = Math.hypot(player.x - before.x, player.z - before.z) > 1e-5
 
@@ -1358,7 +1380,9 @@ new Loop({
         if (room === 'enter') handleRooms(enterRoom(world.rooms!, roomsContext(), target!))
         playDoor()
       } else if (result.outcome === 'gated') {
-        say('CLEAR THE ROOM', 'locked')
+        // The line under the crosshair already says it for a door; only a
+        // hidden wall, which has no hint, needs the notice.
+        if (wall === 'wait') say('CLEAR THE ROOM', 'locked')
         playLocked()
       } else if (result.outcome === 'sealed') {
         // No notice: the line under the crosshair is already saying why.
@@ -1391,7 +1415,7 @@ new Loop({
         else if (result.def!.droplet) spray(result.def!, result.angles!)
         else resolveVolley(result.def!, result.angles!)
         viewmodel.onFire(result.def!)
-        kickFeel(feel, result.def!)
+        kickFeel(feel, result.def!, stillQuery.matches)
         snarlTimer = 0.35
         if (result.def!.id === 'grinder') playGrinderBlast(rng())
         else if (result.def!.id === 'sprinkler') playSprinklerTick(rng())
@@ -1648,6 +1672,7 @@ new Loop({
     lantern.position.copy(view.camera.position)
     world.slime.sync(view.renderer)
     view.render(viewmodel, screen)
+    if (pendingLoad) loadDrawn = true
     // In the same task as the draw, which is what a screenshot needs.
     developerKeys()
   },

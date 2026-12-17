@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Input, moveVector, type Action } from './input.ts'
+import { Input, moveVector, TURN_RATE, WHEEL_GAP_MS, type Action } from './input.ts'
 
 const holding =
   (...down: Action[]) =>
@@ -91,14 +91,6 @@ describe('the keys on a menu and the perk cards', () => {
     expect(input.consumeSteps().down).toBe(1)
   })
 
-  it('leaves the left and right arrows doing nothing in play', () => {
-    const { input, down } = keyboard()
-    down('ArrowLeft')
-    down('ArrowRight')
-    expect(input.isDown('left')).toBe(false)
-    expect(input.isDown('right')).toBe(false)
-  })
-
   it('confirms once for each press of Enter, however long it is held', () => {
     const { input, down, repeat } = keyboard()
     down('Enter')
@@ -106,5 +98,150 @@ describe('the keys on a menu and the perk cards', () => {
     expect(input.consumeConfirm()).toBe(true)
     repeat('Enter')
     expect(input.consumeConfirm()).toBe(false)
+  })
+})
+
+/**
+ * SLZ-103's faults 1 to 5, found in the real game: a flick changed weapon
+ * several times, releasing one of two keys for an action stopped it, the left
+ * and right arrows did nothing, Cmd and Ctrl chords were cancelled and the
+ * right button opened the browser's menu.
+ */
+describe('the browser input faults', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  const canvas = {} as HTMLCanvasElement
+  const engaged = () => {
+    const window = new EventTarget()
+    const document = Object.assign(new EventTarget(), { pointerLockElement: canvas as unknown })
+    vi.stubGlobal('window', window)
+    vi.stubGlobal('document', document)
+    const input = new Input(canvas)
+    document.dispatchEvent(new Event('pointerlockchange'))
+    const key = (type: string, code: string, extra: object = {}) => {
+      const e = Object.assign(new Event(type, { cancelable: true }), {
+        code,
+        repeat: false,
+        ...extra,
+      })
+      window.dispatchEvent(e)
+      return e
+    }
+    const wheel = (deltaY: number, timeStamp: number, deltaX = 0, deltaMode = 0) =>
+      window.dispatchEvent(
+        Object.defineProperty(
+          Object.assign(new Event('wheel'), { deltaX, deltaY, deltaMode }),
+          'timeStamp',
+          { value: timeStamp },
+        ),
+      )
+    return { input, window, key, wheel }
+  }
+
+  it('takes one weapon step for a whole trackpad flick', () => {
+    const { input, wheel } = engaged()
+    // A flick: 60 events 16 ms apart, easing off from 30 to 1 pixel.
+    for (let i = 0; i < 60; i++) wheel(Math.max(1, 30 - i), 1000 + i * 16)
+    expect(input.consumeWheel()).toBe(1)
+  })
+
+  it('takes a step for the next flick, in whichever direction it goes', () => {
+    const { input, wheel } = engaged()
+    for (let i = 0; i < 10; i++) wheel(20, 1000 + i * 16)
+    expect(input.consumeWheel()).toBe(1)
+    const later = 1000 + 10 * 16 + WHEEL_GAP_MS + 20
+    for (let i = 0; i < 10; i++) wheel(-20, later + i * 16)
+    expect(input.consumeWheel()).toBe(-1)
+  })
+
+  it('takes one step for each click of a notched wheel', () => {
+    const { input, wheel } = engaged()
+    wheel(100, 1000)
+    wheel(100, 1300)
+    wheel(-100, 1600)
+    expect(input.consumeWheel()).toBe(1)
+  })
+
+  it('reads a line-mode wheel in lines', () => {
+    const { input, wheel } = engaged()
+    wheel(3, 1000, 0, 1)
+    expect(input.consumeWheel()).toBe(1)
+  })
+
+  it('changes nothing for sideways scrolling', () => {
+    const { input, wheel } = engaged()
+    for (let i = 0; i < 20; i++) wheel(3, 1000 + i * 16, 60)
+    expect(input.consumeWheel()).toBe(0)
+  })
+
+  it('keeps moving when one of W and Up is let go while the other is held', () => {
+    const { input, key } = engaged()
+    key('keydown', 'KeyW')
+    key('keydown', 'ArrowUp')
+    key('keyup', 'KeyW')
+    expect(input.isDown('forward')).toBe(true)
+    key('keyup', 'ArrowUp')
+    expect(input.isDown('forward')).toBe(false)
+  })
+
+  it('stops when the only key is let go', () => {
+    const { input, key } = engaged()
+    key('keydown', 'KeyW')
+    key('keyup', 'KeyW')
+    expect(input.isDown('forward')).toBe(false)
+  })
+
+  it('turns left with the left arrow and right with the right', () => {
+    const { input, key } = engaged()
+    key('keydown', 'ArrowLeft')
+    input.applyTurn(0.5)
+    expect(input.consumeLook().yaw).toBeCloseTo(TURN_RATE * 0.5, 9)
+    key('keyup', 'ArrowLeft')
+    key('keydown', 'ArrowRight')
+    input.applyTurn(0.5)
+    expect(input.consumeLook().yaw).toBeCloseTo(-TURN_RATE * 0.5, 9)
+    key('keyup', 'ArrowRight')
+    input.applyTurn(0.5)
+    expect(input.consumeLook().yaw).toBe(0)
+  })
+
+  it.each([
+    ['KeyF', 'metaKey'],
+    ['KeyP', 'ctrlKey'],
+    ['Equal', 'metaKey'],
+    ['Minus', 'ctrlKey'],
+    ['Digit1', 'metaKey'],
+  ])('leaves %s with %s to the browser', (code, modifier) => {
+    const { input, key } = engaged()
+    const e = key('keydown', code, { [modifier]: true })
+    expect(e.defaultPrevented).toBe(false)
+    expect(input.consumeMelee()).toBe(false)
+    expect(input.consumeVolume()).toBe(0)
+    expect(input.consumeSlots()).toEqual([])
+    expect(input.consumeScreenshot()).toBe(false)
+  })
+
+  it('still takes the key without a modifier', () => {
+    const { key, input } = engaged()
+    expect(key('keydown', 'KeyF').defaultPrevented).toBe(true)
+    expect(input.consumeMelee()).toBe(true)
+  })
+
+  it('does not open the browser menu on a right click in play', () => {
+    const { window } = engaged()
+    const e = Object.assign(new Event('contextmenu', { cancelable: true }))
+    window.dispatchEvent(e)
+    expect(e.defaultPrevented).toBe(true)
+  })
+
+  it('leaves the right click alone before play begins', () => {
+    const window = new EventTarget()
+    vi.stubGlobal('window', window)
+    vi.stubGlobal('document', Object.assign(new EventTarget(), { pointerLockElement: null }))
+    const input = new Input(canvas)
+    expect(input.isEngaged).toBe(false)
+    const e = new Event('contextmenu', { cancelable: true })
+    window.dispatchEvent(e)
+    expect(e.defaultPrevented).toBe(false)
   })
 })
