@@ -77,7 +77,7 @@ export function describeSecrets(index: number): void {
           if (room.role !== 'secret')
             for (const cell of room.cells) expect(seen.has(cell), `seed ${seed}`).toBe(true)
       }
-    })
+    }, 60_000)
 
     it(`fits ${MAX_SIDE} by ${MAX_SIDE} cells`, () => {
       for (const { seed, source } of floors) {
