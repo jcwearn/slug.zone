@@ -5,21 +5,21 @@ import { MOST_FADES, toward, type Fade } from '../ui/faint.ts'
 
 /**
  * The hybrid look: real 3D geometry, rendered at 320x200, then blitted to the
- * canvas at a whole-number scale with nearest-neighbour filtering.
+ * canvas, filling the window's height, with nearest-neighbour filtering.
  *
  * Rendering small and scaling up is the entire effect. Doing it the other way
  * -- rendering at native resolution and shrinking the textures -- gives you
  * crisp polygon edges with blurry surfaces, which reads as "low quality
  * modern" rather than "1994". Chunky *edges* are what sell it.
  *
- * Three details matter and all three are easy to lose:
+ * Three details matter and all are easy to lose:
  *
- *  - setPixelRatio(1). Left at devicePixelRatio, a retina display renders the
- *    blit quad at 2x and every pixel gets resampled, undoing the whole thing.
+ *  - setPixelRatio(1) with the buffer sized in device pixels by fitViewport.
+ *    Sizing it in CSS pixels leaves the browser to stretch it, and that
+ *    stretch is smoothed.
  *  - NearestFilter on both min and mag of the render target.
- *  - An INTEGER upscale. 2.5x makes some source pixels two screen pixels wide
- *    and others three, which shimmers horribly when you turn. Better to
- *    letterbox a few dozen pixels of black than to ship a non-integer scale.
+ *  - No smoothing anywhere. The scale is not a whole number any more, so a
+ *    few source pixels are a device pixel wider than the rest; see fitViewport.
  */
 
 export const RT_WIDTH = 320
@@ -50,7 +50,7 @@ export class RetroRenderer {
 
   constructor(readonly canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false })
-    // Not devicePixelRatio. See the note above -- this is load-bearing.
+    // Load-bearing: see the note above.
     this.renderer.setPixelRatio(1)
 
     // Half float because these levels are dark: 8 linear bits leave only a
@@ -81,8 +81,8 @@ export class RetroRenderer {
       depthBuffer: true,
     })
 
-    // 200/320 is 5:8, but the source is displayed at the canvas's aspect, so
-    // the camera uses the RT's own ratio and the letterboxing handles the rest.
+    // The canvas is 8:5 like the RT, but not when the window is narrower, where
+    // the picture is fitted by width and the camera keeps the RT's own ratio.
     this.camera = new THREE.PerspectiveCamera(CAMERA_FOV, RT_WIDTH / RT_HEIGHT, 0.1, 200)
 
     this.blitScene.add(
@@ -105,12 +105,17 @@ export class RetroRenderer {
   }
 
   resize = () => {
-    const { width, height, marginTop } = fitViewport(window.innerWidth, window.innerHeight)
+    const { pixelWidth, pixelHeight, width, height, marginTop } = fitViewport(
+      window.innerWidth,
+      window.innerHeight,
+      window.devicePixelRatio,
+    )
 
     this.canvas.style.width = `${width}px`
     this.canvas.style.height = `${height}px`
     this.canvas.style.marginTop = `${marginTop}px`
-    this.renderer.setSize(width, height, false)
+    // The drawing buffer is the device-pixel size, at pixel ratio 1.
+    this.renderer.setSize(pixelWidth, pixelHeight, false)
   }
 
   /**
@@ -192,20 +197,46 @@ export class RetroRenderer {
 }
 
 /**
- * Largest whole-number multiple of the render target that fits in the window,
- * plus the top margin that centres it. Pure, so the letterboxing is a unit
- * test rather than something you check by dragging a window around.
+ * The size of the picture in a window, in device pixels, and the CSS size and
+ * top margin that put it on exactly those pixels.
  *
- * Scale never drops below 1: on a viewport smaller than 320x200 we overflow
- * rather than render a fractional image, because a 0.5x scale resamples every
- * pixel and destroys the effect the whole renderer exists to produce.
+ * The picture fills the window's height (or its width, when the window is
+ * narrower than 8:5) at any scale, whole or not, and the blit samples with
+ * nearest-neighbour. At a fractional scale some source pixels are one device
+ * pixel wider than their neighbours; that is the price of covering 80% of the
+ * window rather than 55%, and a sharp-bilinear blend that hid it was tried and
+ * darkened the picture's edges. The canvas is sized in device pixels, never CSS
+ * pixels, so the browser does no resampling of its own on top.
+ *
+ * Scale never drops below 1 device pixel: a window smaller than 320x200
+ * overflows rather than shrinking the picture below its own resolution.
  */
 export function fitViewport(
   windowWidth: number,
   windowHeight: number,
-): { scale: number; width: number; height: number; marginTop: number } {
-  const scale = Math.max(1, Math.floor(Math.min(windowWidth / RT_WIDTH, windowHeight / RT_HEIGHT)))
-  const width = RT_WIDTH * scale
-  const height = RT_HEIGHT * scale
-  return { scale, width, height, marginTop: Math.max(0, (windowHeight - height) / 2) }
+  pixelRatio = 1,
+): {
+  scale: number
+  pixelWidth: number
+  pixelHeight: number
+  width: number
+  height: number
+  marginTop: number
+} {
+  const dpr = pixelRatio > 0 ? pixelRatio : 1
+  const scale = Math.max(
+    1,
+    Math.min((windowWidth * dpr) / RT_WIDTH, (windowHeight * dpr) / RT_HEIGHT),
+  )
+  const pixelWidth = Math.round(RT_WIDTH * scale)
+  const pixelHeight = Math.round(RT_HEIGHT * scale)
+  const height = pixelHeight / dpr
+  return {
+    scale,
+    pixelWidth,
+    pixelHeight,
+    width: pixelWidth / dpr,
+    height,
+    marginTop: Math.max(0, (windowHeight - height) / 2),
+  }
 }
