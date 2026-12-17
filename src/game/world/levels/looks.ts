@@ -1,0 +1,115 @@
+/**
+ * What makes each of the five levels itself: its name, song, surfaces, how
+ * hard it is stocked and with what. The layout is drawn from the run's seed;
+ * everything here is the same on every run.
+ *
+ * Position in `LOOKS` IS the progression, as it was for the hand-built levels
+ * these replace. The ids stay `e1m1` to `e1m5` because `world/themes.ts`, the
+ * lamps and the decor key their painting on them.
+ */
+
+export interface Look {
+  id: string
+  name: string
+  music: string
+  cellSize: number
+  wallHeight: number
+  floorTex: string
+  ceilingTex: string
+  /** THREE.Fog density hint; higher is thicker. */
+  fog: number
+  /** Par time in milliseconds. */
+  par: number
+  /** What `%` is on this level: vats, pipes and pillars. */
+  second: string
+  /**
+   * What a room's strength budget is on the way, before the double and side
+   * room extras and the scale. The lab's levels one to five were 5, 7, 8, 9, 10.
+   */
+  budget: number
+  /** How likely each creature type is to be drawn for a room, by weight. */
+  kinds: Record<string, number>
+  /** Places of floor the layout fills, which sets how many rooms there are. */
+  slots: number
+  /** The creature that holds the last room; the way out stays shut until it dies. */
+  boss?: string
+}
+
+export const LOOKS: readonly Look[] = [
+  {
+    id: 'e1m1',
+    name: 'The Damp Cellar',
+    music: 'cellar',
+    cellSize: 4,
+    wallHeight: 4,
+    floorTex: 'damp',
+    ceilingTex: 'concrete',
+    fog: 0.06,
+    par: 150_000,
+    second: 'metal',
+    budget: 6,
+    kinds: { grub: 6, spitter: 3, slimebloat: 2, brute: 0.6 },
+    slots: 7,
+  },
+  {
+    id: 'e1m2',
+    name: 'The Sorting Floor',
+    music: 'sorting',
+    cellSize: 4,
+    wallHeight: 4,
+    floorTex: 'concrete',
+    ceilingTex: 'metal',
+    fog: 0.045,
+    par: 170_000,
+    second: 'slime',
+    budget: 8,
+    kinds: { grub: 6, spitter: 3, slimebloat: 2, shellback: 1.5, brute: 0.6 },
+    slots: 7,
+  },
+  {
+    id: 'e1m3',
+    name: 'The Brine Vats',
+    music: 'brine',
+    cellSize: 4,
+    wallHeight: 4,
+    floorTex: 'damp',
+    ceilingTex: 'concrete',
+    fog: 0.038,
+    par: 210_000,
+    second: 'slime',
+    budget: 8,
+    kinds: { grub: 5, spitter: 3, slimebloat: 3, shellback: 2, brute: 0.8 },
+    slots: 8,
+  },
+  {
+    id: 'e1m4',
+    name: 'The Cold Store',
+    music: 'cold',
+    cellSize: 4,
+    wallHeight: 4,
+    floorTex: 'concrete',
+    ceilingTex: 'concrete',
+    fog: 0.04,
+    par: 240_000,
+    second: 'metal',
+    budget: 8.5,
+    kinds: { grub: 5, spitter: 3, slimebloat: 2.5, shellback: 2, brute: 1 },
+    slots: 8,
+  },
+  {
+    id: 'e1m5',
+    name: 'The Nest',
+    music: 'nest',
+    cellSize: 4,
+    wallHeight: 4,
+    floorTex: 'damp',
+    ceilingTex: 'metal',
+    fog: 0.035,
+    par: 270_000,
+    second: 'metal',
+    budget: 6.5,
+    kinds: { grub: 5, spitter: 3, slimebloat: 2.5, shellback: 2, brute: 1.2 },
+    slots: 9,
+    boss: 'matriarch',
+  },
+]

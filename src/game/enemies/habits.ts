@@ -587,7 +587,7 @@ export function restRoutine(stroll: Stroll): void {
 export function isDoorway(level: Level, x: number, z: number): boolean {
   const door = (dx: number, dz: number) => {
     const cell = cellAt(level, x + dx, z + dz)
-    return Boolean(cell?.door ?? cell?.secretWall)
+    return Boolean(cell?.door)
   }
   if (door(0, 0) || NEIGHBOURS.some(([dx, dz]) => door(dx, dz))) return true
   return (

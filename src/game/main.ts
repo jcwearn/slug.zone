@@ -32,6 +32,7 @@ import {
 import { barFill, newHold, stepHold } from './rooms/crateuse.ts'
 import { lightWorld } from './world/lighting.ts'
 import { LEVELS, levelIndex } from './world/levels/index.ts'
+import type { Look } from './world/levels/looks.ts'
 import { carryInto, onward, outroFor, type Onward } from './campaign.ts'
 import type { LevelSource } from './world/types.ts'
 import { sprintLift, sprintRoll } from './player/sprint.ts'
@@ -45,7 +46,6 @@ import { collect, pickupsTouching } from './pickups/pickups.ts'
 import { CHEST_HOVER, posePickup } from './pickups/render.ts'
 import { tickDoors, tryOpen, unseal, useHint, useTarget } from './world/doors.ts'
 import { revealFrom } from './world/explored.ts'
-import { Reveal } from './world/reveal.ts'
 import { atExit, createSession, finishLevel, tickRun } from './session.ts'
 import {
   createChoice,
@@ -149,7 +149,6 @@ import {
   playSwitch,
   playReadyClick,
   playPickup,
-  playKeyPickup,
   playDoor,
   playLocked,
   playSecret,
@@ -182,9 +181,6 @@ const lantern = lightWorld(view.scene)
 
 const tracers = new Tracers()
 view.scene.add(tracers.mesh)
-
-const reveal = new Reveal()
-view.scene.add(reveal.light)
 
 const droplets = new Droplets()
 const dropletRenderer = new DropletRenderer(droplets.items.length)
@@ -243,7 +239,6 @@ const player = createPlayer(world.level)
 const health = createHealth()
 const arsenal = createArsenal()
 const screen = new ScreenLayer(world.level)
-const keys = new Set<string>()
 
 const session = createSession(world.level, 0, 0)
 resetSession()
@@ -401,7 +396,7 @@ function promptNow(): Notice {
     }
     if (crateAhead(rooms, player, (r) => crateHolds(rooms, r)) >= 0) return NO_NOTICE
   }
-  const hint = useHint(world.level, world.doors, player.x, player.z, player.yaw, keys)
+  const hint = useHint(world.level, world.doors, player.x, player.z, player.yaw)
   if (hint.kind === 'open') {
     const at = useTarget(world.level, player.x, player.z, player.yaw)
     if (at && world.rooms && roomDoor(world.rooms, at, player) === 'step')
@@ -411,9 +406,6 @@ function promptNow(): Notice {
   if (hint.kind === 'sealed') return { text: sealedMessage(), kind: 'locked' }
   if (hint.kind === 'gated') {
     return { text: 'CLEAR THE ROOM', kind: 'locked' }
-  }
-  if (hint.kind === 'locked') {
-    return { text: `${hint.key.toUpperCase()} KEYCARD REQUIRED`, kind: 'locked' }
   }
   return NO_NOTICE
 }
@@ -471,7 +463,7 @@ function setDevMenu(menu: DevMenu | null): void {
 /** Do what the lit row of the developer menu says. */
 function takeDevRow(row: DevRow): void {
   if (row.kind === 'level') {
-    carryInto(health, arsenal, keys)
+    carryInto(health, arsenal)
     loadLevel(levelFor(run, row.index))
     playDoor()
     return
@@ -528,7 +520,7 @@ function workCrate(dt: number): void {
   const use = stepHold(useHold, dt, input.isDown('use'), room >= 0, tradePays(health) > 0)
   if (room < 0 || use === 'none') return
   if (use === 'take') {
-    const took = takeCrate(rooms, room, { health, arsenal, keys })
+    const took = takeCrate(rooms, room, { health, arsenal })
     if (!took.any) return
     if (took.counts) session.items++
     if (took.message) say(took.message, 'pickup')
@@ -619,7 +611,6 @@ function beginLevel(): void {
   blocks.clear()
   puddles.clear()
   blockRenderer.clear()
-  reveal.clear()
   calmMusic()
   notice = NO_NOTICE
   noticeTimer = 0
@@ -653,7 +644,6 @@ function newRun(): void {
   // God mode is the developer's switch, not the run's.
   Object.assign(health, createHealth(), { god: health.god })
   Object.assign(arsenal, createArsenal())
-  keys.clear()
   loadLevel(levelFor(run, 0))
 }
 
@@ -670,10 +660,10 @@ function newRun(): void {
  * and draws a sheared map -- silently, because out-of-range cells are dropped
  * rather than throwing.
  */
-function advance(next: LevelSource): void {
+function advance(next: Look): void {
   bankLevel(run, session)
-  carryInto(health, arsenal, keys)
-  loadLevel(next)
+  carryInto(health, arsenal)
+  loadLevel(levelFor(run, levelIndex(next.id)))
 }
 
 /**
@@ -699,11 +689,6 @@ function sealedMessage(): string {
   return nestsLeft(world.live.map((l) => l.enemy)) > 0
     ? 'SALT THE CLUTCHES FIRST'
     : 'SOMETHING STILL GUARDS THE WAY'
-}
-
-/** The card a locked door wants, phrased for the message line. */
-function lockedMessage(key: string): string {
-  return `YOU NEED THE ${key.toUpperCase()} KEYCARD`
 }
 
 /**
@@ -1094,7 +1079,6 @@ if (import.meta.env.DEV && playtest) {
     seed: playtest.seed,
     seconds: session.elapsed,
     weapon: arsenal.current,
-    keys,
     engaged: input.isEngaged,
     rooms: world.rooms,
     choice,
@@ -1144,16 +1128,7 @@ new Loop({
         newRun()
       }
       tickHealth(health, dt)
-      screen.update(
-        health,
-        arsenal,
-        keys,
-        'neutral',
-        undefined,
-        undefined,
-        clutchCount(),
-        countLabel(),
-      )
+      screen.update(health, arsenal, 'neutral', undefined, undefined, clutchCount(), countLabel())
       return
     }
 
@@ -1165,16 +1140,7 @@ new Loop({
         newRun()
         return
       }
-      screen.update(
-        health,
-        arsenal,
-        keys,
-        'neutral',
-        undefined,
-        undefined,
-        clutchCount(),
-        countLabel(),
-      )
+      screen.update(health, arsenal, 'neutral', undefined, undefined, clutchCount(), countLabel())
       return
     }
 
@@ -1198,16 +1164,7 @@ new Loop({
         }
       }
       screen.showPerks(choice)
-      screen.update(
-        health,
-        arsenal,
-        keys,
-        'neutral',
-        undefined,
-        undefined,
-        clutchCount(),
-        countLabel(),
-      )
+      screen.update(health, arsenal, 'neutral', undefined, undefined, clutchCount(), countLabel())
       return
     }
     screen.showPerks(null)
@@ -1239,16 +1196,7 @@ new Loop({
       }
 
       screen.showTally(world.level.name, tally, outroFor(after), faceBucket(health))
-      screen.update(
-        health,
-        arsenal,
-        keys,
-        'neutral',
-        undefined,
-        undefined,
-        clutchCount(),
-        countLabel(),
-      )
+      screen.update(health, arsenal, 'neutral', undefined, undefined, clutchCount(), countLabel())
       // Doors keep moving so a leaf caught mid-rise is not frozen behind the
       // tally, and the enemies are deliberately left where they stood.
       tickDoors(world.doors, world.level, dt)
@@ -1290,13 +1238,12 @@ new Loop({
     // had their say -- testing the position they asked for would let you grab
     // an item through a door you were standing against.
     for (const item of pickupsTouching(world.pickups, player.x, player.z, PLAYER_RADIUS)) {
-      const result = collect(item.def, { health, arsenal, keys })
+      const result = collect(item.def, { health, arsenal })
       if (!result.taken) continue
       item.taken = true
       if (countsItem(world.rooms, item)) session.items++
       if (result.message) say(result.message, 'pickup')
-      if (item.def.effect.kind === 'key') playKeyPickup()
-      else playPickup()
+      playPickup()
       if (result.perk) putChoice()
     }
 
@@ -1340,28 +1287,17 @@ new Loop({
       const room = target && rooms ? roomDoor(rooms, target, player) : null
       const result =
         target && room !== 'step'
-          ? tryOpen(world.doors, target.x, target.z, keys)
+          ? tryOpen(world.doors, target.x, target.z)
           : { outcome: 'none' as const }
 
       if (result.outcome === 'opened') {
         if (room === 'enter') handleRooms(enterRoom(world.rooms!, roomsContext(), target!))
         playDoor()
-        if (result.door?.secret) {
-          session.secrets++
-          say(`SECRET FOUND ${session.secrets} OF ${session.secretsTotal}`, 'secret')
-          playSecret()
-          reveal.burst(world.level, result.door, player, tracers, rng)
-        }
       } else if (result.outcome === 'gated') {
         say('CLEAR THE ROOM', 'locked')
         playLocked()
       } else if (result.outcome === 'sealed') {
         // No notice: the line under the crosshair is already saying why.
-        playLocked()
-      } else if (result.outcome === 'locked' && result.door?.key) {
-        // Counted at the moment of use rather than when the leaf finishes, so
-        // the credit lands when the discovery does.
-        say(lockedMessage(result.door.key), 'locked')
         playLocked()
       }
     }
@@ -1424,7 +1360,7 @@ new Loop({
         health,
         globs,
         rng,
-        ambush: { list: world.ambushes, keys },
+        ambush: world.ambushes,
         hatching: world.rooms ? hatchesHere(world.rooms) : undefined,
       },
       dt,
@@ -1550,7 +1486,7 @@ new Loop({
     itemClock += dt
     for (let i = 0; i < world.pickups.length; i++) {
       const pickup = world.pickups[i]
-      posePickup(world.pickupViews[i], pickup, world.s, world.level.wallHeight, itemClock, player)
+      posePickup(world.pickupViews[i], pickup, world.s, world.level.wallHeight, itemClock)
     }
     world.doorViews.sync(world.doors, world.level)
     if (world.rooms) {
@@ -1583,7 +1519,6 @@ new Loop({
     screen.update(
       health,
       arsenal,
-      keys,
       expressionNow(),
       notice.text ? notice : lines.name,
       promptNow(),
@@ -1595,7 +1530,6 @@ new Loop({
     tickFeel(feel, dt)
     tickHurt(hurt, dt)
     tracers.update(dt)
-    reveal.update(dt)
     globRenderer.sync(globs, world.s)
     dropletRenderer.sync(droplets)
     puddleViews.sync(puddles, world.s)

@@ -12,7 +12,7 @@ import { advance, createSim, roomsContext, type SimWorld } from '../sim/world.ts
 import type { Action } from '../engine/input.ts'
 
 const NONE = new Set<Action>()
-import { generateLevelOne } from './generate.ts'
+import { generateLevel } from './generate.ts'
 import * as THREE from 'three'
 import { ITEMS } from '../pickups/definitions.ts'
 import { buildPickupView, posePickup } from '../pickups/render.ts'
@@ -55,11 +55,10 @@ const DT = 1 / 60
 const holder = (world: SimWorld) => ({
   health: world.health,
   arsenal: world.arsenal,
-  keys: world.keys,
 })
 
 function floor(seed: number): SimWorld {
-  return createSim(parseLevel(generateLevelOne(seed).source), seed)
+  return createSim(parseLevel(generateLevel(0, seed).source), seed)
 }
 
 /** The first seed whose plan has a room that holds a second wave back. */
@@ -289,7 +288,7 @@ describe('a room is opened from inside its hallway', () => {
       world.player.x = spec.x + 0.5 + cell.hall!.dx * side * 0.5
       world.player.z = spec.z + 0.5 + cell.hall!.dz * side * 0.5
       expect(roomDoor(rooms, spec, world.player)).toBeNull()
-      expect(tryOpen(world.doors, door.x, door.z, world.keys).outcome).toBe('opened')
+      expect(tryOpen(world.doors, door.x, door.z).outcome).toBe('opened')
       tick(world, 2)
       expect(door.gate).toBe(false)
       expect(door.phase).toBe('open')
@@ -598,7 +597,7 @@ describe('what a chest pays', () => {
 })
 
 describe('where an opened chest holds its items', () => {
-  const level = parseLevel(generateLevelOne(7).source)
+  const level = parseLevel(generateLevel(0, 7).source)
   const room = level.plan!.rooms.find((r) => r.chest)!
   const faces: Spot[] = [
     { x: 0, z: 1 },
@@ -660,12 +659,12 @@ describe('where an opened chest holds its items', () => {
   function bodyAt(id: string, spot: Spot, age: number): THREE.Box3 {
     const view = buildPickupView(ITEMS[id])
     const pickup = { def: ITEMS[id], x: spot.x, z: spot.z, taken: false, chest: room.id }
-    posePickup(view, pickup, level.cellSize, level.wallHeight, age, { x: 0, z: 0 })
+    posePickup(view, pickup, level.cellSize, level.wallHeight, age)
     view.group.updateMatrixWorld(true)
     return new THREE.Box3().setFromObject(view.body)
   }
 
-  const payable = Object.keys(ITEMS).filter((id) => ITEMS[id].effect.kind !== 'key')
+  const payable = Object.keys(ITEMS)
 
   it('holds every item an opened chest can pay clear of every drawn part of the box, turned to any side', () => {
     for (const facing of faces) {
@@ -744,7 +743,7 @@ describe('where an opened chest holds its items', () => {
       const view = buildPickupView(ITEMS[id])
       const pickup = { def: ITEMS[id], x: 0, z: 0, taken: false, chest: room.id }
       for (let age = 0; age < 8; age += 1 / 30) {
-        posePickup(view, pickup, level.cellSize, level.wallHeight, age, { x: 0, z: 0 })
+        posePickup(view, pickup, level.cellSize, level.wallHeight, age)
         view.group.updateMatrixWorld(true)
         expect(new THREE.Box3().setFromObject(view.body).min.y, id).toBeGreaterThan(rim)
       }

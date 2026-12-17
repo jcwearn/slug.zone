@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { parseLevel } from './level.ts'
 import { spawnEnemy } from '../enemies/enemy.ts'
 import { addCreature, loadWorld, respawnEnemies, unloadWorld } from './scene.ts'
-import { LEVELS } from './levels/index.ts'
+import { FLOORS } from './floors.fixture.ts'
 
 /**
  * The scene graph's bookkeeping across a level change.
@@ -34,8 +34,8 @@ function geometryOf(group: THREE.Object3D): THREE.BufferGeometry | undefined {
   return found
 }
 
-const e1m1 = parseLevel(LEVELS[0])
-const e1m2 = parseLevel(LEVELS[1])
+const e1m1 = parseLevel(FLOORS[0])
+const e1m2 = parseLevel(FLOORS[1])
 
 describe('loadWorld', () => {
   it('builds a view for every creature and every pickup on the level', () => {
@@ -67,11 +67,11 @@ describe('loadWorld', () => {
     // `cell.open` is runtime state written onto the Level. A re-entered level
     // that kept its parsed object would start with every door it had ever
     // opened still standing open.
-    const first = parseLevel(LEVELS[0])
+    const first = parseLevel(FLOORS[0])
     const world = loadWorld(first, new THREE.Scene(), 1)
     for (const door of world.doors) first.cells[door.z * first.width + door.x].open = true
 
-    const second = parseLevel(LEVELS[0])
+    const second = parseLevel(FLOORS[0])
     const reopened = loadWorld(second, new THREE.Scene(), 1)
     for (const door of reopened.doors) {
       expect(second.cells[door.z * second.width + door.x].open ?? false).toBe(false)
@@ -97,7 +97,7 @@ describe('unloadWorld', () => {
     let world = loadWorld(e1m1, scene, 1)
     const settled = scene.children.length
 
-    for (const source of [...LEVELS, ...LEVELS]) {
+    for (const source of [...FLOORS, ...FLOORS]) {
       unloadWorld(world, scene)
       world = loadWorld(parseLevel(source), scene, 1)
     }

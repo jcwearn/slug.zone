@@ -136,25 +136,4 @@ export const ITEMS: Record<string, ItemDef> = {
     effect: { kind: 'weapon', weapon: 'saltsaw', ammo: null, amount: 0 },
     height: 0.2,
   },
-
-  redkey: {
-    id: 'redkey',
-    name: 'RED KEYCARD',
-    effect: { kind: 'key', key: 'red' },
-    height: 0.14,
-  },
-
-  bluekey: {
-    id: 'bluekey',
-    name: 'BLUE KEYCARD',
-    effect: { kind: 'key', key: 'blue' },
-    height: 0.14,
-  },
-
-  yellowkey: {
-    id: 'yellowkey',
-    name: 'YELLOW KEYCARD',
-    effect: { kind: 'key', key: 'yellow' },
-    height: 0.14,
-  },
 }

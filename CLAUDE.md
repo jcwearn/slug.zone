@@ -104,14 +104,17 @@ nest drops one towards the player; a mother lays `count` at her sides, and only
 while she has contact and the player is within `reach` in a straight line. They
 have a `parent`, so `countsAsKill` leaves them out of the tally.
 
-**The Matriarch can be walked past, and that is allowed.** She guards the middle
-of E1M5's nest rather than plugging the exit, so a player running for the door
-can skip her at the cost of the kill percentage -- which is what Doom does. It
-also means `playthrough.test.ts` cannot tell you she is beatable, because the
-bot does exactly that. The `duel()` fixture in that file is what holds it: an
-empty room, one player circling and shooting, and assertions that she dies, that
-it takes between eight and seventy-five seconds with E1M5's arsenal, and that the
-fight reaches its second phase before it ends. Her brood joins the duel, which
+**The Matriarch holds the last room and the way out waits for her.** On E1M5 the
+exit room is a 2x2 nest she stands in alone (she lays her own brood), and
+`sealHolds` keeps the seal shut until she and the clutches are dead. The duel in
+`playthrough.test.ts` is what holds that she is beatable at all: an empty room,
+one player circling and shooting, and assertions that she dies, that it takes
+between eight and seventy-five seconds with the arsenal of a run's last level,
+and that the fight reaches its second phase before it ends. Her numbers were
+cut for the whole-run bands below (her shot 4, her phase-two bite 8 every 2.4 s at speed 1.5, her death
+burst 18), but not her health or her shell, which the duels hold: with the shell
+at 0.4 the Grinder opening is as good as the Lick's, and at 0.5 the fight can
+end under eight seconds. Her brood joins the duel, which
 is over only when they are dead too. With the Salt Shaker alone it runs a few
 seconds past seventy-five, so the Shaker duel holds only that she can be killed.
 
@@ -197,8 +200,8 @@ sleeps. It draws from its own `mulberry32` stream, seeded by the attempt and the
 post, so it moves none of the shots' or pain's draws. It stops in no doorway, and
 nowhere nearer the way into the level than its post: a creature that wandered
 that way joined the opening fight. Where even that carries one off the spot a
-level put it on for a reason, `holds` on the entity keeps it there, as E1M5's
-antechamber Shellback is kept off the corridor line. A creature spawned without
+level put it on for a reason, `holds` on the entity keeps it there; the generator
+sets none, and `routine.test.ts` holds it on a hand-built hall. A creature spawned without
 a level, or arriving mid-level, has no routine.
 
 **A drain's boil has to be seen from where the wave is made to climb out.** `DrainViews` draws four bubbles and a glow over each drain a wave is about to use, and `WAVE_DISTANCE` puts the wave at least 3.5 cells from the player. Bubbles of radius 0.08 were one or two pixels at that range in the 320x200 picture and the warning went unseen; `views.test.ts` holds the smallest bubble at four rows from `WAVE_DISTANCE`, worked out from the camera's field of view rather than read from the drawing code.
@@ -256,7 +259,7 @@ then every 0.1 s) and `makeNoise` still runs on every bite, in reach or not:
 a revving saw is loud. A cutter has to be within reach of what it cuts, so the
 duels' players walk up with `closeIn` in `sim/world.ts`. The route bot does not
 go looking for a Shellback to cut: walking up to them cost it Salt Shaker starts
-on E1M3, so it stands still and saws one that has come within `SPIN_LEAD` of its
+on the old hand-built third level, so it stands still and saws one that has come within `SPIN_LEAD` of its
 edge (`walkingAt` stops it steering along its path meanwhile). The Ice Melter's Shellback test leaves the saw out
 of its rivals, as the plan said: it kills a Shellback in about a third of the
 time. Its motor is one held voice, `setSawMotor` in `audio/sfx.ts`. Each bite also
@@ -322,10 +325,8 @@ cards take no key and no click for `READ_BEAT` seconds, and a click is `armed` o
 once the button has then been up, so a shot still being fired takes no perk unseen.
 One medal exists per perk chest and each chest has its own room, so two choices never
 meet. The scripted players take a random offered perk from
-the world's own stream, or none when `takesPerks` is off, which is how
-`perkruns.test.ts` plays the same floors with and without. The bar's empty
-keycard slots show the perk marks of the weapon in hand, because level one has no
-keycards; the hand-built levels still do, and a card takes its slot first.
+the world's own stream, or none when `takesPerks` is off. The bar's three small
+slots show the perk marks of the weapon in hand.
 
 **The perk numbers are held by the duel matrix, not by the lab that proposed them.**
 `playthrough.test.ts` fights each perk's weapon again with the perk on and asks
@@ -408,10 +409,10 @@ away. Culling against `isSolid` left the jambs beside a doorway with no face and
 the door cell with no floor, so opening a door revealed a hole through the wall.
 `geometry.test.ts` fails on both counts if that comes back.
 
-**Reachability is key-aware.** `reachableFromStart` is a fixed point over the
-keys the player can actually collect; one pass assumes you hold every card, so a
-key sealed inside the vault it opens ships as an unfinishable level. Secrets are
-impassable to it on purpose -- a secret must never be load-bearing.
+**There are no keycards and no secret walls.** Every door opens to a use key;
+the only door that does not is the exit seal. `reachableFromStart` floods the
+level once, then again through the seal when every clutch and boss spot can be
+reached.
 
 **One creature update, in `enemies/creatures.ts`.** `updateCreatures` is the
 tick for deaths, thinking, moving, calls, strikes and separation, and main.ts,
@@ -430,22 +431,16 @@ why neither was noticed.
 
 **The bot's damage figure is the cost of ITS route, not the difficulty of the
 level.** It sprints between fights and only shoots what gets in the way, so a
-level with a fast line through it scores low however much is in it -- E1M5 has
-the most creatures in the episode and the lowest cost of the last three. Use it
+level with a fast line through it scores low however much is in it. Use it
 to catch a level that costs nothing, and to compare a level against itself
 before and after a change. Do not use it to rank two levels.
 
 **Do not put an armoured or charging creature on a threshold.** A Shellback in a
 doorway is an armoured front with a wall on either side and no way round; a
 Brute inside one lands its lunge before you are through. Both were authored
-that way on E1M3 and E1M5, both passed every grid check, and both killed the
+on the hand-built levels, both passed every grid check, and both killed the
 bot. Where a creature is placed is not where it ends up, either -- they walk to
 the choke on their own.
-
-**Put a key at the end the OTHER door is at.** E1M5's nest has two gated ways
-in; with each card beside its own door the bot took the nearer one, skipped half
-the level and finished having taken less damage than either level before it.
-Crossed over, whichever half you walk first you walk the other one afterwards.
 
 **A creature knows where you are only while it sees you or is told.**
 `mind.contact` is that knowledge and it lasts one tick. Without it a creature
@@ -485,9 +480,9 @@ only turns toward it and watches for `WATCH_SECONDS`. A creature calls on
 spotting you -- once, and again only after losing you, three seconds apart at
 least -- and the call gives your position to those within six cells of walking
 **that can see the caller**, who take their reaction beat before coming. Closed
-doors stop both, so **an undivided space is still one encounter**: E1M3's
-bulkhead and the hand-built E1M1's wing doors exist to split fights, and removing either joins
-them.
+doors stop both, so **an undivided space is still one encounter**: the generated
+floors split fights with their doors, and a floor with an open join would
+bring two rooms' creatures into one fight.
 
 **A placed creature keeps to an area round its post**: `EnemyDef.area` path
 cells, or its room for the Matriarch and for the creatures of a generated room
@@ -510,13 +505,14 @@ open cells meet, or it takes a one-cell way it cannot fit. A retreat follows a
 second, smoothed map away from the player. `paths.test.ts` chases round corners
 on every shipped level.
 
-**There is a bot.** `playthrough.test.ts` walks each shipped level from spawn to
-exit through the real collision, doors, keys and creatures, with no renderer.
-The bot is in `sim/players.ts` and the tick it plays is in `sim/world.ts`, which
-the duels and the playtest harness share. It
-answers questions a flood fill cannot: whether a body with a radius fits, whether
-a corridor is corked by something standing in it, whether a key can actually be
-reached and picked up, and while a level is sealed it hunts the clutches. It
+**There are scripted players.** `sim/difficulty.*.test.ts` plays 200 whole runs
+of each: `explore` clears every room and leaves the last for after the rest,
+`bot` goes straight to the way out and fights only what locks it in. They walk
+through the real collision, doors and creatures, with no renderer. The players
+are in `sim/players.ts` and the tick they play is in `sim/world.ts`, which the
+duels and the playtest harness share. They answer questions a flood fill cannot:
+whether a body with a radius fits, whether a corridor is corked by something
+standing in it, and while a level is sealed they hunt the clutches. It
 found the bug above on its first run. `sim/world.ts` calls the same
 `updateCreatures` as main.ts, but writes out the order around it a second time,
 so none of them can catch main.ts being reordered.
@@ -526,14 +522,13 @@ work is that no two creatures are answered by the same habit, and that only
 comes up when two of them ask at once. `level.test.ts` holds that at least two
 thirds of a level's creatures have a companion within 8 cells AND line of sight
 to them -- through walls does not count, because two creatures either side of
-one are two encounters. E1M1 originally failed this: seven creatures, of which
-the Spitter, the Slimebloat, the Shellback and the Brute -- every interesting
-one -- were each fought alone.
+one are two encounters. The generator puts three kinds in a room for that reason.
 
 **Chargers need a room, not a corridor.** The Brute's lunge travels a fixed
 line, so it is dodged by stepping sideways; putting one in a one-cell channel
-designs the dodge out of it. The hand-built E1M1's one Brute is in the north
-wing's east room.
+designs the dodge out of it. The generator places a Brute or a Shellback only
+where the ring of cells round it is open, and a Spitter likewise, since one
+placed against a wall is pinned there when it backs away.
 
 **Levels are a registry, and the world is rebuilt per level.**
 `world/levels/index.ts` holds the episode in order and position in that array
@@ -548,7 +543,7 @@ still standing.
 
 **A run is one life.** Dying anywhere ends it and `newRun()` in main.ts starts
 the next at level one with a fresh arsenal, full health and a new seed; finishing
-a level carries health, armour, weapons and ammo forward and drops the keycards
+a level carries health, armour, weapons, ammo and perks forward
 (`campaign.ts`), and finishing the last one shows the win screen. `run.ts` holds
 the run number, the seed (`levelSeed` gives each level its own from it) and what
 the death and win screens say. Nothing about a run is saved; the only thing in
@@ -606,8 +601,8 @@ storage once, with `texStorage2D`, and that allocation is immutable -- every
 later upload is a `texSubImage2D` into it. So `Minimap.resize` disposes its
 texture and builds another rather than pointing the same one at a bigger
 canvas, and repoints the material at it. The automap was first uploaded at
-E1M1's 60x51; E1M2, E1M3 and E1M4 all happen to fit inside that, and E1M5's
-64x40 does not -- so the nest, and only the nest, showed a frozen map. Every
+the hand-built E1M1's 60x51, and a later level's 64x40 did not fit inside that
+-- so the nest, and only the nest, showed a frozen map. Every
 automap test passed for all five, because the bug is in the upload rather than
 in the layout.
 
@@ -617,13 +612,6 @@ than 33 silently overhangs the 320x200 target. `level.test.ts` fails on it per
 level. The fix when one is needed is to allow a 1px scale for huge maps, not to
 drop the floor everywhere -- at one pixel a wall and the corridor beside it are
 the same line.
-
-**A secret may hide a room; it may never gate one.** `reachableFromStart` cannot
-pass a secret panel, which is what holds "a level is finishable without finding
-any". `reachableThroughSecrets` can, and is what `unreachableWalkableCells` and
-the entity-reach check measure against -- otherwise loot behind a panel reads as
-stranded and a secret can only ever be a shortcut. A keycard behind a secret is
-still caught, by the completability check rather than by either of those.
 
 **Painters write palette entries and nothing else.** `engine/textures.ts`
 paints through `put(x, y, ramp, step)`, which can only name a colour in
@@ -647,8 +635,8 @@ status bar and face.
 
 **A level's look is `world/themes.ts`, not its grid.** A level names what a
 surface is (`brick`); the theme names the texture it wears there. Geometry and
-door leaves both go through `textureFor` -- a secret panel that skips it stands
-out from the wall it hides in.
+door leaves both go through `textureFor` -- a door leaf that skips it stands
+out from the wall around it.
 
 **Lamp light is baked and sampled by world position.** `lightgrid.ts` places the
 lamps and bakes the grid as plain data; `lighting.ts` teaches materials to read
@@ -664,15 +652,8 @@ where a body stopped by two walls barely reaches.
 **The way out is drawn from the grid.** `world/exitview.ts` puts a drain, its
 glow, a light and an EXIT sign on every exit cell, with the sign on the static
 wall facing the way in, so a level says nothing about it. The sign is red while a
-seal door is shut. On E1M1 the seal stands right against the exit cell, so its
-red sign is never seen. Everything there is unlit and unfogged, to read from the
+seal door is shut. Everything there is unlit and unfogged, to read from the
 dark end of a corridor.
-
-**A secret leaf has its own texture.** `secret:` ahead of a wall's key paints
-that wall with a tell: a dark seam down each edge, courses out of line and
-scrapes at hand height. It is meant to be found from close up. `world/reveal.ts`
-throws the dust and light when it opens; its light is in the scene from the
-start, because adding one mid-game recompiles every material.
 
 **An item's look is `pickups/models.ts`, keyed by its id.** A new item needs a
 model there; its glow colour follows from its effect (`glowColour`). A weapon
@@ -685,27 +666,43 @@ is depth-tested against the weapon), and its place above the status bar.
 
 **Level geometry is data.** Levels are ASCII grids with a legend in
 `world/levels/`. `level.test.ts` asserts every shipped level parses, has a
-reachable exit, strands no walkable cells, and embeds no entity in a wall. Those
-checks found an exit sealed behind 43 cells, a keyed door on the wrong side of
-the vault it gated, and three entities buried in rock — all on the first level
-written. `visibility.test.ts` additionally holds that the starting encounter is
+reachable exit, strands no walkable cells, and embeds no entity in a wall; the
+generated levels are held to the same over a thousand seeds each. `visibility.test.ts` additionally holds that the starting encounter is
 visible from spawn, because reachable is not the same as findable.
 
-**Level one is generated, and the other four are hand-built.**
-`world/episode.ts` `levelFor(run, 0)` draws it from the run's seed with
-`rooms/generate.ts` `generateLevelOne`: pieces from `rooms/pieces.ts` (hand-drawn,
-a whole number of 9x7 places each, mirrored at random) laid on a 3x4 board of
-places, rooms joined by doors, `LevelSource.plan` holding the rooms, doors,
-creatures and chests. The generated floor keeps id `e1m1` and the hand-built
-cellar's name, music and cell size, so `levelIndex` still reads 0. `LEVELS[0]`
-is that hand-built cellar, which the tests and the playtest's comparison with an
-earlier build still read and the game never plays. The same seed gives the same
-floor; `generate.test.ts` holds every layout finishable, with no stranded floor,
-inside 33x33, every side room paying, over a thousand seeds. A layout that fails
-is redrawn from the same stream, not repaired.
+**All five levels are generated.** `world/episode.ts` `levelFor(run, index)` draws a
+level from the run's seed with `rooms/generate.ts` `generateLevel(index, seed,
+weapons)`, and `chestWeapons(run.seed)` is the three of the four chest weapons a
+run's chests hand out (one never appears). What makes one level not another is
+its `Look` in `world/levels/looks.ts`: name, song, cell size, fog, textures, par,
+a strength `budget` per room, `kinds` (weights of the creatures a room draws from),
+`slots` (how many rooms), and `boss` on the last. Pieces come from
+`rooms/pieces.ts` (hand-drawn, a whole number of 9x7 places each, mirrored at
+random, at least thirty) laid on a 3x4 board of places, rooms joined by doors,
+`LevelSource.plan` holding the rooms, doors, creatures and chests. A level with a
+`boss` puts a 2x2 nest piece first, makes it the exit room and puts her alone on
+the ground with five by five open cells, and sends no perk to its exit. The way
+out is the room's far side, shut by the seal until the boss and the clutches are
+dead. The same seed gives the same floor; `generate.e1m1.test.ts` to `e1m5` hold
+every layout finishable, with no stranded floor, inside 33x33, every side room
+paying, over a thousand seeds each, and under 100 ms a floor. A layout that fails
+is redrawn from the same stream (`Reject` in `generate.ts`), not repaired: one
+that cannot be drawn in 5000 tries throws. `world/levels/e1m1.ts` is the hand-built cellar, no longer in the registry and kept
+for the tests that stand on it; `world/floors.fixture.ts` is a floor of each level
+for the tests that need one.
+
+**Whole runs are held to bands.** `sim/difficulty.*.test.ts` plays seeds 1 to 200 of the
+episode with each scripted player and holds: `explore` finishes 55 to 75 in 100
+and no level ends more than a third of the runs that reach it; `bot` finishes 20
+to 35 in 100; no run stalls (an ending other than `exit` or `died`). Never fewer
+than 200 runs: at 40 the figure moves ten points on luck. The knobs are the
+looks' `budget`s, `SIDE_EASE` in `generate.ts` (a side room is lighter than one
+on the way and pays the same, which is what makes the trip worth it) and the
+Matriarch's numbers. `node scripts/runs.mjs --player explore --from 1 --to 200`
+prints one JSON line a run and `scripts/runs-summary.mjs` the bands. Cutting the Matriarch's damage moved the figures far less than the budgets did.
 
 **The rooms are one state machine, in `rooms/rooms.ts`, and the game and the sim
-both call it.** `createRooms(level)` is null on a hand-built level. `tickRooms`
+both call it.** `createRooms(level)` is null on a level without a plan, which is only the test cellar. `tickRooms`
 runs once a tick AFTER `updateCreatures`; `shotFired` runs when the player fires;
 both return events (`lock`, `bubble`, `spawn`, `clear`, `chest`) and sounds,
 newcomers and the chest's picture are the caller's. A room is `waiting`,
@@ -726,8 +723,8 @@ newcomers and the chest's picture are the caller's. A room is `waiting`,
   gives a room's doorways their ends, once: the start room's at creation, another's
   as `enterRoom` opens it, so whichever room is reached first has the bars; a doorway
   that has a hallway keeps it. `hang` does the seal, which gets the thin door and no
-  bars and counts for the exit room (`roomAt`), so a body in it is in that room. Levels two to five and the hand-built first level
-  have no `plan`, so no `hall`, and keep their full-cell doors.
+  bars and counts for the exit room (`roomAt`), so a body in it is in that room. The test cellar has no `plan`, so no `hall`, and
+  keeps its full-cell doors.
 - Opening: use does nothing to a door of an uncleared room until the player's
   whole body is inside its hallway (`inHallway`, `roomDoor` answers 'step' and the
   prompt reads STEP INTO THE DOORWAY). Inside, `enterRoom` locks THAT room alone,
@@ -834,7 +831,7 @@ all of its vents are seen. A restart removes arrivals and rolls the spots again.
 the clutches -- and the level's `boss`, if it names one -- are dead.
 Reachability passes it only when every spot of every one of those is reachable.
 
-**`world/cellar.fixture.ts` is E1M1's first layout, kept for tests.** Collision
+**`world/cellar.fixture.ts` is the hand-built cellar's layout, kept for tests.** Collision
 and combat tests stand on it, so rebuilding a level does not move them.
 
 ## Playtesting

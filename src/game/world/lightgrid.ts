@@ -94,7 +94,7 @@ function sees(level: Level, lamp: Lamp, x: number, z: number): boolean {
   const hit = raycast(level, lamp.x, lamp.z, dx, dz, distance)
   if (!hit) return true
   const cell = cellAt(level, Math.floor(x), Math.floor(z))
-  return Boolean(cell?.door ?? cell?.secretWall) && hit.cellX === cell?.x && hit.cellZ === cell?.z
+  return Boolean(cell?.door) && hit.cellX === cell?.x && hit.cellZ === cell?.z
 }
 
 /**
@@ -107,7 +107,7 @@ function shade(level: Level, x: number, z: number): number {
   const cz = Math.floor(z)
   const solid = (ox: number, oz: number) => {
     const cell = cellAt(level, cx + ox, cz + oz)
-    return !cell || Boolean(cell.wall ?? cell.void ?? cell.door ?? cell.secretWall)
+    return !cell || Boolean(cell.wall ?? cell.void ?? cell.door)
   }
   const own = cellAt(level, cx, cz)
   if (!own || (own.wall ?? own.void)) return AT_WALL

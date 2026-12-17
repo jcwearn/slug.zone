@@ -3,8 +3,7 @@ import { aimDirection } from '../player/aim.ts'
 import { cellAt, type Cell, type Level } from './level.ts'
 
 /**
- * Doors and secret walls: what is shut, what is rising, and what a keycard
- * opens.
+ * Doors: what is shut and what is rising.
  *
  * Pure apart from its writes: a `Door`'s own phase and bars, and on the level
  * `cell.open`, `leafShut` and `gateShut`. `rooms.ts` sets them once, when it gives
@@ -18,13 +17,9 @@ export type DoorPhase = 'closed' | 'opening' | 'open'
 export interface Door {
   x: number
   z: number
-  /** null for an unkeyed door. Secrets are always null. */
-  key: string | null
-  /** Counts toward the level's secret tally when opened. */
-  secret: boolean
   /** The way out, which only `unseal` opens. */
   seal: boolean
-  /** Texture key for the leaf: 'door', 'seal', or the secret's own wall texture. */
+  /** Texture key for the leaf: 'door' or 'seal'. */
   texture: string
   phase: DoorPhase
   /** 0 shut, 1 fully risen. */
@@ -76,25 +71,8 @@ export function buildDoors(level: Level): Door[] {
       doors.push({
         x: cell.x,
         z: cell.z,
-        key: cell.door.key,
-        secret: false,
         seal: Boolean(cell.door.seal),
         texture: cell.door.seal ? 'seal' : 'door',
-        phase: 'closed',
-        openness: 0,
-        gate: false,
-        bars: 0,
-      })
-    } else if (cell.secretWall) {
-      // The secret keeps the texture of the wall it is hiding among: the leaf
-      // is painted from it, with only a faint tell added.
-      doors.push({
-        x: cell.x,
-        z: cell.z,
-        key: null,
-        secret: true,
-        seal: false,
-        texture: cell.secretWall,
         phase: 'closed',
         openness: 0,
         gate: false,
@@ -109,7 +87,7 @@ export function doorAt(doors: Door[], x: number, z: number): Door | undefined {
   return doors.find((d) => d.x === x && d.z === z)
 }
 
-export type UseOutcome = 'opened' | 'locked' | 'sealed' | 'gated' | 'already' | 'none'
+export type UseOutcome = 'opened' | 'sealed' | 'gated' | 'already' | 'none'
 
 export interface UseResult {
   outcome: UseOutcome
@@ -122,12 +100,8 @@ export interface UseResult {
  * Split out so the on-screen prompt and the use key cannot disagree about
  * whether a door will open. Asking the same function is the only way to be
  * sure the hint is telling the truth.
- *
- * `locked` and `none` are deliberately different answers: one deserves a thud
- * and a message naming the key, the other deserves silence. A wall that grunts
- * at you every time you press the use key is worse than one that does nothing.
  */
-export function peekUse(doors: Door[], x: number, z: number, keys: ReadonlySet<string>): UseResult {
+export function peekUse(doors: Door[], x: number, z: number): UseResult {
   const door = doorAt(doors, x, z)
   if (!door) return { outcome: 'none' }
   // Lifting behind its bars: a second press has nothing to say. Once open, bars still down mean
@@ -136,13 +110,12 @@ export function peekUse(doors: Door[], x: number, z: number, keys: ReadonlySet<s
   if (door.gate) return { outcome: 'gated', door }
   if (door.phase !== 'closed') return { outcome: 'already', door }
   if (door.seal) return { outcome: 'sealed', door }
-  if (door.key !== null && !keys.has(door.key)) return { outcome: 'locked', door }
   return { outcome: 'opened', door }
 }
 
 /** Open whatever is at (x, z), if `peekUse` says it can be opened. */
-export function tryOpen(doors: Door[], x: number, z: number, keys: ReadonlySet<string>): UseResult {
-  const result = peekUse(doors, x, z, keys)
+export function tryOpen(doors: Door[], x: number, z: number): UseResult {
+  const result = peekUse(doors, x, z)
   if (result.outcome === 'opened' && result.door) result.door.phase = 'opening'
   return result
 }
@@ -251,40 +224,17 @@ export function useTarget(
  * `none` covers three different situations that all deserve the same silence:
  * there is nothing in reach, it is an ordinary wall, or it is a door already
  * open.
- *
- * A closed SECRET also returns `none`, and that is the whole point of it. A
- * prompt would turn every secret in the game into a signpost -- the reward for
- * finding one is finding it, and a wall that announces itself has already been
- * found for you. Secrets are meant to be discovered by pressing use on
- * ordinary-looking walls, which costs nothing and is exactly how Doom taught
- * people to look for them.
  */
-export type UseHint =
-  | { kind: 'none' }
-  | { kind: 'open' }
-  | { kind: 'sealed' }
-  | { kind: 'gated' }
-  | { kind: 'locked'; key: string }
+export type UseHint = { kind: 'none' } | { kind: 'open' } | { kind: 'sealed' } | { kind: 'gated' }
 
-export function useHint(
-  level: Level,
-  doors: Door[],
-  x: number,
-  z: number,
-  yaw: number,
-  keys: ReadonlySet<string>,
-): UseHint {
+export function useHint(level: Level, doors: Door[], x: number, z: number, yaw: number): UseHint {
   const target = useTarget(level, x, z, yaw)
   if (!target) return { kind: 'none' }
 
-  const result = peekUse(doors, target.x, target.z, keys)
-  if (result.door?.secret) return { kind: 'none' }
+  const result = peekUse(doors, target.x, target.z)
   if (result.outcome === 'gated') return { kind: 'gated' }
 
   if (result.outcome === 'opened') return { kind: 'open' }
   if (result.outcome === 'sealed') return { kind: 'sealed' }
-  if (result.outcome === 'locked' && result.door?.key) {
-    return { kind: 'locked', key: result.door.key }
-  }
   return { kind: 'none' }
 }

@@ -3,7 +3,7 @@ import { PLAYER_RADIUS } from '../engine/collision.ts'
 import { mulberry32 } from '../engine/math.ts'
 import { createHealth } from '../player/health.ts'
 import { parseLevel, type Level } from '../world/level.ts'
-import { LEVELS } from '../world/levels/index.ts'
+import { CELLAR } from '../world/cellar.fixture.ts'
 import type { AmbushSpec } from '../world/types.ts'
 import { updateCreatures } from './creatures.ts'
 import { NESTS } from './definitions.ts'
@@ -22,7 +22,7 @@ const BROOD = NESTS.clutch.brood!
 
 const room = (grid: string[], ambushes: AmbushSpec[] = []) =>
   parseLevel({
-    ...LEVELS[0],
+    ...CELLAR,
     grid,
     ambushes,
     entities: [{ type: 'player', x: 1.5, z: 1.5 }],
@@ -159,22 +159,22 @@ describe('an ambush', () => {
   /** In the hall itself, four cells from the start. */
   const open = { x: 5.5, z: 1.5 }
   const player = { x: 1.5, z: 1.5 }
+  /** Trips as soon as the player is anywhere on the map. */
+  const EVERYWHERE = { room: { x0: 0, z0: 0, x1: 99, z1: 99 } }
   const card = (vents: AmbushSpec['vents'], creatures = ['grub']): AmbushSpec => ({
-    on: { key: 'red' },
+    on: EVERYWHERE,
     creatures,
     vents,
   })
-  const release = (level: Level, at = player, keys = ['red']) =>
-    releaseAmbushes(createAmbushes(level), level, [], at, new Set(keys), mulberry32(1))
+  const release = (level: Level, at = player) =>
+    releaseAmbushes(createAmbushes(level), level, [], at, mulberry32(1))
 
-  it('waits for its card, then fires once', () => {
+  it('fires once', () => {
     const level = room(grid, [card([hidden])])
     const list = createAmbushes(level)
-    const run = (keys: string[]) =>
-      releaseAmbushes(list, level, [], player, new Set(keys), mulberry32(1))
-    expect(run([])).toEqual([])
-    expect(run(['red']).map((e) => [e.def.id, e.x, e.z])).toEqual([['grub', 18.5, 2.5]])
-    expect(run(['red'])).toEqual([])
+    const run = () => releaseAmbushes(list, level, [], player, mulberry32(1))
+    expect(run().map((e) => [e.def.id, e.x, e.z])).toEqual([['grub', 18.5, 2.5]])
+    expect(run()).toEqual([])
   })
 
   it('fires on a door opening', () => {
@@ -192,21 +192,14 @@ describe('an ambush', () => {
     const level = room(grid, [
       { on: { room: { x0: 8, z0: 1, x1: 9, z1: 1 } }, creatures: ['grub'], vents: [hidden] },
     ])
-    expect(release(level, { x: 7.9, z: 1.5 }, [])).toEqual([])
-    expect(release(level, { x: 8.1, z: 1.5 }, [])).toHaveLength(1)
+    expect(release(level, { x: 7.9, z: 1.5 })).toEqual([])
+    expect(release(level, { x: 8.1, z: 1.5 })).toHaveLength(1)
   })
 
   it('never uses a vent the player can see within reach of sight', () => {
     for (let seed = 1; seed <= 20; seed++) {
       const level = room(grid, [card([open, hidden])])
-      const out = releaseAmbushes(
-        createAmbushes(level),
-        level,
-        [],
-        player,
-        new Set(['red']),
-        mulberry32(seed),
-      )
+      const out = releaseAmbushes(createAmbushes(level), level, [], player, mulberry32(seed))
       expect(out.map((e) => e.x)).toEqual([hidden.x])
     }
   })
@@ -219,8 +212,7 @@ describe('an ambush', () => {
   it('holds back while every vent is watched, and comes once they are not', () => {
     const level = room(grid, [card([open])])
     const list = createAmbushes(level)
-    const at = (p: { x: number; z: number }) =>
-      releaseAmbushes(list, level, [], p, new Set(['red']), mulberry32(1))
+    const at = (p: { x: number; z: number }) => releaseAmbushes(list, level, [], p, mulberry32(1))
     expect(at(player)).toEqual([])
     expect(at({ x: 18.5, z: 2.5 })).toHaveLength(1)
   })
@@ -230,7 +222,7 @@ describe('an ambush', () => {
     const list = createAmbushes(level)
     const enemies: Enemy[] = []
     const run = () => {
-      const out = releaseAmbushes(list, level, enemies, player, new Set(['red']), mulberry32(1))
+      const out = releaseAmbushes(list, level, enemies, player, mulberry32(1))
       enemies.push(...out)
       return out.map((e) => e.def.id)
     }
@@ -254,7 +246,13 @@ describe('the creature update', () => {
   it('reports hatchlings and ambushers as arrivals, and no growl from a clutch', () => {
     const level = room(
       ['##########', '#........#', '########.#', '##########'],
-      [{ on: { key: 'red' }, creatures: ['spitter'], vents: [{ x: 8.5, z: 2.5 }] }],
+      [
+        {
+          on: { room: { x0: 0, z0: 0, x1: 99, z1: 99 } },
+          creatures: ['spitter'],
+          vents: [{ x: 8.5, z: 2.5 }],
+        },
+      ],
     )
     const enemies = [spawnEnemy('clutch', 5.5, 1.5)]
     // A hit that staggers it wakes it, and waking is what makes a creature growl.
@@ -267,7 +265,7 @@ describe('the creature update', () => {
       health: createHealth(),
       globs: new Globs(),
       rng: mulberry32(1),
-      ambush: { list: createAmbushes(level), keys: new Set(['red']) },
+      ambush: createAmbushes(level),
     }
     const arrived: string[] = []
     for (let t = 0; t < 9; t += STEP) {

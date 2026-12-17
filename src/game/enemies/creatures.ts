@@ -41,7 +41,7 @@ export interface CreatureWorld {
   globs: Globs
   rng: () => number
   /** The level's ambushes and the cards that may trip them. */
-  ambush?: { list: Ambush[]; keys: ReadonlySet<string> }
+  ambush?: Ambush[]
   /** Whether a clutch may hatch now. Without it every one hatches for a player it can see. */
   hatching?: (nest: Enemy) => boolean
 }
@@ -203,9 +203,9 @@ export function updateCreatures(world: CreatureWorld, dt: number): CreatureEvent
     arrivals.push(...children)
   }
   if (world.ambush) {
-    const { list, keys } = world.ambush
+    const list = world.ambush
     const known = [...enemies, ...arrivals]
-    arrivals.push(...releaseAmbushes(list, level, known, player, keys, rng))
+    arrivals.push(...releaseAmbushes(list, level, known, player, rng))
   }
   for (const enemy of arrivals) events.push({ kind: 'spawn', enemy })
   return events

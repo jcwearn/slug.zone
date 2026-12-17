@@ -31,7 +31,7 @@ import { WEAPONS } from '../weapons/definitions.ts'
 import { summarise, summaryLines, createRun } from '../run.ts'
 import { createSession } from '../session.ts'
 import { parseLevel } from '../world/level.ts'
-import { LEVELS } from '../world/levels/index.ts'
+import { FLOORS } from '../world/floors.fixture.ts'
 
 /**
  * The plan: the choice screen stops the game and works by key and by click.
@@ -141,7 +141,7 @@ describe('the bar and the end screens list perks', () => {
   })
 
   it('lists every perk held on the death and win screens, within the picture', () => {
-    const level = parseLevel(LEVELS[0])
+    const level = parseLevel(FLOORS[0])
     const everything = new Set(PERKS.map((p) => p.id))
     const lines = summaryLines(
       summarise(

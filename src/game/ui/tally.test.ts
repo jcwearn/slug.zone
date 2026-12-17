@@ -20,7 +20,6 @@ function run(kills = 4, killsTotal = 4, items = 4, itemsTotal = 8): Session {
   const session = createSession({ ...level, par: PAR_MS }, killsTotal, itemsTotal)
   session.kills = kills
   session.items = items
-  session.secrets = 1
   session.elapsed = 74.35
   return session
 }
@@ -39,13 +38,13 @@ function toEnd(tally: ReturnType<typeof createTally>): { ticks: number; frames: 
 describe('createTally', () => {
   it('starts every row at zero', () => {
     const tally = createTally(run())
-    expect(tally.rows.map((r) => r.value)).toEqual([0, 0, 0])
+    expect(tally.rows.map((r) => r.value)).toEqual([0, 0])
     expect(tally.done).toBe(false)
   })
 
   it('targets the percentages the session actually holds', () => {
     const tally = createTally(run(4, 4, 4, 8))
-    expect(tally.rows.map((r) => r.target)).toEqual([100, 50, 100])
+    expect(tally.rows.map((r) => r.target)).toEqual([100, 50])
   })
 
   it('formats the time taken and the par', () => {
@@ -61,7 +60,7 @@ describe('the clutch row', () => {
     session.nests = 2
     const [first] = createTally(session).rows
     expect(first).toMatchObject({ label: 'CLUTCHES', target: 2, suffix: '/3' })
-    expect(createTally(session).rows).toHaveLength(4)
+    expect(createTally(session).rows).toHaveLength(3)
   })
 
   it('is left off a level with none', () => {
@@ -102,7 +101,6 @@ describe('stepTally', () => {
     stepTally(tally, STEP * 4)
     expect(tally.rows[0].value).toBeGreaterThan(0)
     expect(tally.rows[1].value).toBe(0)
-    expect(tally.rows[2].value).toBe(0)
   })
 
   it('never overshoots a target', () => {
@@ -137,7 +135,7 @@ describe('stepTally', () => {
 
   it('does not click on a row that has nothing to count', () => {
     const tally = createTally(run(0, 4, 0, 8))
-    tally.rows[2].target = 0
+    tally.rows[1].target = 0
     const { ticks } = toEnd(tally)
     expect(ticks).toBeLessThanOrEqual(tally.rows.length)
   })

@@ -6,8 +6,7 @@ import { KEY_COLOURS, LIME, RAMPS } from '../data/palette.ts'
 
 /**
  * An item on the floor: its painted model, spinning and bobbing over a glow in
- * its kind's colour. A keycard instead faces the player with a slow sway and
- * stands in a shaft of its colour, so it reads from down a corridor.
+ * its kind's colour.
  *
  * The model is authored in a local space one unit tall sitting on y=0, and the
  * group is scaled by `def.height * roomHeight`. X and Z scale by cellSize and Y
@@ -18,18 +17,14 @@ import { KEY_COLOURS, LIME, RAMPS } from '../data/palette.ts'
 const BOB_HEIGHT = 0.22
 const BOB_SPEED = 2.2
 const SPIN_SPEED = 1.4
-const SWAY = 0.45
-const SWAY_SPEED = 1.3
 
-/** Glow and shaft sizes, in world units. */
+/** Glow size, in world units. */
 const GLOW_SIZE = 2
 const GLOW_LIFT = 0.02
 /** How far above the floor an opened chest holds what it paid, so the lowest point of a bob is clear of the box's rim. */
 export const CHEST_HOVER = 1.15
 /** Seconds an item takes to rise out of a crate as its lid opens. */
 export const RISE_SECONDS = 0.4
-const SHAFT_WIDTH = 0.8
-const SHAFT_HEIGHT = 2.6
 
 /** The colour under an item, which says what kind of thing it is. */
 export function glowColour(def: ItemDef): number {
@@ -42,8 +37,6 @@ export function glowColour(def: ItemDef): number {
       return RAMPS.salt[6]
     case 'weapon':
       return LIME
-    case 'key':
-      return KEY_COLOURS[def.effect.key]
     case 'perk':
       return RAMPS.lamp[5]
   }
@@ -67,10 +60,8 @@ function falloff(size: number, strength: (u: number, v: number) => number): THRE
 
 const glowMap = falloff(32, (u, v) => (1 - Math.hypot(u - 0.5, v - 0.5) * 2) ** 1.4)
 // Fades out towards the top.
-const shaftMap = falloff(32, (_u, v) => (1 - v) ** 1.2)
 
 const floorPlane = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
-const shaftTube = new THREE.CylinderGeometry(0.5, 0.5, 1, 12, 1, true).translate(0, 0.5, 0)
 
 const lights = new Map<string, THREE.Material>()
 
@@ -104,7 +95,6 @@ export interface PickupView {
   restY: number
   glow: THREE.Mesh
   /** Keycards only. */
-  shaft: THREE.Mesh | null
 }
 
 export function buildPickupView(def: ItemDef): PickupView {
@@ -127,21 +117,14 @@ export function buildPickupView(def: ItemDef): PickupView {
   const glow = new THREE.Mesh(floorPlane, light(colour, glowMap, 0.6))
   group.add(glow)
 
-  let shaft: THREE.Mesh | null = null
-  if (def.effect.kind === 'key') {
-    shaft = new THREE.Mesh(shaftTube, light(colour, shaftMap, 0.42))
-    group.add(shaft)
-  }
-
-  return { group, body, restY, glow, shaft }
+  return { group, body, restY, glow }
 }
 
 /**
- * Spin or face the viewer, bob, and hide what has been collected.
+ * Spin, bob, and hide what has been collected.
  *
  * `age` rather than accumulated dt so two identical items dropped in the same
  * room stay in phase with each other and the whole floor pulses together.
- * `viewer` is the player, in grid units like the pickup.
  */
 export function posePickup(
   view: PickupView,
@@ -149,7 +132,6 @@ export function posePickup(
   cellSize: number,
   roomHeight: number,
   age: number,
-  viewer: { x: number; z: number },
 ): void {
   view.group.visible = !pickup.taken
   if (pickup.taken) return
@@ -168,12 +150,8 @@ export function posePickup(
     plinth *= 1 - (1 - t) ** 2
   }
   view.glow.position.y = GLOW_LIFT / scale
-  view.shaft?.scale.set(SHAFT_WIDTH / scale, SHAFT_HEIGHT / scale, SHAFT_WIDTH / scale)
 
-  view.body.rotation.y =
-    pickup.def.effect.kind === 'key'
-      ? Math.atan2(viewer.x - pickup.x, viewer.z - pickup.z) + Math.sin(age * SWAY_SPEED) * SWAY
-      : age * SPIN_SPEED
+  view.body.rotation.y = age * SPIN_SPEED
   // Shifted sine, so the trough of the bob is the resting height rather than
   // half a bob below it. A centred sine sinks every item into the floor for
   // half of every cycle.

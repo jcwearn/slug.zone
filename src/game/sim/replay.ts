@@ -20,7 +20,7 @@ const INK = {
   call: '#c98bff',
   exit: '#2f7d4f',
 }
-const DOORS: Record<string, string> = { red: '#b33a2f', blue: '#3563b8', yellow: '#b59a2a' }
+const DOOR = '#77706a'
 const MOOD: Record<Mood, string> = { idle: '#7d8590', looking: '#e0b13c', hunting: '#e5533d' }
 
 const n = (value: number) => Math.round(value * 10) / 10
@@ -42,18 +42,10 @@ function walls(level: Level): string[] {
     if (cell.void) return []
     const x = i % level.width
     const z = Math.floor(i / level.width)
-    const fill = cell.exit
-      ? INK.exit
-      : cell.door
-        ? (DOORS[cell.door.key ?? ''] ?? '#77706a')
-        : cell.floor
-          ? INK.floor
-          : INK.wall
-    const rect = `<rect x="${x * CELL}" y="${z * CELL + HEADER}" width="${CELL}" height="${CELL}" fill="${fill}"/>`
-    // A secret panel is a wall that opens.
-    return cell.secretWall
-      ? [rect, text(x * CELL + 5, z * CELL + HEADER + 13, 10, INK.faint, 's')]
-      : [rect]
+    const fill = cell.exit ? INK.exit : cell.door ? DOOR : cell.floor ? INK.floor : INK.wall
+    return [
+      `<rect x="${x * CELL}" y="${z * CELL + HEADER}" width="${CELL}" height="${CELL}" fill="${fill}"/>`,
+    ]
   })
 }
 

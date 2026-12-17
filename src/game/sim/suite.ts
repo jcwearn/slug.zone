@@ -16,19 +16,14 @@ export interface SuiteOptions {
   saltStarts: number
   seconds?: number
   script?: unknown
-  /**
-   * Play level one as the game does, a floor generated from each seed, rather
-   * than the hand-built one. Off for a ref that predates the rooms.
-   */
-  floors?: boolean
-  /** Start in the first fight's doorway, with its door open, on a generated floor. */
+  /** Start in the first fight's doorway, with its door open. */
   doorway?: boolean
 }
 
 export interface SuiteEntry {
   level: string
   name: string
-  /** The level as it was played, which a ref may hold differently. */
+  /** The first run's floor, for a report that reads one. */
   source: LevelSource
   /** The level of each run, by position: a generated floor differs with the seed. */
   sources: LevelSource[]
@@ -41,9 +36,9 @@ export interface SuiteEntry {
 export function runSuite(options: SuiteOptions): SuiteEntry[] {
   const ids = options.levels.includes('all') ? LEVELS.map((l) => l.id) : options.levels
   const sources = ids.map((id) => {
-    const source = LEVELS.find((l) => l.id === id)
-    if (!source) throw new Error(`no level ${id}: have ${LEVELS.map((l) => l.id).join(', ')}`)
-    return source
+    const index = LEVELS.findIndex((l) => l.id === id)
+    if (index < 0) throw new Error(`no level ${id}: have ${LEVELS.map((l) => l.id).join(', ')}`)
+    return { look: LEVELS[index], index }
   })
   const players = options.players.map((name) => {
     const player = PLAYERS.find((p) => p === name)
@@ -55,25 +50,24 @@ export function runSuite(options: SuiteOptions): SuiteEntry[] {
   }
   const script = options.script === undefined ? undefined : parseScript(options.script)
 
-  const floors = options.floors ?? true
-  /** The level one seed plays: level one is a floor of its own for each seed. */
-  const levelFor = (source: LevelSource, seed: number): LevelSource =>
-    floors && source.id === 'e1m1' ? playedLevel(createRun(1, seed), 0) : source
+  /** The floor a seed plays: every level is a floor of its own for each seed. */
+  const levelFor = (index: number, seed: number): LevelSource =>
+    playedLevel(createRun(1, seed), index)
 
-  return sources.flatMap((source) =>
+  return sources.flatMap(({ look, index }) =>
     players.map((player) => ({
-      level: source.id,
-      name: source.name,
-      source,
-      sources: options.seeds.map((seed) => levelFor(source, seed)),
+      level: look.id,
+      name: look.name,
+      source: levelFor(index, options.seeds[0] ?? 1),
+      sources: options.seeds.map((seed) => levelFor(index, seed)),
       player,
       runs: options.seeds.map((seed) =>
-        runLevel(levelFor(source, seed), {
+        runLevel(levelFor(index, seed), {
           player,
           seed,
           script,
           seconds: options.seconds,
-          doorway: Boolean(options.doorway) && floors && source.id === 'e1m1',
+          doorway: Boolean(options.doorway),
         }),
       ),
       salt:
@@ -82,7 +76,7 @@ export function runSuite(options: SuiteOptions): SuiteEntry[] {
               total: options.saltStarts,
               failed: Array.from({ length: options.saltStarts }, (_, i) => i + 1).filter(
                 (seed) =>
-                  runLevel(levelFor(source, seed), { player, seed, saltOnly: true }).end !== 'exit',
+                  runLevel(levelFor(index, seed), { player, seed, saltOnly: true }).end !== 'exit',
               ),
             }
           : null,

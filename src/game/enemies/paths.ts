@@ -199,7 +199,7 @@ export function pathsFor(level: Level): Paths {
   const known = cache.get(level)
   if (known) return known
 
-  const doors = level.cells.filter((c) => c.door ?? c.secretWall)
+  const doors = level.cells.filter((c) => c.door)
   const toward = new Map<number, Int32Array>()
   const away = new Map<number, Float64Array>()
   const wide = new Map<number, Int32Array>()

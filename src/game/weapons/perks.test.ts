@@ -206,7 +206,7 @@ describe('perks last until death', () => {
     const arsenal = createArsenal()
     arsenal.owned.add('grinder')
     givePerk(arsenal, 'rocksalt')
-    carryInto(createHealth(), arsenal, new Set())
+    carryInto(createHealth(), arsenal)
     expect(arsenal.perks.has('rocksalt')).toBe(true)
     expect(definition({ ...arsenal, current: 'grinder' }).pellets).toBe(1)
   })

@@ -2,16 +2,16 @@ import { describe, expect, it } from 'vitest'
 import { CRATE_SIZE, cratePosition, placeDecor } from './decor.ts'
 import { placeLamps } from './lightgrid.ts'
 import { parseLevel, cellAt } from './level.ts'
-import { LEVELS } from './levels/index.ts'
 import { PLAYER_RADIUS } from '../engine/collision.ts'
-import { generateLevelOne } from '../rooms/generate.ts'
+import { generateLevel } from '../rooms/generate.ts'
+import { FLOORS } from './floors.fixture.ts'
 
 /**
  * SLZ-5, the approved art plan: nothing collides with a prop. A crate the
  * player could stand in the middle of would show that up, so each one stays
  * tucked into a corner that a body cannot get further into.
  */
-describe.each(LEVELS)('crates on $id', (source) => {
+describe.each(FLOORS)('crates on $id', (source) => {
   const level = parseLevel(source)
   const { crates } = placeDecor(level, placeLamps(level))
   const s = level.cellSize
@@ -34,7 +34,7 @@ describe.each(LEVELS)('crates on $id', (source) => {
 describe('drains on a generated floor', () => {
   it('are the planned ones, which a room holds only with a second wave, and no others', () => {
     for (const seed of [3, 7, 11]) {
-      const level = parseLevel(generateLevelOne(seed).source)
+      const level = parseLevel(generateLevel(0, seed).source)
       const planned = level.plan!.rooms.flatMap((r) => r.drains.map((d) => `${d.x},${d.z}`))
       const drawn = placeDecor(level, placeLamps(level)).drains.map((d) => `${d.x},${d.z}`)
       expect(drawn.sort(), `seed ${seed}`).toEqual(planned.sort())

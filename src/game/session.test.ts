@@ -7,7 +7,7 @@ const level = parseLevel(e1m1)
 
 describe('percent', () => {
   it('calls nothing out of nothing a clean sweep', () => {
-    // A level with no secrets in it has had all of its secrets found. The
+    // A level with nothing to count has had all of it counted. The
     // alternative is `NaN%` on the intermission screen.
     expect(percent(0, 0)).toBe(100)
   })
@@ -59,15 +59,11 @@ describe('createSession', () => {
     expect(session.par).toBe(90)
   })
 
-  it('takes the secret total from the level itself', () => {
-    expect(createSession(level, 4, 8).secretsTotal).toBe(level.secretCount)
-  })
-
   it('starts at zero and playing', () => {
     const session = createSession(level, 4, 8)
     expect(session.elapsed).toBe(0)
     expect(session.phase).toBe('playing')
-    expect([session.kills, session.items, session.secrets]).toEqual([0, 0, 0])
+    expect([session.kills, session.items]).toEqual([0, 0])
   })
 })
 

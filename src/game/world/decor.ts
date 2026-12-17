@@ -49,7 +49,7 @@ export function placeDecor(level: Level, lamps: readonly Lamp[]): Decor {
   const isWall = (x: number, z: number) => Boolean(cellAt(level, x, z)?.wall)
   const isDoor = (x: number, z: number) => {
     const cell = cellAt(level, x, z)
-    return Boolean(cell?.door ?? cell?.secretWall)
+    return Boolean(cell?.door)
   }
 
   for (let z = 0; z < level.height; z++) {

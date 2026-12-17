@@ -5,8 +5,8 @@ export interface Cell extends CellSpec {
   x: number
   z: number
   /**
-   * Runtime state, never authored. Set by `world/doors.ts` once a door or
-   * secret has risen far enough to walk through.
+   * Runtime state, never authored. Set by `world/doors.ts` once a door has
+   * risen far enough to walk through.
    *
    * It lives on the Cell and NOT on `cell.door`, which would be the obvious
    * place. `parseLevel` copies the legend spec shallowly, so every `D` cell
@@ -51,7 +51,6 @@ export interface Level {
   cells: Cell[]
   entities: EntitySpec[]
   playerStart: { x: number; z: number; angle: number }
-  secretCount: number
   ambushes: AmbushSpec[]
   boss: string | null
   par: number
@@ -84,7 +83,6 @@ export function parseLevel(src: LevelSource): Level {
   }
 
   const cells: Cell[] = []
-  let secretCount = 0
 
   for (let z = 0; z < height; z++) {
     for (let x = 0; x < width; x++) {
@@ -95,7 +93,6 @@ export function parseLevel(src: LevelSource): Level {
           `${src.id}: unknown legend character ${JSON.stringify(ch)} at ${x},${z}`,
         )
       }
-      if (spec.secretWall) secretCount++
       // `door` is copied rather than shared. A shallow spread would hand every
       // door cell in the level the same object, so anything that ever writes
       // to one writes to all of them -- and to the legend the level module
@@ -134,7 +131,6 @@ export function parseLevel(src: LevelSource): Level {
     cells,
     entities: src.entities.filter((e) => e.type !== 'player'),
     playerStart: { x: start.x, z: start.z, angle: start.angle ?? 0 },
-    secretCount,
     ambushes: src.ambushes ?? [],
     boss: src.boss ?? null,
     par: src.par,
@@ -159,7 +155,7 @@ export function cellAt(level: Level, x: number, z: number): Cell | undefined {
  * Blocks movement. Anything off-grid is solid, which is what stops a body
  * leaving the map.
  *
- * Doors and secret walls are solid until `world/doors.ts` marks the cell open.
+ * Doors are solid until `world/doors.ts` marks the cell open.
  * Putting the runtime flag here rather than threading a door-state object
  * through every collision call is deliberate: the enemy mover, line of sight
  * and the path maps funnel through this one function, so they get door state
@@ -171,40 +167,22 @@ export function isSolid(level: Level, x: number, z: number): boolean {
   const cell = cellAt(level, x, z)
   if (!cell) return true
   if (cell.open) return false
-  return Boolean(cell.wall ?? cell.secretWall ?? cell.door ?? cell.void)
+  return Boolean(cell.wall ?? cell.door ?? cell.void)
 }
 
 /**
  * Traversable when working out whether the level can actually be completed.
- *
- * A door is passable only if the player could be holding its key by the time
- * they arrive. `secretWall` is deliberately never passable: a secret must not
- * be load-bearing, because a level that only completes by finding one is a
- * level most players cannot complete at all.
+ * The way out's seal is passable only once what it waits for has gone.
  */
-function isWalkableForReachability(
-  level: Level,
-  x: number,
-  z: number,
-  keys: ReadonlySet<string>,
-  throughSecrets = false,
-  unsealed = false,
-): boolean {
+function isWalkableForReachability(level: Level, x: number, z: number, unsealed: boolean): boolean {
   const cell = cellAt(level, x, z)
   if (!cell) return false
   if (cell.floor ?? cell.exit) return true
-  if (cell.secretWall) return throughSecrets
   if (cell.door?.seal) return unsealed
-  if (cell.door) return cell.door.key === null || keys.has(cell.door.key)
-  return false
+  return Boolean(cell.door)
 }
 
-function flood(
-  level: Level,
-  keys: ReadonlySet<string>,
-  throughSecrets = false,
-  unsealed = false,
-): Set<number> {
+function flood(level: Level, unsealed: boolean): Set<number> {
   const seen = new Set<number>()
   const start = Math.floor(level.playerStart.z) * level.width + Math.floor(level.playerStart.x)
   const queue = [start]
@@ -224,7 +202,7 @@ function flood(
       const nz = z + dz
       const ni = nz * level.width + nx
       if (seen.has(ni)) continue
-      if (!isWalkableForReachability(level, nx, nz, keys, throughSecrets, unsealed)) continue
+      if (!isWalkableForReachability(level, nx, nz, unsealed)) continue
       seen.add(ni)
       queue.push(ni)
     }
@@ -234,83 +212,26 @@ function flood(
 }
 
 /**
- * Flood fill from the player start, over floor, the exit, and every door whose
- * key the player could actually have got hold of by the time they reach it.
+ * Flood fill from the player start, over floor, the exit and every door, the
+ * way out's seal included once everything it waits for can be reached.
  *
  * This is the check that a map is finishable. Walling the exit off is a
  * one-character mistake in a hand-edited grid and completely invisible until
  * someone plays to the end and finds nothing there.
  *
- * A fixed point rather than a single pass, because collecting one key opens
- * doors that expose the next. Without the loop, "reachable" quietly assumes
- * the player already holds every card in the game -- so a red key sealed
- * inside the red vault it opens passes every check here and ships as a level
- * that cannot be finished.
- *
- * It terminates because `keys` only ever grows and there are three of them.
+ * Two passes rather than one, because the seal opens only once the clutches
+ * and the boss can be reached: without the second, "reachable" would assume
+ * the exit is open before anything is dead.
  */
 export function reachableFromStart(level: Level): Set<number> {
-  return fixedPoint(level, false)
-}
-
-/**
- * The same fixed point, but treating secret panels as passable.
- *
- * Used only to tell "stranded by an authoring mistake" apart from "deliberately
- * put behind a secret". `reachableFromStart` must stay secret-IMPASSABLE, or
- * the check that a level is finishable starts assuming the player found every
- * panel in it.
- */
-export function reachableThroughSecrets(level: Level): Set<number> {
-  return fixedPoint(level, true)
-}
-
-function fixedPoint(level: Level, throughSecrets: boolean): Set<number> {
-  const keys = new Set<string>()
   // Every spot a target may be rolled into, so no roll can seal itself in.
   const targets = level.entities
     .filter((e) => e.type === level.boss || e.type in NESTS)
     .flatMap((e) => [e, ...(e.or ?? [])])
-  let unsealed = false
-
-  for (;;) {
-    const seen = flood(level, keys, throughSecrets, unsealed)
-    let grew = false
-
-    const at = (spot: { x: number; z: number }) =>
-      Math.floor(spot.z) * level.width + Math.floor(spot.x)
-    if (!unsealed && targets.every((spot) => seen.has(at(spot)))) {
-      unsealed = true
-      grew = true
-    }
-
-    for (const entity of level.entities) {
-      if (entity.type !== 'pickup') continue
-      const colour = keyColourOf(entity.item)
-      if (!colour || keys.has(colour)) continue
-      if (!seen.has(Math.floor(entity.z) * level.width + Math.floor(entity.x))) continue
-      keys.add(colour)
-      grew = true
-    }
-
-    if (!grew) return seen
-  }
-}
-
-/**
- * Which keycard an item is, if it is one.
- *
- * Kept here, on the item id, rather than reaching for the pickup catalogue:
- * reachability is a property of the level file and should not need the
- * gameplay registry to answer a question about the grid. The naming convention
- * is the contract, and `level.test.ts` holds every shipped item to it.
- */
-function keyColourOf(item: string | undefined): string | null {
-  if (!item) return null
-  for (const colour of ['red', 'blue', 'yellow']) {
-    if (item === `${colour}key`) return colour
-  }
-  return null
+  const before = flood(level, false)
+  const at = (spot: { x: number; z: number }) =>
+    Math.floor(spot.z) * level.width + Math.floor(spot.x)
+  return targets.every((spot) => before.has(at(spot))) ? flood(level, true) : before
 }
 
 /**
@@ -333,25 +254,9 @@ export function unmarkableExits(level: Level): Cell[] {
     )
 }
 
-/**
- * Cells the player can never get to, even having found every secret. An empty
- * result is the healthy case.
- *
- * Measured through secrets on purpose, which is the difference between a room
- * hidden behind a panel and a room sealed by a typo. Against
- * `reachableFromStart` -- which cannot pass a panel -- every cell behind a
- * secret reads as stranded, so a secret could only ever be a shortcut between
- * two places already reachable, and never hide anything. That is not what a
- * secret is for.
- *
- * The invariant this gives up is small: a room walled off by a `secretWall` is
- * no longer reported, but authoring one is deliberate in a way a typo is not,
- * and "%s reaches every secret" still holds that the panel itself can be found.
- * What it must NOT give up is the completability check, which is why that runs
- * on the strict flood.
- */
+/** Cells the player can never get to. An empty result is the healthy case. */
 export function unreachableWalkableCells(level: Level): Cell[] {
-  const seen = reachableThroughSecrets(level)
+  const seen = reachableFromStart(level)
   return level.cells.filter(
     (c) => (c.floor ?? c.exit ?? c.door) && !seen.has(c.z * level.width + c.x),
   )

@@ -3,7 +3,7 @@ import { PLAYER_RADIUS, hasLineOfSight } from '../engine/collision.ts'
 import { mulberry32 } from '../engine/math.ts'
 import { createHealth } from '../player/health.ts'
 import { parseLevel, type Level } from '../world/level.ts'
-import { LEVELS } from '../world/levels/index.ts'
+import { CELLAR } from '../world/cellar.fixture.ts'
 import { updateCreatures, type CreatureEvent } from './creatures.ts'
 import { ENEMIES } from './definitions.ts'
 import { brineEnemy, hitEnemy, makeNoise, spawnEnemy, updateEnemy, type Enemy } from './enemy.ts'
@@ -14,7 +14,7 @@ import { WEAPONS } from '../weapons/definitions.ts'
 const STEP = 1 / 60
 
 const room = (grid: string[]) =>
-  parseLevel({ ...LEVELS[0], ambushes: [], grid, entities: [{ type: 'player', x: 1.5, z: 1.5 }] })
+  parseLevel({ ...CELLAR, ambushes: [], grid, entities: [{ type: 'player', x: 1.5, z: 1.5 }] })
 
 /** A corridor along row 1, `length` cells of floor. */
 const corridor = (length: number) =>

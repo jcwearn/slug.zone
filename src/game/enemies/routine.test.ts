@@ -5,7 +5,8 @@ import { createHealth } from '../player/health.ts'
 import { createSim } from '../sim/world.ts'
 import { WEAPONS } from '../weapons/definitions.ts'
 import { parseLevel, type Level } from '../world/level.ts'
-import { LEVELS } from '../world/levels/index.ts'
+import { CELLAR } from '../world/cellar.fixture.ts'
+import HALL from '../world/levels/e1m1.ts'
 import { updateCreatures } from './creatures.ts'
 import { ENEMIES } from './definitions.ts'
 import {
@@ -19,6 +20,7 @@ import {
 import { isDoorway, routineMove } from './habits.ts'
 import { Globs } from './projectiles.ts'
 import { inArea } from './territory.ts'
+import { FLOORS } from '../world/floors.fixture.ts'
 
 /**
  * The own-business plan: what each creature does before it notices anyone, and
@@ -29,7 +31,7 @@ const STEP = 1 / 60
 
 const room = (grid: string[]) =>
   parseLevel({
-    ...LEVELS[0],
+    ...CELLAR,
     ambushes: [],
     grid,
     entities: [{ type: 'player', x: 1.5, z: 1.5 }],
@@ -50,7 +52,7 @@ const world = (level: Level, enemies: Enemy[], x: number, z = 1.5) => ({
 })
 
 /** A level's placed creatures, left alone: nobody is anywhere they could see. */
-function undisturbed(source: (typeof LEVELS)[number], seed: number, each: (e: Enemy) => void) {
+function undisturbed(source: (typeof FLOORS)[number], seed: number, each: (e: Enemy) => void) {
   const level = parseLevel(source)
   const { enemies } = createSim(level, seed)
   const w = world(level, enemies, -100, -100)
@@ -63,7 +65,7 @@ function undisturbed(source: (typeof LEVELS)[number], seed: number, each: (e: En
 
 const SEEDS = [1, 2, 3, 4]
 
-describe.each(LEVELS.map((l) => [l.id, l] as const))('the routines of %s', (_id, source) => {
+describe.each(FLOORS.map((l) => [l.id, l] as const))('the routines of %s', (_id, source) => {
   const level = parseLevel(source)
   const strayed: string[] = []
   const inDoorways: string[] = []
@@ -105,7 +107,7 @@ describe.each(LEVELS.map((l) => [l.id, l] as const))('the routines of %s', (_id,
 describe('a routine', () => {
   // Fixed spots, so that only the routine's own draws can differ between seeds.
   const hall = parseLevel({
-    ...LEVELS[0],
+    ...CELLAR,
     ambushes: [],
     grid: ['############', '#..........#', '#..........#', '#..........#', '############'],
     entities: [
@@ -202,19 +204,26 @@ describe('a sleeper among creatures walking past', () => {
 
 describe('a creature its level holds in place', () => {
   it('stays at its post for a minute', () => {
-    const held = LEVELS.flatMap((source) =>
-      createSim(parseLevel(source), 1).enemies.map((e) => ({ source, post: [e.x, e.z] })),
-    ).filter(({ source, post: [x, z] }) =>
-      source.entities.some((s) => s.holds && s.x === x && s.z === z),
-    )
-    expect(held.length).toBeGreaterThan(0)
-    for (const { source, post } of held) {
-      const places = new Set<string>()
-      undisturbed(source, 1, (e) => {
-        if (e.postX === post[0] && e.postZ === post[1]) places.add(`${e.x},${e.z}`)
-      })
-      expect([...places]).toEqual([post.join()])
-    }
+    // The hand-built cellar's grubs graze, so one of them held is the difference.
+    const grubs = HALL.entities.filter((e) => e.type === 'grub')
+    const held = { ...grubs[0], or: undefined, holds: true }
+    const source = { ...HALL, entities: HALL.entities.map((e) => (e === grubs[0] ? held : e)) }
+    const places = new Set<string>()
+    undisturbed(source, 1, (e) => {
+      if (e.postX === held.x && e.postZ === held.z) places.add(`${e.x},${e.z}`)
+    })
+    expect([...places]).toEqual([`${held.x},${held.z}`])
+  })
+
+  it('is the only one of its type that stays, where the rest wander', () => {
+    const grubs = HALL.entities.filter((e) => e.type === 'grub')
+    const loose = { ...grubs[0], or: undefined }
+    const source = { ...HALL, entities: HALL.entities.map((e) => (e === grubs[0] ? loose : e)) }
+    const wandered = new Set<string>()
+    undisturbed(source, 1, (e) => {
+      if (e.postX === grubs[0].x && e.postZ === grubs[0].z) wandered.add(`${e.x},${e.z}`)
+    })
+    expect(wandered.size).toBeGreaterThan(1)
   })
 })
 

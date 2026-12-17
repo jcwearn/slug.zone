@@ -2,7 +2,7 @@ import { arm, play } from '../sim/run.ts'
 import { createTester, type PlayerName } from '../sim/players.ts'
 import { createSim } from '../sim/world.ts'
 import { parseLevel } from '../world/level.ts'
-import { generateLevelOne } from './generate.ts'
+import { generateLevel } from './generate.ts'
 
 /**
  * Play one generated floor with a test player and say what it did at the crates:
@@ -10,7 +10,7 @@ import { generateLevelOne } from './generate.ts'
  * player that ran out of time instead of finishing.
  */
 export function atCrates(player: PlayerName, seed: number, seconds: number): string | null {
-  const world = createSim(parseLevel(generateLevelOne(seed).source), seed)
+  const world = createSim(parseLevel(generateLevel(0, seed).source), seed)
   arm(world, false)
   const end = play(world, createTester(player), seconds)
   const at = `seed ${seed}, ${player}`
@@ -23,7 +23,8 @@ export function atCrates(player: PlayerName, seed: number, seconds: number): str
     if (!room.chest || rooms.state[room.id] !== 'cleared') continue
     if (!rooms.opened[room.id]) return `${at}: crate of room ${room.id} cleared and never opened`
     // Walking over an item takes nothing, so every open crate was worked to the end.
-    const left = rooms.held[room.id].filter((p) => !p.taken)
+    // A plate is refused while armour is full, and this floor's vests fill it before the last crate.
+    const left = rooms.held[room.id].filter((p) => !p.taken && p.def.id !== 'armourshard')
     if (left.length > 0 && world.health.hp < world.health.hpMax && world.cratesDone.has(room.id))
       return `${at}: crate of room ${room.id} left ${left.map((p) => p.def.id)} behind`
   }

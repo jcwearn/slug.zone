@@ -1,20 +1,18 @@
 import type { PlayerHealth } from './player/health.ts'
 import type { Arsenal } from './weapons/arsenal.ts'
 import { levelIndex, nextLevel } from './world/levels/index.ts'
-import type { LevelSource } from './world/types.ts'
+import type { Look } from './world/levels/looks.ts'
 
 /**
  * What happens when a level ends, and what the player takes with them.
  *
  * Pure: no three.js, no DOM, no storage -- the same split `session.ts` and
- * `tally.ts` use. The point is that "keycards do not carry between levels" is a
- * unit test rather than a line in `main.ts` that someone can delete while
- * tidying, because the consequence of deleting it is a level whose locked door
- * is already open and whose design silently stops working.
+ * `tally.ts` use. What carries between levels is a unit test rather than a
+ * line in `main.ts` that someone can delete while tidying.
  */
 
 export type Onward =
-  | { kind: 'advance'; next: LevelSource }
+  | { kind: 'advance'; next: Look }
   /** The last level of the episode is behind you. */
   | { kind: 'finished' }
   /**
@@ -64,7 +62,7 @@ export function onward(finishedId: string): Onward {
  * Note what is NOT here: a fresh arsenal on death. Dying ends the run and
  * `newRun` in main.ts starts the next one from level one.
  */
-export function carryInto(health: PlayerHealth, arsenal: Arsenal, keys: Set<string>): void {
+export function carryInto(health: PlayerHealth, arsenal: Arsenal): void {
   health.immunity = 0
   health.justDied = false
   health.dead = false
@@ -77,6 +75,4 @@ export function carryInto(health: PlayerHealth, arsenal: Arsenal, keys: Set<stri
   arsenal.pulled = false
   arsenal.spin = 0
   arsenal.bloom = 0
-
-  keys.clear()
 }

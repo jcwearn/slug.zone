@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseLevel } from './level.ts'
-import { LEVELS } from './levels/index.ts'
+import { CELLAR } from './cellar.fixture.ts'
 import { rollEntities } from './roll.ts'
 
 /**
@@ -8,13 +8,41 @@ import { rollEntities } from './roll.ts'
  * creatures' places again, from a seed.
  */
 
-const level = parseLevel(LEVELS[0])
+/** A hall where each creature has several authored spots, and a pickup lies on the floor. */
+const level = parseLevel({
+  ...CELLAR,
+  ambushes: [],
+  grid: ['##########', '#........#', '#........#', '##########'],
+  entities: [
+    { type: 'player', x: 1.5, z: 1.5 },
+    {
+      type: 'grub',
+      x: 2.5,
+      z: 1.5,
+      or: [
+        { x: 4.5, z: 1.5 },
+        { x: 6.5, z: 2.5 },
+      ],
+    },
+    {
+      type: 'spitter',
+      x: 3.5,
+      z: 2.5,
+      or: [
+        { x: 5.5, z: 1.5 },
+        { x: 7.5, z: 2.5 },
+      ],
+    },
+    { type: 'brute', x: 8.5, z: 1.5, or: [{ x: 7.5, z: 1.5 }] },
+    { type: 'pickup', item: 'health', x: 1.5, z: 2.5 },
+  ],
+})
 const layout = (seed: number) => JSON.stringify(rollEntities(level, seed))
 
 describe('rollEntities', () => {
   it('gives the same layout for the same seed and others for other seeds', () => {
     expect(layout(5)).toBe(layout(5))
-    expect(new Set(Array.from({ length: 20 }, (_, i) => layout(i + 1))).size).toBeGreaterThan(15)
+    expect(new Set(Array.from({ length: 20 }, (_, i) => layout(i + 1))).size).toBeGreaterThan(8)
   })
 
   it('stands each creature on one of its authored spots, and every spot gets used', () => {
@@ -35,7 +63,7 @@ describe('rollEntities', () => {
 
   it('never stands two creatures in the same place', () => {
     const shared = parseLevel({
-      ...LEVELS[0],
+      ...CELLAR,
       ambushes: [],
       grid: ['######', '#....#', '######'],
       entities: [

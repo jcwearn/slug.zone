@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { parseLevel, cellAt } from './level.ts'
 import { bakeLight, LAMP_REACH, placeLamps, TEXELS_PER_CELL, type Lamp } from './lightgrid.ts'
-import { LEVELS } from './levels/index.ts'
 import type { LevelSource } from './types.ts'
+import { FLOORS } from './floors.fixture.ts'
 
 /** SLZ-5, the approved art plan: lamps on wall faces and a baked light grid. */
 
@@ -58,7 +58,7 @@ describe('baked light', () => {
   })
 })
 
-describe.each(LEVELS)('lamps on $id', (source) => {
+describe.each(FLOORS)('lamps on $id', (source) => {
   const level = parseLevel(source)
   const lamps = placeLamps(level)
 

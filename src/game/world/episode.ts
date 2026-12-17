@@ -1,17 +1,15 @@
-import { generateLevelOne } from '../rooms/generate.ts'
+import { chestWeapons, generateLevel } from '../rooms/generate.ts'
 import { levelSeed, type Run } from '../run.ts'
-import { LEVELS } from './levels/index.ts'
 import type { LevelSource } from './types.ts'
 
 /**
  * The level a run plays at a position in the episode.
  *
- * Level one is drawn from the run's seed, so every run has its own floor and
- * the same run always has the same one. The other four are the hand-built
- * levels; `LEVELS[0]` is the hand-built cellar they replaced, which only the
- * tests and the playtest's comparison with an earlier build still read.
+ * Every level is drawn from the run's seed, so every run has floors of its own
+ * and the same run always has the same ones. The run also fixes which three of
+ * the four chest weapons it will be offered, so a level cannot hand out one the
+ * run was meant never to see.
  */
 export function levelFor(run: Run, index: number): LevelSource {
-  if (index === 0) return generateLevelOne(levelSeed(run, 0)).source
-  return LEVELS[index]
+  return generateLevel(index, levelSeed(run, index), chestWeapons(run.seed)).source
 }

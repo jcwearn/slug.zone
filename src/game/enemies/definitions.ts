@@ -301,7 +301,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     // Nearly the full height of the room. The silhouette is most of what a
     // boss is at this resolution.
     height: 0.92,
-    damage: 15,
+    damage: 4,
     attackRange: 9,
     attackCooldown: 2.2,
     attackWindup: 0.7,
@@ -326,7 +326,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     // Backs off to keep you at throwing distance, comfortably inside her reach.
     standoff: 6,
     charge: null,
-    deathBurst: { damage: 55, radius: 4.5 },
+    deathBurst: { damage: 18, radius: 4.5 },
     projectile: { speed: 8.5, radius: 0.3 },
     brood: { type: 'grub', every: 8, jitter: 0, cap: 4, reach: 9, count: 2 },
     enrage: {
@@ -339,11 +339,11 @@ export const ENEMIES: Record<string, EnemyDef> = {
         standoff: 0,
         projectile: null,
         charge: 5.2,
-        speed: 1.7,
+        speed: 1.5,
         attackRange: 2.4,
-        attackCooldown: 1.5,
+        attackCooldown: 2.4,
         attackWindup: 0.5,
-        damage: 30,
+        damage: 8,
         painChance: 0.05,
         reactionTime: 0.2,
         // Only once the shell is off: a full blast can still stop her lunge.

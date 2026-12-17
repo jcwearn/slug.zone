@@ -13,7 +13,6 @@ import {
   useHint,
   useTarget,
 } from './doors.ts'
-import { cellIndex } from './routes.ts'
 import { isSolid, parseLevel, type Level } from './level.ts'
 import { hasLineOfSight, moveWithCollision } from '../engine/collision.ts'
 import type { LevelSource } from './types.ts'
@@ -31,11 +30,9 @@ const base: LevelSource = {
   legend: {
     '#': { wall: 'brick' },
     '.': { floor: true },
-    D: { door: { key: null } },
-    R: { door: { key: 'red' } },
-    S: { secretWall: 'brick' },
+    D: { door: {} },
   },
-  grid: ['#####', '#.D.#', '#.R.#', '#.S.#', '#####'],
+  grid: ['#####', '#.D.#', '#.D.#', '#.D.#', '#####'],
   entities: [{ type: 'player', x: 1.5, z: 1.5 }],
   par: 1000,
 }
@@ -53,22 +50,13 @@ function openFully(level: Level, doors: ReturnType<typeof buildDoors>): void {
 }
 
 describe('buildDoors', () => {
-  it('finds every door and every secret wall', () => {
+  it('finds every door', () => {
     const { doors } = world()
     expect(doors).toHaveLength(3)
-    expect(doors.filter((d) => d.secret)).toHaveLength(1)
   })
 
-  it('carries the keycard a door is gated on', () => {
+  it('gives a door the door texture', () => {
     const { doors } = world()
-    expect(doorAt(doors, 2, 1)?.key).toBeNull()
-    expect(doorAt(doors, 2, 2)?.key).toBe('red')
-  })
-
-  it('gives a secret the texture of the wall it is hiding among', () => {
-    // A secret you can pick out from the brick around it is not one.
-    const { doors } = world()
-    expect(doorAt(doors, 2, 3)?.texture).toBe('brick')
     expect(doorAt(doors, 2, 1)?.texture).toBe('door')
   })
 
@@ -80,41 +68,21 @@ describe('buildDoors', () => {
 })
 
 describe('tryOpen', () => {
-  it('refuses a keyed door to someone without the card', () => {
+  it('opens a door to whoever uses it', () => {
     const { doors } = world()
-    const result = tryOpen(doors, 2, 2, new Set())
-    expect(result.outcome).toBe('locked')
-    expect(doorAt(doors, 2, 2)?.phase).toBe('closed')
-  })
-
-  it('opens the same door once the card is held', () => {
-    const { doors } = world()
-    expect(tryOpen(doors, 2, 2, new Set(['red'])).outcome).toBe('opened')
+    expect(tryOpen(doors, 2, 2).outcome).toBe('opened')
     expect(doorAt(doors, 2, 2)?.phase).toBe('opening')
   })
 
-  it('is not fooled by holding the wrong card', () => {
+  it('reports a second use as already open', () => {
     const { doors } = world()
-    expect(tryOpen(doors, 2, 2, new Set(['blue', 'yellow'])).outcome).toBe('locked')
-  })
-
-  it('opens an unkeyed door to someone holding nothing', () => {
-    // `key: null` must not be treated as a key named "null".
-    const { doors } = world()
-    expect(tryOpen(doors, 2, 1, new Set()).outcome).toBe('opened')
-  })
-
-  it('reports a second use as already open, so a secret cannot be counted twice', () => {
-    const { doors } = world()
-    expect(tryOpen(doors, 2, 3, new Set()).outcome).toBe('opened')
-    expect(tryOpen(doors, 2, 3, new Set()).outcome).toBe('already')
+    expect(tryOpen(doors, 2, 3).outcome).toBe('opened')
+    expect(tryOpen(doors, 2, 3).outcome).toBe('already')
   })
 
   it('says nothing at all about a plain wall', () => {
-    // Distinct from 'locked': a wall that grunts every time you press use is
-    // worse than one that ignores you.
     const { doors } = world()
-    expect(tryOpen(doors, 0, 0, new Set()).outcome).toBe('none')
+    expect(tryOpen(doors, 0, 0).outcome).toBe('none')
   })
 })
 
@@ -123,7 +91,7 @@ describe('tickDoors', () => {
     // Waiting for the animation to finish means bouncing off a door that has
     // visibly opened, which reads as the door being broken.
     const { level, doors } = world()
-    tryOpen(doors, 2, 1, new Set())
+    tryOpen(doors, 2, 1)
 
     tickDoors(doors, level, OPEN_TIME * (PASSABLE_AT - 0.05))
     expect(isSolid(level, 2, 1), 'solid below the passable threshold').toBe(true)
@@ -134,7 +102,7 @@ describe('tickDoors', () => {
 
   it('never drives a leaf past fully open', () => {
     const { level, doors } = world()
-    tryOpen(doors, 2, 1, new Set())
+    tryOpen(doors, 2, 1)
     tickDoors(doors, level, OPEN_TIME * 10)
     expect(doorAt(doors, 2, 1)?.openness).toBe(1)
     expect(doorAt(doors, 2, 1)?.phase).toBe('open')
@@ -156,7 +124,7 @@ describe('tickDoors', () => {
     expect(blocked.hitX).toBe(true)
     expect(blocked.x).toBeLessThan(2)
 
-    tryOpen(doors, 2, 1, new Set())
+    tryOpen(doors, 2, 1)
     openFully(level, doors)
 
     expect(hasLineOfSight(level, 1.5, 1.5, 3.5, 1.5)).toBe(true)
@@ -172,7 +140,7 @@ describe('resetDoors', () => {
     // rebuilding it would regenerate every texture. Forget this and the second
     // run starts with every door standing wide open.
     const { level, doors } = world()
-    tryOpen(doors, 2, 1, new Set())
+    tryOpen(doors, 2, 1)
     openFully(level, doors)
     expect(isSolid(level, 2, 1)).toBe(false)
 
@@ -192,7 +160,7 @@ describe('door state is per-level, not per-legend', () => {
     const b = parseLevel(base)
     const doorsA = buildDoors(a)
 
-    tryOpen(doorsA, 2, 1, new Set())
+    tryOpen(doorsA, 2, 1)
     openFully(a, doorsA)
 
     expect(isSolid(a, 2, 1), 'the door that was opened').toBe(false)
@@ -202,7 +170,7 @@ describe('door state is per-level, not per-legend', () => {
   it('opening one door does not open its twin in the same level', () => {
     const twins = parseLevel({ ...base, grid: ['#####', '#.D.#', '#...#', '#.D.#', '#####'] })
     const doors = buildDoors(twins)
-    tryOpen(doors, 2, 1, new Set())
+    tryOpen(doors, 2, 1)
     openFully(twins, doors)
 
     expect(isSolid(twins, 2, 1)).toBe(false)
@@ -259,7 +227,7 @@ describe('useTarget', () => {
     // Which is what makes using an open door a no-op rather than shutting it.
     const own = parseLevel(base)
     const doors = buildDoors(own)
-    tryOpen(doors, 2, 1, new Set())
+    tryOpen(doors, 2, 1)
     openFully(own, doors)
     expect(useTarget(own, 1.5, 1.5, facing(1, 0))).not.toEqual({ x: 2, z: 1 })
   })
@@ -272,9 +240,11 @@ describe('e1m1', () => {
     const level = parseLevel(e1m1)
     const doors = buildDoors(level)
 
-    const walkable = level.cells.filter((c) => c.floor ?? c.exit ?? c.door ?? c.secretWall)
+    const walkable = level.cells.filter((c) => c.floor ?? c.exit ?? c.door)
     const reach = (): number => {
-      const seen = new Set<number>([cellIndex(level, level.playerStart)])
+      const seen = new Set<number>([
+        Math.floor(level.playerStart.z) * level.width + Math.floor(level.playerStart.x),
+      ])
       const queue = [...seen]
       while (queue.length > 0) {
         const index = queue.pop() as number
@@ -300,7 +270,7 @@ describe('e1m1', () => {
 
     // The red door needs its card and the way out its objective; the flood is only claiming what a player
     // holding everything can walk to.
-    for (const door of doors) tryOpen(doors, door.x, door.z, new Set(['red']))
+    for (const door of doors) tryOpen(doors, door.x, door.z)
     unseal(doors)
     openFully(level, doors)
 
@@ -316,22 +286,21 @@ describe('e1m1', () => {
 describe('the sealed door', () => {
   const sealed: LevelSource = {
     ...base,
-    legend: { ...base.legend, '|': { door: { key: null, seal: true } } },
+    legend: { ...base.legend, '|': { door: { seal: true } } },
     grid: ['#####', '#.|.#', '#####'],
   }
   const make = () => {
     const level = parseLevel(sealed)
     return { level, doors: buildDoors(level) }
   }
-  const everyCard = new Set(['red', 'blue', 'yellow'])
 
-  it('looks like a seal and does not open to the use key, whatever is held', () => {
+  it('looks like a seal and does not open to the use key', () => {
     const { level, doors } = make()
     expect(doors[0].texture).toBe('seal')
-    expect(tryOpen(doors, 2, 1, everyCard).outcome).toBe('sealed')
+    expect(tryOpen(doors, 2, 1).outcome).toBe('sealed')
     openFully(level, doors)
     expect(isSolid(level, 2, 1)).toBe(true)
-    expect(useHint(level, doors, 1.5, 1.5, -Math.PI / 2, everyCard)).toEqual({ kind: 'sealed' })
+    expect(useHint(level, doors, 1.5, 1.5, -Math.PI / 2)).toEqual({ kind: 'sealed' })
   })
 
   it('opens when unsealed, and says so only the once', () => {
@@ -360,51 +329,31 @@ describe('useHint', () => {
   const facing = (dx: number, dz: number) => Math.atan2(-dx, -dz)
 
   it('offers to open a plain door', () => {
-    expect(useHint(level, doors, 1.5, 1.5, facing(1, 0), new Set())).toEqual({ kind: 'open' })
-  })
-
-  it('names the card a locked door wants', () => {
-    expect(useHint(level, doors, 1.5, 2.5, facing(1, 0), new Set())).toEqual({
-      kind: 'locked',
-      key: 'red',
-    })
-  })
-
-  it('offers to open that same door once the card is held', () => {
-    expect(useHint(level, doors, 1.5, 2.5, facing(1, 0), new Set(['red']))).toEqual({
-      kind: 'open',
-    })
-  })
-
-  it('says nothing about a closed secret', () => {
-    // The whole point of one. A prompt turns every secret in the game into a
-    // signpost, and the reward for finding a secret is finding it.
-    expect(useHint(level, doors, 1.5, 3.5, facing(1, 0), new Set())).toEqual({ kind: 'none' })
+    expect(useHint(level, doors, 1.5, 1.5, facing(1, 0))).toEqual({ kind: 'open' })
   })
 
   it('says nothing about a plain wall', () => {
-    expect(useHint(level, doors, 1.5, 1.5, facing(-1, 0), new Set())).toEqual({ kind: 'none' })
+    expect(useHint(level, doors, 1.5, 1.5, facing(-1, 0))).toEqual({ kind: 'none' })
   })
 
   it('says nothing about a door out of reach', () => {
     // Two cells down column 1 is floor, then wall -- nothing usable in range.
-    expect(useHint(level, doors, 1.5, 1.5, facing(0, 1), new Set())).toEqual({ kind: 'none' })
+    expect(useHint(level, doors, 1.5, 1.5, facing(0, 1))).toEqual({ kind: 'none' })
   })
 
   it('says nothing once the door has been opened', () => {
     const own = parseLevel(base)
     const ownDoors = buildDoors(own)
-    expect(useHint(own, ownDoors, 1.5, 1.5, facing(1, 0), new Set())).toEqual({ kind: 'open' })
-    tryOpen(ownDoors, 2, 1, new Set())
+    expect(useHint(own, ownDoors, 1.5, 1.5, facing(1, 0))).toEqual({ kind: 'open' })
+    tryOpen(ownDoors, 2, 1)
     openFully(own, ownDoors)
-    expect(useHint(own, ownDoors, 1.5, 1.5, facing(1, 0), new Set())).toEqual({ kind: 'none' })
+    expect(useHint(own, ownDoors, 1.5, 1.5, facing(1, 0))).toEqual({ kind: 'none' })
   })
 
   it('agrees with what the use key actually does', () => {
     // The hint and the action must never disagree, which is why both go
     // through peekUse. Swept across every cell and both facings on the door
     // column, so no position can promise something use would refuse.
-    const held = new Set(['red'])
     for (const z of [1, 2, 3]) {
       for (const [from, dir] of [
         [1.5, 1],
@@ -413,12 +362,11 @@ describe('useHint', () => {
         const fresh = parseLevel(base)
         const freshDoors = buildDoors(fresh)
         const yaw = facing(dir, 0)
-        const hint = useHint(fresh, freshDoors, from, z + 0.5, yaw, held)
+        const hint = useHint(fresh, freshDoors, from, z + 0.5, yaw)
         const target = useTarget(fresh, from, z + 0.5, yaw)
-        const acted = target ? tryOpen(freshDoors, target.x, target.z, held).outcome : 'none'
+        const acted = target ? tryOpen(freshDoors, target.x, target.z).outcome : 'none'
 
         if (hint.kind === 'open') expect(acted, `z=${z} from x=${from}`).toBe('opened')
-        if (hint.kind === 'locked') expect(acted, `z=${z} from x=${from}`).toBe('locked')
       }
     }
   })
@@ -428,7 +376,7 @@ describe('the bars of a hallway', () => {
   /** The unkeyed door, made a hallway with its bars at the west end. */
   const hallway = () => {
     const { level, doors } = world()
-    const door = doors.find((d) => !d.key && !d.secret)!
+    const door = doors.find((d) => d.x === 2 && d.z === 1)!
     level.cells[door.z * level.width + door.x].hall = { dx: 1, dz: 0 }
     return { level, doors, door, cell: level.cells[door.z * level.width + door.x] }
   }
@@ -452,7 +400,7 @@ describe('the bars of a hallway', () => {
   it('refuse use while held, even on a door that opens freely', () => {
     const { doors, door } = hallway()
     door.gate = true
-    expect(tryOpen(doors, door.x, door.z, new Set()).outcome).toBe('gated')
+    expect(tryOpen(doors, door.x, door.z).outcome).toBe('gated')
     expect(door.phase).toBe('closed')
   })
 
@@ -460,7 +408,7 @@ describe('the bars of a hallway', () => {
     const { doors, door } = hallway()
     door.gate = true
     door.phase = 'opening'
-    expect(tryOpen(doors, door.x, door.z, new Set()).outcome).toBe('already')
+    expect(tryOpen(doors, door.x, door.z).outcome).toBe('already')
   })
 
   it('let a door that was shut when they fell stay shut when they lift', () => {
@@ -516,8 +464,8 @@ describe('the bars of a hallway', () => {
     const { doors, door } = hallway()
     door.gate = true
     door.phase = 'open'
-    expect(tryOpen(doors, door.x, door.z, new Set()).outcome).toBe('gated')
+    expect(tryOpen(doors, door.x, door.z).outcome).toBe('gated')
     door.phase = 'opening'
-    expect(tryOpen(doors, door.x, door.z, new Set()).outcome).toBe('already')
+    expect(tryOpen(doors, door.x, door.z).outcome).toBe('already')
   })
 })
