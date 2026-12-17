@@ -172,7 +172,7 @@ function splash(): THREE.BufferGeometry {
 }
 
 const flat = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2)
-const splashGeometry = splash()
+export const splashGeometry = splash()
 const shadowMaterial = new THREE.MeshBasicMaterial({
   color: 0x000000,
   map: blob(),
@@ -301,8 +301,6 @@ interface Condition {
   pale: number
   /** The whole creature's size, 1 when dry. */
   size: number
-  /** 0..1 covered in salt. */
-  crust: number
   /** 0..1 lit up, as an attack winds up. */
   glow: number
   scale: [number, number, number]
@@ -316,21 +314,11 @@ function condition(enemy: Enemy): Condition {
     tint: enemy.hitAge <= FLASH_TICKS ? 1 : 0,
     pale: enemy.mind.brine > 0 ? BRINE_PALE : 0,
     size: enemy.mind.brine > 0 ? BRINED_SCALE : 1,
-    crust: 0,
     glow: 0,
     scale: [1, 1, 1],
   }
 
-  if (state === 'dying' || state === 'dead') {
-    // Salt draws the water out: the body crusts over and slumps flat. No roll,
-    // which would swing half of it under the floor.
-    const t = state === 'dead' ? 1 : 1 - Math.max(0, enemy.mind.timer) / def.dyingTime
-    look.crust = t
-    // A brined corpse shrivels: it draws in on itself instead of spreading.
-    const wet = enemy.mind.brine > 0
-    const flatten = Math.max(0.1, 1 - t * 0.9)
-    look.scale = wet ? [1 - t * 0.45, flatten, 1 - t * 0.45] : [1 + t * 0.45, flatten, 1 + t * 0.15]
-  } else if (enemy.shoveTime > 0) {
+  if (enemy.shoveTime > 0) {
     // Squashed flat for as long as the blow is still shoving it.
     look.scale = [1.3, 0.72, 0.8]
   } else if (state === 'pain') {
@@ -475,11 +463,13 @@ export function poseEnemy(
 ): void {
   view.group.position.set(enemy.x * cellSize, 0, enemy.z * cellSize)
   view.group.rotation.y = enemy.facing
+  // A dying creature is posed by the death stage (`deaths.ts`), which owns its
+  // body, its skin and its pool from the tick it dies.
+  if (!isAlive(enemy.mind)) return
   const look = condition(enemy)
   view.group.scale.setScalar(enemy.def.height * roomHeight * look.size)
   view.skin.skinPale.value = look.pale
   view.skin.skinTintAmount.value = look.tint
-  view.skin.skinCrust.value = look.crust
   view.skin.skinGlow.value = look.glow
   view.body.scale.set(...look.scale)
   for (const glint of view.glints) glint.scale.setScalar(glint.userData.radius * (1 + look.glow))
@@ -490,13 +480,8 @@ export function poseEnemy(
     view.calm.visible = !phase
   }
 
-  view.puddle.visible = look.crust > 0
-  // Past the slumped body, which is itself wider than the animal stood.
-  view.puddle.scale.setScalar(view.puddle.userData.radius * (0.4 + look.crust * 0.9))
-
   view.body.rotation.set(0, 0, 0)
   view.body.position.y = 0
-  if (!isAlive(enemy.mind)) return
   const pose = poseChannels(enemy)
   turn(view, enemy, pose)
   // Whatever else it is doing, a sidestep leaves the floor.

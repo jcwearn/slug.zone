@@ -41,6 +41,13 @@ export function setSfxVolume(value: number): void {
   if (master) master.gain.value = Math.max(0, Math.min(1, value))
 }
 
+/** Where a sound is scheduled: a context, the node it ends in and the time it starts. */
+export interface Sink {
+  ac: BaseAudioContext
+  out: AudioNode
+  now: number
+}
+
 /**
  * Hands back non-null references, or null when audio is not up yet.
  *
@@ -48,7 +55,7 @@ export function setSfxVolume(value: number): void {
  * name a parameter, and these are module-level. Returning the locals is what
  * actually narrows them.
  */
-function audio(): { ac: AudioContext; out: GainNode; now: number } | null {
+export function audio(): (Sink & { ac: AudioContext; out: GainNode }) | null {
   if (!ctx || !master) return null
   return { ac: ctx, out: master, now: ctx.currentTime }
 }
@@ -407,30 +414,6 @@ export function playTrade(): void {
     osc.start(at)
     osc.stop(at + 0.22)
   })
-}
-
-/** A wet burst for a gib. Louder, lower, with a noise splatter over it. */
-export function playGib(): void {
-  const a = audio()
-  if (!a) return
-  const { ac, out, now } = a
-  playSquelch(0.2, true)
-
-  const src = noiseSource(ac)
-  if (!src) return
-  const filter = ac.createBiquadFilter()
-  filter.type = 'bandpass'
-  filter.frequency.setValueAtTime(900, now)
-  filter.frequency.exponentialRampToValueAtTime(180, now + 0.25)
-  filter.Q.value = 0.8
-
-  const gain = ac.createGain()
-  gain.gain.setValueAtTime(0.45, now)
-  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.3)
-
-  src.connect(filter).connect(gain).connect(out)
-  src.start(now)
-  src.stop(now + 0.32)
 }
 
 /** Noticed you. A short rising growl, so an alert is audible off-screen. */

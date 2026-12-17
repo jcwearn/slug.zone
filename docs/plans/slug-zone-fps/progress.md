@@ -19,7 +19,7 @@
 | G8. Music                     | Complete    | 2026-12-14 | Tone.js chip voices; a song per level; M mutes, `[` `]` set volume, persisted; drums and chords join in a fight                    |
 | Gunplay pass                  | Complete    | 2026-12-14 | Weapon feel and jobs, the Sprinkler, the Ice Melter, the Salt Lick and the Salt Saw                                                |
 | World repaint                 | Complete    | 2026-12-14 | Palette textures, per-level themes, baked lamp light, banded fog, palette pass, props                                              |
-| New creatures                 | Complete    | 2026-12-14 | Six slug and snail models, painted skins, attack tells, salt-crusted deaths                                                        |
+| New creatures                 | Complete    | 2026-12-14 | Six slug and snail models, painted skins, attack tells, a death for each weapon, with cries                                        |
 | Item repaint                  | Complete    | 2026-12-14 | Painted pickups over floor glows, keycards in shafts of light, painted weapons in a bare hand                                      |
 | Enemy brain                   | Complete    | 2026-12-14 | Paths, hearing, memory, calls, personalities, and the Matriarch's brood, roar and charge                                           |
 | Level objectives              | In Progress | 2026-12-14 | Clutches, ambushes, rolled spots, exit seal; level one is now generated rooms, E1M2–E1M5 hand-built                                |
