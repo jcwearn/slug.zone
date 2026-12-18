@@ -365,23 +365,6 @@ const seal: Painter = (put) => {
   }
 }
 
-/** A plank box with a frame and a diagonal brace. */
-const crate: Painter = (put) => {
-  const grain = makeNoise(91, 16)
-  for (let y = 0; y < SIZE; y++) {
-    for (let x = 0; x < SIZE; x++) {
-      const edge = Math.min(x, y, SIZE - 1 - x, SIZE - 1 - y)
-      const brace = Math.abs(x - y) < 5
-      let s = 3 + hash(Math.floor(y / 12), 6) * 0.8 + (grain(x * 4, y) - 0.5) * 0.9
-      if (y % 12 === 11) s = 1
-      if (brace) s = Math.abs(x - y) === 4 ? 1.5 : 4.2
-      if (edge < 7) s = edge === 0 || edge === 6 ? 1.2 : 4 + (grain(x, y) - 0.5)
-      if (edge === 3 && (x === 3 || x === 60) && (y === 3 || y === 60)) s = 6.5
-      put(x, y, 'slug', s)
-    }
-  }
-}
-
 /** Texture rows a secret leaf's courses sit below the wall's beside it. */
 const SLIP = 3
 /**
@@ -624,7 +607,6 @@ const PAINTERS: Record<string, Painter> = {
   frost,
   door,
   seal,
-  crate,
   ...SKINS,
 }
 
