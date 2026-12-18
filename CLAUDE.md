@@ -931,19 +931,23 @@ for the tests that need one.
 
 **Each level has a headliner, and one room on the way is its showcase.** `Look.headliner`
 (Grubs, Slimebloats, Brutes, Shellbacks, Spitters, the same every run) carries by far the
-largest weight in that look's `kinds`, and the others are cut to about 0.6 of what they were,
-so most rooms hold it within the same strength budget. `Look.showcase` is what the first
-room on the way (not the clutch's, never the boss's) holds before the budget fills the rest;
-it is drawn inside `stock`, so nothing about a door, the map or a prompt says which room it
-is. `generate.shared.ts` holds that the headliner is the most common creature after Grubs
-over seeds 1 to 200 and stands in a third of the rooms or more, and that every floor has its
-showcase; `node scripts/mix.mjs` prints what each level's rooms hold. A heavy headliner moves
-the bands: Shellbacks at weight 8 and budget 8.5 ended a third of the going-straight player's
-runs on level four, which is why that look sits at 6 and 7.5. The player who opens every
-hidden wall is the one to watch (explore with `--finds 1`, held to 55 to 75 as well): harder
-side rooms (`SIDE_EASE`) lowered the plain explorer but not that one, which is why the budgets
-on the way carry the tuning. A sleeping Brute is left out of `doorway.test.ts`'s count of
-creatures that were busy before they noticed.
+largest weight in that look's `kinds`; every other creature but Grubs is cut to about 0.6 of
+what it was, so most rooms hold the headliner. `Look.showcase` is what one fight room on the
+way holds before the budget fills the rest: the first such room in the layout's placement
+order, which is not necessarily the first one the player reaches, and never the clutch's or
+the boss's. It is drawn inside `stock`, so nothing about a door, the map or a prompt says
+which room it is. `generate.shared.ts` holds that the headliner is the most common creature
+after Grubs over seeds 1 to 200 and stands in a third of the rooms or more, and that every
+floor has its showcase; `node scripts/mix.mjs` prints what each level's rooms hold.
+
+The strength budget is not the same as before: levels three to five moved to 8.5, 7.5 and 5.5
+and `SIDE_EASE` from 3.5 to 2, to hold the bands. A heavy headliner moves them: Shellbacks at
+weight 8 and budget 8.5 ended a third of the going-straight player's runs on level four,
+which is why that look sits at 6 and 7.5. The player who opens every hidden wall is the one
+to watch (explore with `--finds 1`, held to 55 to 75 as well): harder side rooms lowered the
+plain explorer but not that one, which is why the budgets on the way carry most of the
+tuning. A sleeping Brute is left out of `doorway.test.ts`'s count of creatures that were busy
+before they noticed.
 
 **Whole runs are held to bands.** `sim/difficulty.*.test.ts` plays seeds 1 to 200 of the
 episode with each scripted player and holds: `explore` finishes 55 to 75 in 100

@@ -7,7 +7,7 @@ import type { Action } from '../engine/input.ts'
 import { arm, play } from '../sim/run.ts'
 import { createTester, type PlayerName } from '../sim/players.ts'
 import { advance, createSim, facing, openAhead, shoot, type SimWorld } from '../sim/world.ts'
-import { parseLevel } from '../world/level.ts'
+import { parseLevel, type Level } from '../world/level.ts'
 import { generateLevel } from './generate.ts'
 import { reachableAlive } from './stuck.ts'
 import { roomsAt } from './rooms.ts'
@@ -93,6 +93,23 @@ function couldWalkAway(world: SimWorld, rooms: readonly number[]): boolean {
   return state!.roomAt.some((r, i) => r >= 0 && !rooms.includes(r) && steps[i] >= 0)
 }
 
+/**
+ * Whether a body at (x, z) is inside a hallway's shut door or bars, with a hair of tolerance.
+ * Only those count: a wall corner beside the doorway is the collision's own slack.
+ */
+export function overlapsHall(level: Level, x: number, z: number): boolean {
+  const reach = PLAYER_RADIUS - 0.005
+  return level.cells.some(
+    (c) =>
+      c.hall &&
+      strips(c).some(([x0, z0, x1, z1]) => {
+        const dx = x - Math.min(Math.max(x, c.x + x0), c.x + x1)
+        const dz = z - Math.min(Math.max(z, c.z + z0), c.z + z1)
+        return dx * dx + dz * dz < reach * reach
+      }),
+  )
+}
+
 export function audit(who: PlayerName | 'mash', seed: number, seconds: number): Audit {
   const world = createSim(parseLevel(generateLevel(0, seed).source), seed)
   arm(world, false)
@@ -117,16 +134,7 @@ export function audit(who: PlayerName | 'mash', seed: number, seconds: number): 
     // Only the hallway's own door and bars count: a body brushing a plain wall corner beside the
     // doorway can overlap it by a hair, as on any floor, and that is the collision's slack.
     const { x, z } = world.player
-    const reach = PLAYER_RADIUS - 0.005
-    const touching = world.level.cells.some(
-      (c) =>
-        c.hall &&
-        strips(c).some(([x0, z0, x1, z1]) => {
-          const dx = x - Math.min(Math.max(x, c.x + x0), c.x + x1)
-          const dz = z - Math.min(Math.max(z, c.z + z0), c.z + z1)
-          return dx * dx + dz * dz < reach * reach
-        }),
-    )
+    const touching = overlapsHall(world.level, x, z)
     if (touching) result.overlapped++
     for (const c of world.level.cells) {
       const i = c.hall ? rooms.doorAt[c.z * world.level.width + c.x] : -1

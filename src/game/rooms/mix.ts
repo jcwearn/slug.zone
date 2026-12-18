@@ -3,15 +3,15 @@ import { generateLevel } from './generate.ts'
 
 /** What the rooms of one generated level hold, over a run of seeds. */
 export interface Mix {
-  /** Rooms counted: every fight room and the exit room, never the start or a hidden room. */
+  /** Rooms counted: fight rooms on the way, or off it for `side`; never the start, exit or hidden room. */
   rooms: number
-  /** Creatures of each type, first wave and held-back wave together, clutches and the boss left out. */
+  /** Creatures of each type, first wave and held-back wave together, clutches left out. */
   creatures: Record<string, number>
   /** Rooms that hold at least one of each type. */
   roomsWith: Record<string, number>
 }
 
-const LEFT_OUT = new Set(['clutch', 'matriarch'])
+const LEFT_OUT = new Set(['clutch'])
 
 /** Read the plan back for seeds `from` to `to`, a level at a time, as the tuning reads it. */
 export function mixOf(index: number, from: number, to: number, side = false): Mix {
