@@ -751,8 +751,13 @@ room by room, greedily and with no random stream, until every floor square's lam
 light is over `LIT_MIN` or no lamp outside `SECRET_CLEAR` can lift one; the test
 holds under 2% over 40 floors a level. A ceiling lamp gives the level's `ceiling`
 strength from `world/mood.ts`, which is also where each level's lamp, bulb, fog and
-lantern colour live, all palette entries (`mood.test.ts`). Its fitting hangs no
-lower than `FITTING_DEPTH`, above the Matriarch's STANDING 0.92 of the room (her poses stretch her past it). `bakeLight`
+lantern colour live, all palette entries (`mood.test.ts`). Its caged fitting hangs
+no lower than `FITTING_DEPTH`, above every creature at rest. Over the Matriarch's
+nest (`nestCells`) a lamp is a flush panel instead, no lower than `FLUSH_DEPTH`:
+breathing where she stands she rises to 0.96 of the room, past the cage, and walking,
+winding up, roaring and rearing to call take her through the ceiling itself, so she
+meets a flush lamp only where she meets the ceiling. `decor.test.ts` measures her
+drawn body against everything hung over each lamp in her nest. `bakeLight`
 tries only the lamps that reach each cell: trying all of them at every texel is
 what made a floor load several times slower. Three things in `lighting.ts` reach
 more than the lamps: surfaces ease the light they receive towards a ceiling

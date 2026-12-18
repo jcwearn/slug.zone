@@ -1,13 +1,24 @@
+import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { DRUM_COLOURS, DRUM_SIZE, drumPosition, fittingGeometries, placeDecor } from './decor.ts'
+import {
+  buildDecor,
+  DRUM_COLOURS,
+  DRUM_SIZE,
+  drumPosition,
+  fittingGeometries,
+  placeDecor,
+} from './decor.ts'
 import { PALETTE } from '../data/palette.ts'
 import { LEVELS } from './levels/index.ts'
 import { ENEMIES, NESTS } from '../enemies/definitions.ts'
 import { placeLamps } from './lightgrid.ts'
-import { parseLevel, cellAt } from './level.ts'
+import { parseLevel, cellAt, type Level } from './level.ts'
 import { PLAYER_RADIUS } from '../engine/collision.ts'
 import { generateLevel } from '../rooms/generate.ts'
 import { FLOORS } from './floors.fixture.ts'
+import { spawnEnemy } from '../enemies/enemy.ts'
+import { buildEnemyView, poseEnemy } from '../enemies/render.ts'
+import { holdPose } from '../playtest.ts'
 
 /**
  * SLZ-5, the approved art plan: nothing collides with a prop. A drum the
@@ -73,9 +84,9 @@ describe('drains on a generated floor', () => {
 })
 
 /**
- * SLZ-100, the light part: ceiling hangings go above every creature, so a fitting never passes
- * through the Matriarch while she stands, who is drawn 0.92 of a room's height; her poses stretch
- * her past that, which this test does not cover.
+ * SLZ-100, the light part: ceiling hangings go above every creature at rest, the Matriarch
+ * included, who is drawn 0.92 of a room's height. Her breath and her poses stretch her past that,
+ * so the lamps over her nest are held by 'lamps over the nest' below.
  */
 describe('ceiling lamp fittings', () => {
   const level = parseLevel(FLOORS[4])
@@ -95,3 +106,89 @@ describe('ceiling lamp fittings', () => {
     expect(lowest).toBeGreaterThan(tallest * level.wallHeight)
   })
 })
+
+/**
+ * SLZ-126, the decision on the Matriarch and the lamps over her: she rises past a caged fitting
+ * just breathing where she stands, so a lamp over her ground hangs no lower than that, and she
+ * meets one only in the poses that take her through the ceiling as well.
+ */
+describe('lamps over the nest', () => {
+  /** The highest drawn point of her body breathing in where she stands, in either look. */
+  function standingTop(level: Level): number {
+    return Math.max(
+      ...[false, true].map((enraged) => {
+        const enemy = spawnEnemy('matriarch', 3.5, 3.5)
+        const view = buildEnemyView(enemy.def)
+        holdPose(enemy, 'stand', enraged)
+        poseEnemy(view, enemy, level.cellSize, level.wallHeight)
+        view.group.updateMatrixWorld(true)
+        let top = -Infinity
+        const at = new THREE.Vector3()
+        view.group.traverse((part) => {
+          if (!(part instanceof THREE.Mesh) || !isDrawn(part)) return
+          const position = part.geometry.getAttribute('position')
+          for (let i = 0; i < position.count; i++) {
+            top = Math.max(
+              top,
+              at.fromBufferAttribute(position, i).applyMatrix4(part.matrixWorld).y,
+            )
+          }
+        })
+        return top
+      }),
+    )
+  }
+
+  it('hang above the Matriarch breathing where she stands, on 100 floors of the last level', () => {
+    const last = LEVELS.length - 1
+    let top = 0
+    for (let seed = 1; seed <= 100; seed++) {
+      const level = parseLevel(generateLevel(last, seed).source)
+      if (seed === 1) top = standingTop(level)
+      const s = level.cellSize
+      const post = level.entities.find((e) => e.type === level.boss)!
+      const nest = level.plan!.rooms.find((r) =>
+        r.cells.includes(Math.floor(post.z) * level.width + Math.floor(post.x)),
+      )!
+      const lamps = placeLamps(level)
+      const over = lamps.filter(
+        (l) => l.overhead && nest.cells.includes(l.cellZ * level.width + l.cellX),
+      )
+      expect(over.length, `seed ${seed}`).toBeGreaterThan(0)
+
+      const decor = buildDecor(level, lamps)
+      const hung = hungParts(decor.group, level.wallHeight / 2)
+      for (const lamp of over) {
+        const x = lamp.x * s
+        const z = lamp.z * s
+        const above = hung.filter(
+          (b) => b.min.x <= x && x <= b.max.x && b.min.z <= z && z <= b.max.z,
+        )
+        expect(above.length, `seed ${seed} lamp ${x},${z}`).toBeGreaterThan(0)
+        for (const part of above) expect(part.min.y, `seed ${seed}`).toBeGreaterThan(top)
+      }
+      decor.dispose()
+    }
+  }, 60_000)
+})
+
+/** Whether a part is drawn: it and everything holding it are visible. */
+function isDrawn(part: THREE.Object3D): boolean {
+  return part.visible && (part.parent === null || isDrawn(part.parent))
+}
+
+/** The world bounds of every copy of every decor part whose bottom is above `y`. */
+function hungParts(group: THREE.Group, y: number): THREE.Box3[] {
+  const out: THREE.Box3[] = []
+  const matrix = new THREE.Matrix4()
+  for (const mesh of group.children) {
+    if (!(mesh instanceof THREE.InstancedMesh)) continue
+    mesh.geometry.computeBoundingBox()
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, matrix)
+      const box = mesh.geometry.boundingBox!.clone().applyMatrix4(matrix)
+      if (box.min.y > y) out.push(box)
+    }
+  }
+  return out
+}
