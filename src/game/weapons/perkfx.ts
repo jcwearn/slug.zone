@@ -37,7 +37,8 @@ export function spreadFire(seconds: number, enemies: Enemy[]): Enemy[] {
   const caught: Enemy[] = []
   if (seconds <= 0) return caught
   for (const lit of enemies) {
-    if (lit.mind.burn <= 0) continue
+    // A body that died burning keeps its burn, which the char look reads: it lights nothing.
+    if (lit.mind.burn <= 0 || !isAlive(lit.mind)) continue
     for (const other of enemies) {
       if (other === lit || !isAlive(other.mind) || other.mind.burn > 0 || other.mind.scorched)
         continue

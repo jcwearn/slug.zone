@@ -108,8 +108,8 @@ export function giveWeapon(arsenal: Arsenal, id: string): boolean {
 
 /**
  * Take a perk, which lasts until the run ends. False and nothing taken when it
- * is not on offer: unknown, already held, for a weapon not held, or one that
- * excludes a perk already held.
+ * is not on offer: unknown, already held, for a weapon not held, or for a
+ * weapon whose `PLACES` are all taken.
  */
 export function givePerk(arsenal: Arsenal, id: string): boolean {
   const perk = PERK_BY_ID.get(id)

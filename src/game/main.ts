@@ -508,7 +508,7 @@ function roomsContext() {
 function takePerk(id: string): void {
   if (!choice || !givePerk(arsenal, id)) return
   say(PERK_BY_ID.get(id)!.name.toUpperCase(), 'pickup')
-  playPickup()
+  playPerk()
   choice = null
   screen.showPerks(choice, arsenal.perks)
 }
@@ -1134,10 +1134,8 @@ function spray(weapon: WeaponDef, angles: number[]): void {
   }
 }
 
-/** Show what perks have just done: the mark lights, a chime, and the name the first time in a run. */
-let chimeWait = 0
+/** Show what perks have just done: the mark lights, and the name the first time in a run. */
 function showPerks(dt: number): void {
-  chimeWait = Math.max(0, chimeWait - dt)
   screen.tickMarks(dt)
   for (const id of arsenal.fired.splice(0)) {
     screen.lightMark(id)
@@ -1145,9 +1143,6 @@ function showPerks(dt: number): void {
       introduced.add(id)
       say(PERK_BY_ID.get(id)!.name.toUpperCase(), 'secret')
     }
-    if (chimeWait > 0) continue
-    chimeWait = 0.35
-    playPerk()
   }
 }
 
@@ -1904,7 +1899,7 @@ new Loop({
     const cooling = arsenal.cooldown > 0
     const packedBefore = packedReady(arsenal)
     tickArsenal(arsenal, dt)
-    if (!packedBefore && packedReady(arsenal)) playReadyClick()
+    if (!packedBefore && packedReady(arsenal) && arsenal.current === 'saltshaker') playReadyClick()
     showPerks(dt)
     const held = definition(arsenal)
     if (cooling && arsenal.cooldown === 0 && held.crank && hasAmmoFor(arsenal, held)) {

@@ -345,7 +345,7 @@ call, so the game, the scripted players and the duels cannot differ:
   Salted tail (a grain 1.9 rad or more round from a creature's facing does x3).
   Multipliers ADD, so all three is x8.
 - Grinder: Rock salt (one 40-damage lump that `pierced` carries through everything
-  on its heading to the wall, at the height it started), Wall slam (knockback 0.0036, slam damage 18;
+  on its heading to the wall, each at its own middle height), Wall slam (knockback 0.0036, slam damage 18;
   a creature thrown into a wall or another takes 18, and so does the one it hits)
   and Free crank (`chainFor` in `perkfx.ts`: killing something of 50 health or more
   ends the cooldown and refunds the shot; Grubs do not count, or a pack would be the
@@ -373,11 +373,14 @@ call, so the game, the scripted players and the duels cannot differ:
 
 A weapon has three places on the bar (`PLACES`) and `available` stops offering its
 perks when they are full; the Salt Saw has four, so one is always left out. A perk
-says it acted with `perkFired(arsenal, id)`, from the module that does the thing, and
-the game lights its bar mark 0.6 s from `arsenal.fired`; the sim counts them in
-`world.perkCount`. A perk whose module never calls it never lights, so a new one
-calls it where it acts (the lawn and the crumble did not, in the sim, until a test
-asked). `arsenal.perks` is a set of ids that `carryInto` leaves alone and a new run
+says it acted with `perkFired(arsenal, id)`, and the game lights its bar mark 0.6 s from
+`arsenal.fired`; the sim counts them in `world.perkCount`. The shared modules call it
+(`fire` in `arsenal.ts` for Packed grain, Lawn sprinkler and Fan spray, `grain.ts` for Salted tail
+and Bank shot, `melee.ts` for Pull cord and Splash guard, `chainFor` for Free crank, `litBy` in
+`blast.ts` for the Salt Lick's three), and so do both loops for Rock salt, Salt line and Wall
+slam. Puddles, Chilli oil, Spreading rot, Salt spill and Pickled are called in `main.ts`
+alone, so the sim never counts those five. A perk nobody calls never lights, so a new one
+calls it where it acts. `arsenal.perks` is a set of ids that `carryInto` leaves alone and a new run
 replaces; `givePerk` refuses what is not on offer.
 
 **Perk chests are rooms, and nothing outside them says so.** The generator marks

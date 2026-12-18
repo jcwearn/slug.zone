@@ -71,8 +71,9 @@ export function along<T>(
 }
 
 /**
- * Rock salt: everything behind `first` on its heading as far as the wall, nearest first. The lump
- * keeps its height once it is through one, or a shot down at a Grub would be in the floor by the next.
+ * Rock salt: everything behind `first` on its heading as far as the wall, nearest first. Past the
+ * first the lump flies level and takes each creature at its own middle height, or a shot down at a
+ * Grub would be in the floor by the next.
  */
 export function pierced<T>(
   level: Level,

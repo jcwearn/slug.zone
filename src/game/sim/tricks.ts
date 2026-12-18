@@ -357,7 +357,7 @@ export const DUOS: Trick[] = [
     },
   },
   {
-    id: 'packed+bounce',
+    id: 'packed+bounce+tail',
     perks: ['packed', 'bounce', 'tail'],
     weapons: ['saltshaker'],
     hold: 'saltshaker',
@@ -420,7 +420,7 @@ export const DUOS: Trick[] = [
     },
   },
   {
-    id: 'puddles+wallslam',
+    id: 'puddles+rot',
     perks: ['rot', 'puddles'],
     weapons: ['icemelter'],
     hold: 'icemelter',

@@ -31,6 +31,8 @@ import {
   weaponFor,
 } from './perks.ts'
 import { brineEnemy } from '../enemies/enemy.ts'
+import { spreadFire } from './perkfx.ts'
+import { MARKS } from '../ui/marks.ts'
 import { cordPull, landReturned, pullCord, turnSpit } from './melee.ts'
 import { grainHit } from './grain.ts'
 import { SaltLines } from './saltline.ts'
@@ -132,9 +134,9 @@ describe('the perk list', () => {
     }
   })
 
-  it('gives a weapon’s perks marks that differ, so the bar can tell them apart', () => {
+  it('gives a weapon’s perks pictures that differ, so the bar can tell them apart', () => {
     for (const weapon of Object.keys(WEAPONS)) {
-      const marks = PERKS.filter((p) => p.weapon === weapon).map((p) => p.mark)
+      const marks = PERKS.filter((p) => p.weapon === weapon).map((p) => MARKS[p.id].join('/'))
       expect(new Set(marks).size, weapon).toBe(marks.length)
     }
   })
@@ -738,6 +740,26 @@ describe('Salt Lick perks', () => {
     expect(mined.mines, 'and it is used up').toBe(0)
   })
 
+  it('Salt mine: a block that lands with a creature inside its blast goes off at once', () => {
+    const throwFrom = (creature: Enemy | null) => {
+      const world = armed('saltlick', ['saltmine'], creature ? [creature] : [])
+      world.player.pitch = -0.35
+      shoot(world, { autoAim: false })
+      run(world, 1.5)
+      return world
+    }
+    const empty = throwFrom(null)
+    const lay = empty.blocks.mines[0]
+    expect(lay, 'with nothing near it lies waiting').toBeDefined()
+    const cell = empty.level.cellSize
+    // Past the mine's own 0.7 cells but well inside the block's 2.5 cell blast.
+    const near = spawnEnemy('brute', lay.x / cell + 2.2, lay.z / cell)
+    near.mind.asleep = true
+    const world = throwFrom(near)
+    expect(world.blocks.mines, 'it did not wait').toHaveLength(0)
+    expect(near.mind.hp, 'the Brute beside it was blown up').toBeLessThan(ENEMIES.brute.hp)
+  })
+
   it('Salt mine: no more than nine wait at once, and one nobody comes to goes in the end', () => {
     const world = armed('saltlick', ['saltmine'], [])
     world.player.pitch = -0.35
@@ -887,7 +909,7 @@ describe('Salt saw perks', () => {
     expect(gripped(['chilli'], 0.3).grub.mind.burn).toBeGreaterThan(0)
   })
 
-  it('Chilli oil: it burns two seconds at twelve a second and lights a creature it touches', () => {
+  it('Chilli oil: it burns at twelve a second and lights a creature it touches', () => {
     const grub = spawnEnemy('grub', 10.5, 8.5)
     const touching = spawnEnemy('grub', 10.5 + ENEMIES.grub.radius * 2 + 0.1, 8.5)
     const apart = spawnEnemy('grub', 16.5, 8.5)
@@ -899,6 +921,18 @@ describe('Salt saw perks', () => {
     expect(touching.mind.burn, 'the one beside it caught').toBeGreaterThan(0)
     expect(apart.mind.burn, 'the one across the room did not').toBe(0)
     expect(grub.mind.brine).toBe(0)
+  })
+
+  it('Chilli oil: a body that died burning lights nothing, for the rest of the level', () => {
+    const corpse = spawnEnemy('grub', 10.5, 8.5)
+    const beside = spawnEnemy('grub', 10.5 + ENEMIES.grub.radius * 2 + 0.1, 8.5)
+    ignite(corpse.mind, 2)
+    expect(spreadFire(2, [corpse, beside]), 'alive and burning, it does').toEqual([beside])
+    const other = spawnEnemy('grub', 10.5 + ENEMIES.grub.radius * 2 + 0.1, 8.5)
+    corpse.mind.state = 'dead'
+    expect(corpse.mind.burn, 'it keeps its burn, which the char look reads').toBeGreaterThan(0)
+    expect(spreadFire(2, [corpse, other])).toEqual([])
+    expect(other.mind.burn).toBe(0)
   })
 
   it('Chilli oil: what burns stops burning when the time is up', () => {

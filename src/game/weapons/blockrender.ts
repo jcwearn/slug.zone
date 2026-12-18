@@ -102,7 +102,7 @@ export class BlockRenderer {
     })
     for (let i = 0; i < MINES; i++) {
       const mine = blocks.mines[i]
-      // It throbs once it is armed, so a waiting block is not taken for a dropped one.
+      // It throbs from the moment it lies, so a waiting block is not taken for a dropped one.
       const size = mine ? (mine.piece ? 0.75 : 1.5) * (1 + 0.14 * Math.sin(mine.age * 9)) : 0
       this.dummy.position.set(mine?.x ?? 0, 0.2, mine?.z ?? 0)
       this.dummy.rotation.set(0, 0.5, 0)

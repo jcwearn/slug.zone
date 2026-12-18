@@ -33,11 +33,7 @@ export interface Perk {
   name: string
   /** What it does, in a few short lines for the choice screen. */
   text: string[]
-  /** One letter for the status bar's small place, unique among its weapon's perks. */
-  mark: string
   over: Over
-  /** Perks of the same weapon that cannot be held with it. */
-  excludes?: string[]
 }
 
 const mods = (m: Partial<Mods>): Over => ({ mods: m as Mods })
@@ -48,7 +44,6 @@ export const PERKS: Perk[] = [
     weapon: 'saltshaker',
     name: 'Packed grain',
     text: ['SAVE IT THREE SECONDS', 'AND ONE GRAIN HITS', 'FIVE TIMES AS HARD'],
-    mark: 'P',
     over: mods({ packed: 3 }),
   },
   {
@@ -56,7 +51,6 @@ export const PERKS: Perk[] = [
     weapon: 'saltshaker',
     name: 'Bank shot',
     text: ['OFF A WALL IT FINDS', 'A SLUG AND HITS TWICE', 'AS HARD'],
-    mark: 'B',
     over: mods({ bounce: true }),
   },
   {
@@ -64,7 +58,6 @@ export const PERKS: Perk[] = [
     weapon: 'saltshaker',
     name: 'Salted tail',
     text: ['FROM BEHIND A GRAIN', 'HITS THREE TIMES', 'AS HARD'],
-    mark: 'T',
     over: mods({ tail: true }),
   },
   {
@@ -72,7 +65,6 @@ export const PERKS: Perk[] = [
     weapon: 'grinder',
     name: 'Rock salt',
     text: ['ONE HEAVY LUMP THAT', 'GOES THROUGH', 'THE WHOLE LINE'],
-    mark: 'R',
     over: {
       pellets: 1,
       damage: 40,
@@ -87,7 +79,6 @@ export const PERKS: Perk[] = [
     weapon: 'grinder',
     name: 'Wall slam',
     text: ['THROW ONE INTO A WALL', 'OR INTO ANOTHER AND', 'IT HURTS AGAIN'],
-    mark: 'W',
     over: { knockback: 0.0036, ...mods({ slam: 18 }) },
   },
   {
@@ -95,7 +86,6 @@ export const PERKS: Perk[] = [
     weapon: 'grinder',
     name: 'Free crank',
     text: ['KILL WHAT IS BIGGER THAN', 'A GRUB AND THE NEXT SHOT', 'IS READY AND FREE'],
-    mark: 'F',
     over: mods({ chain: true }),
   },
   {
@@ -103,7 +93,6 @@ export const PERKS: Perk[] = [
     weapon: 'sprinkler',
     name: 'Salt line',
     text: ['AIM AT THE FLOOR TO', 'POUR A LINE NO SLUG', 'WILL CROSS'],
-    mark: 'L',
     over: mods({ line: 6 }),
   },
   {
@@ -111,7 +100,6 @@ export const PERKS: Perk[] = [
     weapon: 'sprinkler',
     name: 'Lawn sprinkler',
     text: ['HOLD IT A SECOND AND', 'IT SPRAYS ALL', 'ROUND YOU'],
-    mark: 'S',
     over: mods({ lawn: 0.8 }),
   },
   {
@@ -119,7 +107,6 @@ export const PERKS: Perk[] = [
     weapon: 'sprinkler',
     name: 'Fan spray',
     text: ['THREE FLAT STREAMS', 'INSTEAD OF ONE'],
-    mark: 'A',
     over: { pellets: 3, ammoPerShot: 3, damage: 3, ...mods({ fan: 0.1 }) },
   },
   {
@@ -127,7 +114,6 @@ export const PERKS: Perk[] = [
     weapon: 'icemelter',
     name: 'Pickled',
     text: ['BRINED SLUGS TAKE', 'HALF AGAIN FROM', 'ALL ELSE YOU HOLD'],
-    mark: 'K',
     over: mods({ pickle: 0.5 }),
   },
   {
@@ -135,7 +121,6 @@ export const PERKS: Perk[] = [
     weapon: 'icemelter',
     name: 'Puddles',
     text: ['BRINE STAYS ON THE', 'FLOOR AND BURNS'],
-    mark: 'P',
     over: mods({ puddle: 4 }),
   },
   {
@@ -143,7 +128,6 @@ export const PERKS: Perk[] = [
     weapon: 'icemelter',
     name: 'Spreading rot',
     text: ['A DYING SLUG', 'PASSES ITS BRINE ON'],
-    mark: 'S',
     over: mods({ rot: 2.5 }),
   },
   {
@@ -151,7 +135,6 @@ export const PERKS: Perk[] = [
     weapon: 'saltlick',
     name: 'Salt mine',
     text: ['A BLOCK ON THE FLOOR', 'WAITS FOR A SLUG', 'TO COME NEAR'],
-    mark: 'M',
     over: mods({ mine: 20 }),
   },
   {
@@ -159,7 +142,6 @@ export const PERKS: Perk[] = [
     weapon: 'saltlick',
     name: 'Crumble',
     text: ['THE BLOCK BREAKS INTO', 'FOUR MORE AND THOSE', 'NEVER HURT YOU'],
-    mark: 'C',
     over: mods({ crumble: 4 }),
   },
   {
@@ -167,7 +149,6 @@ export const PERKS: Perk[] = [
     weapon: 'saltlick',
     name: 'Salt jump',
     text: ['YOUR OWN BLAST', 'THROWS YOU UNHURT'],
-    mark: 'J',
     over: mods({ jump: true }),
   },
   {
@@ -175,7 +156,6 @@ export const PERKS: Perk[] = [
     weapon: 'saltsaw',
     name: 'Pull cord',
     text: ['THE FIRST PULL DRAGS', 'YOU IN AND STUNS WHAT', 'YOU LAND ON'],
-    mark: 'P',
     over: mods({ cord: 5 }),
   },
   {
@@ -183,7 +163,6 @@ export const PERKS: Perk[] = [
     weapon: 'saltsaw',
     name: 'Splash guard',
     text: ['HELD RUNNING IT THROWS', 'SPIT BACK WHERE IT', 'CAME FROM'],
-    mark: 'G',
     over: mods({ guard: true }),
   },
   {
@@ -191,7 +170,6 @@ export const PERKS: Perk[] = [
     weapon: 'saltsaw',
     name: 'Salt spill',
     text: ['A KILL DROPS AMMO', 'FOR A GUN YOU HOLD'],
-    mark: 'S',
     over: mods({ spill: true }),
   },
   {
@@ -199,7 +177,6 @@ export const PERKS: Perk[] = [
     weapon: 'saltsaw',
     name: 'Chilli oil',
     text: ['WHAT IT CUTS BURNS AND', 'LIGHTS WHAT', 'IT TOUCHES'],
-    mark: 'C',
     over: mods({ chilli: 2 }),
   },
 ]
@@ -290,7 +267,6 @@ export function available(owned: ReadonlySet<string>, perks: ReadonlySet<string>
     (p) =>
       owned.has(p.weapon) &&
       !perks.has(p.id) &&
-      !(p.excludes ?? []).some((other) => perks.has(other)) &&
       PERKS.filter((q) => q.weapon === p.weapon && perks.has(q.id)).length < PLACES,
   )
 }

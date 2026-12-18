@@ -23,7 +23,7 @@
 | Item repaint                  | Complete    | 2026-12-14 | Painted pickups over floor glows, keycards in shafts of light, painted weapons in a bare hand                                      |
 | Enemy brain                   | Complete    | 2026-12-14 | Paths, hearing, memory, calls, personalities, and the Matriarch's brood, roar and charge                                           |
 | Level objectives              | In Progress | 2026-12-14 | Clutches, ambushes, rolled spots, exit seal; level one is now generated rooms, E1M2–E1M5 hand-built                                |
-| Weapon perks                  | In Progress | 2026-12-16 | Perk chests hold a medal that offers one of three of eighteen perks that last until death; level one only, no person has played it |
+| Weapon perks                  | In Progress | 2026-12-16 | Perk chests hold a medal that offers one of three of nineteen perks that last until death; level one only, no person has played it |
 | G9. Mobile controls           | Not Started | —          | —                                                                                                                                  |
 | G10. Polish                   | Not Started | —          | —                                                                                                                                  |
 | Final. DNS cutover            | Not Started | —          | Blocked on the friend who controls DNS                                                                                             |
@@ -52,7 +52,7 @@ Level one is now generated each run from hand-drawn room pieces, and each room
 with creatures locks until it is cleared, then its crate can be opened. Levels two to five
 stay hand-built. No person has played it.
 Cleared rooms that hold a perk crate (the farthest side room and the exit room)
-let the player open it with E onto a medal item; taking that offers one of three weapon perks, eighteen in all, which last until death and are
+let the player open it with E onto a medal item; taking that offers one of three weapon perks, nineteen in all, which last until death and are
 listed on the death and win screens. No person has played it.
 The chest is now a white steel ammo crate with one caged lamp, red until its room
 is clear and then green. The player opens it with E, sees the item, and taps E to

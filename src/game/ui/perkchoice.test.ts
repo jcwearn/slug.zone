@@ -28,6 +28,7 @@ import { MARK_HEIGHT, MARK_WIDTH, MARKS } from './marks.ts'
 import { glyphHeight, hasGlyph, measureText } from './font.ts'
 import { PROMPT_Y, SUMMARY_PITCH, SUMMARY_Y } from './gate.ts'
 import { perkMarks } from './hud.ts'
+import { causeLine } from '../player/cause.ts'
 import { createArsenal, givePerk } from '../weapons/arsenal.ts'
 import { PAIRS, PERKS, PLACES } from '../weapons/perks.ts'
 import { WEAPONS } from '../weapons/definitions.ts'
@@ -105,7 +106,6 @@ describe('the choice screen’s words', () => {
   it('are all in the font, for every perk', () => {
     for (const perk of PERKS) {
       expect(words(perk.name.toUpperCase()), perk.id).toBe(true)
-      expect(words(perk.mark.toUpperCase()), perk.id).toBe(true)
       for (const line of perk.text) expect(words(line), `${perk.id}: ${line}`).toBe(true)
     }
     for (const line of [PERK_HINT, PERK_PROMPT]) {
@@ -185,27 +185,37 @@ describe('the bar and the end screens list perks', () => {
     expect(perkMarks(arsenal)).toEqual([])
   })
 
-  it('lists every perk held on the death and win screens, within the picture', () => {
-    const level = parseLevel(FLOORS[0])
-    // Three places a weapon, so the saw's fourth perk is the one left out: eighteen of nineteen.
-    const everything = new Set(PERKS.filter((p) => p.id !== 'spill').map((p) => p.id))
-    expect(everything.size).toBe(Object.keys(WEAPONS).length * PLACES)
-    const lines = summaryLines(
-      summarise(
-        createRun(1, 1),
+  // From the second run on the screen adds a BEST THIS VISIT row, and a death adds its cause line.
+  it.each([
+    { run: 1, extra: {} },
+    { run: 2, extra: { cause: 'glob:matriarch', best: 5 } },
+    { run: 3, extra: { cause: 'shellback', best: 5 } },
+  ])(
+    'lists every perk held on the death and win screens within the picture, run $run',
+    ({ run, extra }) => {
+      const level = parseLevel(FLOORS[0])
+      // Three places a weapon, so the saw's fourth perk is the one left out: eighteen of nineteen.
+      const everything = new Set(PERKS.filter((p) => p.id !== 'spill').map((p) => p.id))
+      expect(everything.size).toBe(Object.keys(WEAPONS).length * PLACES)
+      const summary = summarise(
+        createRun(run, 1),
         createSession(level, 1, 0),
         { index: 0, count: 5, name: 'The Damp Cellar' },
         new Set(Object.keys(WEAPONS)),
         everything,
-      ),
-    )
-    const text = lines.join('\n')
-    for (const id of everything) {
-      const perk = PERKS.find((p) => p.id === id)!
-      expect(text, perk.id).toContain(perk.name.toUpperCase())
-    }
-    for (const line of lines) expect(measureText(line)).toBeLessThanOrEqual(320 - 16)
-    // All eighteen and every weapon at once: the last row has to clear the prompt.
-    expect(SUMMARY_Y + (lines.length - 1) * SUMMARY_PITCH + glyphHeight()).toBeLessThan(PROMPT_Y)
-  })
+        extra,
+      )
+      const lines = summaryLines(summary)
+      if (run > 1) expect(lines.join('\n'), 'the best row is there').toContain('BEST THIS VISIT')
+      const text = lines.join('\n')
+      for (const id of everything) {
+        const perk = PERKS.find((p) => p.id === id)!
+        expect(text, perk.id).toContain(perk.name.toUpperCase())
+      }
+      for (const line of [...lines, causeLine(summary.cause)])
+        expect(measureText(line)).toBeLessThanOrEqual(320 - 16)
+      // Every perk and weapon at once: the last row has to clear the prompt.
+      expect(SUMMARY_Y + (lines.length - 1) * SUMMARY_PITCH + glyphHeight()).toBeLessThan(PROMPT_Y)
+    },
+  )
 })

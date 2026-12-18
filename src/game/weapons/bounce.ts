@@ -6,7 +6,8 @@ import { worldSpace } from '../world/space.ts'
 import type { WeaponDef } from './types.ts'
 
 /**
- * Bouncing grain: a grain that missed and met a wall goes on once, off it.
+ * Bank shot: a grain that missed and met a wall turns once, towards a creature
+ * within `SEEK` radians of its reflection, and hits it twice as hard.
  *
  * Shared by the game and the scripted players, which both find the wall their
  * grain stopped at and hand it here. Everything is in world units apart from
