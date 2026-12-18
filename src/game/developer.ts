@@ -9,7 +9,7 @@ import {
 } from './weapons/arsenal.ts'
 import type { PlayerHealth } from './player/health.ts'
 import { WEAPONS } from './weapons/definitions.ts'
-import { PERK_BY_ID, PERKS } from './weapons/perks.ts'
+import { PERK_BY_ID, PERKS, PLACES } from './weapons/perks.ts'
 import { LEVELS } from './world/levels/index.ts'
 
 /**
@@ -121,5 +121,8 @@ export function togglePerk(arsenal: Arsenal, id: string): void {
   if (!perk) throw new Error(`unknown perk: ${id}`)
   if (!arsenal.owned.has(perk.weapon)) grantWeapon(arsenal, perk.weapon)
   for (const other of perk.excludes ?? []) arsenal.perks.delete(other)
+  // A weapon has three places, so a fourth perk takes the oldest one's.
+  const ofWeapon = [...arsenal.perks].filter((p) => PERK_BY_ID.get(p)?.weapon === perk.weapon)
+  if (ofWeapon.length >= PLACES) arsenal.perks.delete(ofWeapon[0])
   givePerk(arsenal, id)
 }

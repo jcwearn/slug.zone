@@ -139,12 +139,10 @@ describe('taking a perk', () => {
     },
   )
 
-  it('swaps a perk for one it cannot be held with', () => {
+  it('takes a fourth perk of a weapon in place of its oldest, since a weapon has three places', () => {
     const arsenal = createArsenal()
-    togglePerk(arsenal, 'threehole')
-    togglePerk(arsenal, 'bounce')
-    togglePerk(arsenal, 'looselid')
-    expect([...arsenal.perks].sort()).toEqual(['bounce', 'looselid'])
+    for (const id of ['pullcord', 'guard', 'spill', 'chilli']) togglePerk(arsenal, id)
+    expect([...arsenal.perks].sort()).toEqual(['chilli', 'guard', 'spill'])
   })
 })
 

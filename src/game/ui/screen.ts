@@ -113,6 +113,15 @@ export class ScreenLayer {
     this.flash.visible = this.flashMaterial.opacity > 0.002
   }
 
+  /** A perk has just done something: its mark lights. */
+  lightMark(id: string): void {
+    this.hud.lightMark(id)
+  }
+
+  tickMarks(dt: number): void {
+    this.hud.tickMarks(dt)
+  }
+
   /** The sprint meter's RUN plate; put away when full, and while a crate's lines are up. */
   showRun(sprint: SprintState, crateLinesUp: boolean): void {
     this.run.update(sprint, crateLinesUp)
@@ -187,8 +196,8 @@ export class ScreenLayer {
   }
 
   /** The perk chest's choice over everything but the title, or null for none. */
-  showPerks(choice: PerkChoice | null): void {
-    this.perks.show(choice)
+  showPerks(choice: PerkChoice | null, held: ReadonlySet<string> = new Set()): void {
+    this.perks.show(choice, held)
     this.cover()
   }
 

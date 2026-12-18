@@ -111,10 +111,10 @@ import { updateCreatures } from './enemies/creatures.ts'
 import { nestsLeft, sealHolds } from './enemies/objective.ts'
 import { poseEnemy } from './enemies/render.ts'
 import { isAlive, shrivelled } from './enemies/fsm.ts'
-import { AUTOAIM_CONE, nearestHit, verticalAutoAim, type HitCandidate } from './enemies/hitscan.ts'
+import { AUTOAIM_CONE, verticalAutoAim, type HitCandidate } from './enemies/hitscan.ts'
 import { Droplets } from './weapons/droplets.ts'
-import { landBlocks } from './weapons/blast.ts'
-import { cut, goreCount } from './weapons/melee.ts'
+import { landBlocks, litBy } from './weapons/blast.ts'
+import { cut, goreCount, landReturned, pullCord, turnSpit } from './weapons/melee.ts'
 import { cutPoint } from './weapons/gore.ts'
 import { BlockRenderer } from './weapons/blockrender.ts'
 import { DropletRenderer } from './weapons/dropletrender.ts'
@@ -123,7 +123,8 @@ import { GlobRenderer } from './enemies/globrender.ts'
 import {
   createArsenal,
   cycleWeapon,
-  damageAtRange,
+  packedReady,
+  perkFired,
   definition,
   fire,
   givePerk,
@@ -133,10 +134,12 @@ import {
   tickArsenal,
   weaponOf,
 } from './weapons/arsenal.ts'
-import { bounce } from './weapons/bounce.ts'
-import { refundFor, spillFor, spreadRot } from './weapons/perkfx.ts'
+import { bankAim, bounce } from './weapons/bounce.ts'
+import { chainFor, spillFor, spreadFire, spreadRot } from './weapons/perkfx.ts'
 import { PERK_BY_ID, offer } from './weapons/perks.ts'
 import { Puddles, PuddleViews } from './weapons/puddles.ts'
+import { SaltLines, SaltLineViews } from './weapons/saltline.ts'
+import { along, armHit, ARM_FALL, grainHit, pierced, type GrainHit } from './weapons/grain.ts'
 import type { WeaponDef } from './weapons/types.ts'
 import { createFeel, kickFeel, shakeFeel, tickFeel, viewFeel } from './weapons/feel.ts'
 import { Viewmodel } from './weapons/viewmodel.ts'
@@ -173,6 +176,9 @@ import {
   playTell,
   unlockAudio,
   setSfxVolume,
+  playCord,
+  playPerk,
+  playSlam,
 } from './audio/sfx.ts'
 import {
   calmMusic,
@@ -223,6 +229,13 @@ view.scene.add(puddleViews.group)
 /** How far ahead of the eye a shot's grains start, and the vector they are read into. */
 const BARREL_DEPTH = 0.6
 const BARREL = new THREE.Vector3()
+const saltLines = new SaltLines()
+const saltLineViews = new SaltLineViews()
+view.scene.add(saltLineViews.mesh)
+/** Perks whose name has been said this run, the first time each did something. */
+const introduced = new Set<string>()
+/** Look down by this much and a Salt line is poured where the crosshair is, not aimed for you. */
+const POUR_PITCH = -0.2
 
 const globs = new Globs()
 const globRenderer = new GlobRenderer(globs.items.length)
@@ -497,7 +510,7 @@ function takePerk(id: string): void {
   say(PERK_BY_ID.get(id)!.name.toUpperCase(), 'pickup')
   playPickup()
   choice = null
-  screen.showPerks(choice)
+  screen.showPerks(choice, arsenal.perks)
 }
 
 /** The perk item is in hand: the game stops on a choice of three. */
@@ -772,6 +785,7 @@ function beginLevel(): void {
   droplets.clear()
   blocks.clear()
   puddles.clear()
+  saltLines.clear()
   blockRenderer.clear()
   reveal.clear()
   calmMusic()
@@ -809,6 +823,7 @@ function newRun(): void {
   // God mode is the developer's switch, not the run's.
   Object.assign(health, createHealth(), { god: health.god })
   Object.assign(arsenal, createArsenal())
+  introduced.clear()
   loadAfterDraw(() => loadLevel(levelFor(run, 0)))
 }
 
@@ -889,16 +904,8 @@ function completeLevel(): void {
 
 let lastPhase = arsenal.phase
 
-/** One pellet's worth of damage, held back so a volley lands as a single hit. */
-interface PelletHit {
-  target: Enemy
-  damage: number
-  /** What the armour let through, 1 for a clean hit. */
-  shield: number
-}
-
 /** Hitscan one pellet and draw what it did. */
-function shootPellet(angleOffset: number): PelletHit | null {
+function shootPellet(angleOffset: number, packed = false): GrainHit[] {
   // Destructured because a pellet cannot outlive the world it was fired in --
   // nothing between here and the return can swap levels -- and because the
   // scale factor appears a dozen times below.
@@ -914,17 +921,24 @@ function shootPellet(angleOffset: number): PelletHit | null {
   // the one place that knows this.
   const eyeY = space.eyeY(EYE_HEIGHT + player.eyeOffset)
 
-  const dir = verticalAutoAim(
-    player.x * s,
-    eyeY,
-    player.z * s,
-    raw.x,
-    raw.y,
-    raw.z,
-    targets,
-    def.range * s,
-    AUTOAIM_CONE,
-  )
+  // Pouring a line is aimed at the floor, and a creature past it must not lift the stream.
+  const pouring = def.mods.line > 0 && player.pitch < POUR_PITCH
+  const assisted = pouring
+    ? raw
+    : verticalAutoAim(
+        player.x * s,
+        eyeY,
+        player.z * s,
+        raw.x,
+        raw.y,
+        raw.z,
+        targets,
+        def.range * s,
+        AUTOAIM_CONE,
+      )
+  const dir = def.mods.bounce
+    ? bankAim({ x: player.x * s, y: eyeY, z: player.z * s }, raw, assisted, targets, def.range * s)
+    : assisted
 
   // The wall raycast is 2D on the ground plane, so it yields a HORIZONTAL
   // distance; shotEndpoint converts that to a distance along the pitched ray
@@ -962,26 +976,60 @@ function shootPellet(angleOffset: number): PelletHit | null {
 
   // Enemies are tested only out to the wall distance, so a shot can never
   // kill something in the next room.
-  const struck = nearestHit(muzzleX, muzzleY, muzzleZ, dir.x, dir.y, dir.z, targets, end.distance)
+  const muzzle = { x: muzzleX, y: muzzleY, z: muzzleZ }
+  const struck = along(muzzle, dir, targets, end.distance)
+  const hits =
+    def.mods.pierce && struck[0]
+      ? pierced(world.level, muzzle, dir, struck[0], targets, def.range * s)
+      : struck.slice(0, 1)
+  const grain = packed
+    ? { ...def.grain, size: def.grain.size * 2.2, count: def.grain.count * 3 }
+    : def.grain
 
-  if (struck) {
-    // Armour is applied at the shot rather than inside `damage`, because it
-    // is the only rule here that depends on where the shot came FROM -- and
-    // the mind has no idea where the player is standing.
-    const shield = armourScale(struck.target, player.x, player.z)
-    const dealt = damageAtRange(def, struck.distance / s) * shield
-
-    const hx = muzzleX + dir.x * struck.distance
-    const hy = muzzleY + dir.y * struck.distance
-    const hz = muzzleZ + dir.z * struck.distance
-    tracers.emitShot(barrel.x, barrel.y, barrel.z, hx, hy, hz, def.grain, rng)
-    tracers.emitImpact(hx, hy, hz, -dir.x, -dir.z, rng, def.grain)
-
-    // Damage is NOT applied here. See `resolveVolley`.
-    return { target: struck.target, damage: dealt, shield }
+  if (hits.length > 0) {
+    const last = hits[0].distance
+    tracers.emitShot(
+      barrel.x,
+      barrel.y,
+      barrel.z,
+      muzzleX + dir.x * last,
+      muzzleY + dir.y * last,
+      muzzleZ + dir.z * last,
+      grain,
+      rng,
+    )
+    if (hits.length > 1) {
+      perkFired(arsenal, 'rocksalt')
+      const far = hits[hits.length - 1].distance
+      const y = muzzleY + dir.y * last
+      tracers.emitShot(
+        muzzleX + dir.x * last,
+        y,
+        muzzleZ + dir.z * last,
+        muzzleX + dir.x * far,
+        y,
+        muzzleZ + dir.z * far,
+        grain,
+        rng,
+      )
+    }
+    return hits.map(({ target, distance }) => {
+      tracers.emitImpact(
+        muzzleX + dir.x * distance,
+        muzzleY + dir.y * last,
+        muzzleZ + dir.z * distance,
+        -dir.x,
+        -dir.z,
+        rng,
+        grain,
+        packed ? 30 : 10,
+      )
+      // Damage is NOT applied here. See `resolveVolley`.
+      return grainHit(def, arsenal, target, distance / s, player.x, player.z, { packed })
+    })
   }
 
-  tracers.emitShot(barrel.x, barrel.y, barrel.z, endX, endY, endZ, def.grain, rng)
+  tracers.emitShot(barrel.x, barrel.y, barrel.z, endX, endY, endZ, grain, rng)
 
   if (def.mods.bounce && end.stoppedBy === 'wall' && wallHit) {
     const second = bounce(
@@ -1006,13 +1054,18 @@ function shootPellet(angleOffset: number): PelletHit | null {
       )
       tracers.emitImpact(endX, endY, endZ, wallHit.normalX, wallHit.normalZ, rng, def.grain)
       if (second.hit) {
-        const shield = armourScale(second.hit.target, player.x, player.z)
-        tracers.emitImpact(second.end.x, second.end.y, second.end.z, -dir.x, -dir.z, rng, def.grain)
-        return {
-          target: second.hit.target,
-          damage: damageAtRange(def, second.travelled / s) * shield,
-          shield,
-        }
+        tracers.emitImpact(second.end.x, second.end.y, second.end.z, -dir.x, -dir.z, rng, grain, 20)
+        return [
+          grainHit(
+            def,
+            arsenal,
+            second.hit.target,
+            second.travelled / s,
+            second.wall.x / s,
+            second.wall.z / s,
+            { packed, banked: true },
+          ),
+        ]
       }
       // Missed again: its second burst is where it landed, on that face.
       tracers.emitImpact(
@@ -1025,10 +1078,12 @@ function shootPellet(angleOffset: number): PelletHit | null {
         def.grain,
       )
       playImpact()
-      return null
+      return []
     }
   }
 
+  if (end.stoppedBy === 'floor' && def.mods.line > 0)
+    saltLines.add(endX / s, endZ / s, def.mods.line)
   if (end.stoppedBy !== 'range') {
     // Scatter off whatever was actually hit, using that surface's normal.
     const nx = end.stoppedBy === 'wall' && wallHit ? wallHit.normalX : 0
@@ -1036,7 +1091,7 @@ function shootPellet(angleOffset: number): PelletHit | null {
     tracers.emitImpact(endX, endY, endZ, nx, nz, rng, def.grain)
     playImpact()
   }
-  return null
+  return []
 }
 
 /** Every living creature with its hit volume, for anything that can strike one. */
@@ -1079,6 +1134,23 @@ function spray(weapon: WeaponDef, angles: number[]): void {
   }
 }
 
+/** Show what perks have just done: the mark lights, a chime, and the name the first time in a run. */
+let chimeWait = 0
+function showPerks(dt: number): void {
+  chimeWait = Math.max(0, chimeWait - dt)
+  screen.tickMarks(dt)
+  for (const id of arsenal.fired.splice(0)) {
+    screen.lightMark(id)
+    if (!introduced.has(id)) {
+      introduced.add(id)
+      say(PERK_BY_ID.get(id)!.name.toUpperCase(), 'secret')
+    }
+    if (chimeWait > 0) continue
+    chimeWait = 0.35
+    playPerk()
+  }
+}
+
 /** Seconds the saw's motor stays under load after its last bite lands. */
 const LOAD_HOLD = 0.15
 let sawLoad = 0
@@ -1114,6 +1186,7 @@ function bite(weapon: WeaponDef): void {
       if (!enemy.mind.gibbed) rng()
       const dropped = spillFor(weapon, arsenal, health, enemy.x, enemy.z)
       if (dropped) {
+        perkFired(arsenal, 'spill')
         world.pickups.push(dropped)
         syncPickupViews(world, view.scene)
       }
@@ -1162,7 +1235,9 @@ function landLicks(dt: number): void {
     const closest = blasts.reduce((best, blast) => (away(blast) < away(best) ? blast : best))
     kills.note(enemy, { by: 'lick', x: closest.at.x / world.s, z: closest.at.z / world.s })
   }
-  for (const { at, self, push, radius } of blasts) {
+  for (const blast of blasts) {
+    const { at, self, push, radius } = blast
+    litBy(blast, arsenal)
     const x = at.x / world.s
     const z = at.z / world.s
     if (self > 0) {
@@ -1186,12 +1261,23 @@ function landDroplets(dt: number): void {
   for (const outcome of droplets.step(world.level, dt, liveTargets())) {
     // Puddles: brine that lands on the floor stays there and burns.
     if (outcome.kind === 'splash' && outcome.floor && melter.mods.puddle > 0) {
-      puddles.add(outcome.contact.x / world.s, outcome.contact.z / world.s, melter.mods.puddle)
+      puddles.add(
+        outcome.contact.x / world.s,
+        outcome.contact.z / world.s,
+        melter.mods.puddle,
+        melter.mods.pickle,
+      )
     }
     if (outcome.kind === 'hit') {
       const enemy = outcome.target
       const wasAlive = isAlive(enemy.mind)
-      brineEnemy(enemy, outcome.damage * armourScale(enemy, player.x, player.z), player.x, player.z)
+      brineEnemy(
+        enemy,
+        outcome.damage * armourScale(enemy, player.x, player.z),
+        player.x,
+        player.z,
+        melter.mods.pickle,
+      )
       if (wasAlive && !isAlive(enemy.mind)) playShrivel(rng(), heard(enemy))
     }
     tracers.emitImpact(outcome.x, outcome.y, outcome.z, 0, 0, rng, style, 2)
@@ -1217,24 +1303,30 @@ function landDroplets(dt: number): void {
  * -- every pellet in a volley therefore hits the same plating from the same
  * side, and averaging them would only reintroduce rounding.
  */
-function resolveVolley(weapon: WeaponDef, angles: number[]): void {
+function resolveVolley(
+  weapon: WeaponDef,
+  angles: number[],
+  packed = false,
+  round: number[] = [],
+): void {
   const totals = new Map<Enemy, { damage: number; shield: number }>()
-  for (const angle of angles) {
-    const hit = shootPellet(angle)
-    if (!hit) continue
+  const addHit = (hit: GrainHit) => {
     const seen = totals.get(hit.target)
     if (seen) seen.damage += hit.damage
     else totals.set(hit.target, { damage: hit.damage, shield: hit.shield })
   }
+  for (const angle of angles) shootPellet(angle, packed).forEach(addHit)
+  for (const heading of round) throwArm(weapon, heading).forEach(addHit)
 
   for (const [enemy, total] of totals) {
     const wasAlive = isAlive(enemy.mind)
+    if (enemy.mind.brine > 0 && enemy.mind.pickle > 0) perkFired(arsenal, 'pickled')
     hitEnemy(enemy, total.damage, weapon.knockback, player.x, player.z, rng, {
       slam: weapon.mods.slam,
     })
 
     if (wasAlive && enemy.mind.justDied) {
-      refundFor(weapon, arsenal)
+      if (chainFor(weapon, arsenal, enemy)) playReadyClick()
       const by = weapon.id === 'sprinkler' ? 'sprinkler' : 'gun'
       kills.note(enemy, { by, x: player.x, z: player.z })
       // Sounded with the death, but the draw stays: see `bite`.
@@ -1248,6 +1340,35 @@ function resolveVolley(weapon: WeaponDef, angles: number[]): void {
       playSquelch(rng() * 0.5, false, heard(enemy))
     }
   }
+}
+
+/** One arm of a lawn sprinkler: at whoever is in its sweep, or down on the floor. */
+function throwArm(def: WeaponDef, heading: number): GrainHit[] {
+  const { level, s, space } = world
+  const yaw = player.yaw + heading
+  const hit = armHit(level, player.x, player.z, yaw, creatures())
+  const wall = raycast(level, player.x, player.z, -Math.sin(yaw), -Math.cos(yaw), ARM_FALL)
+  const far = wall ? wall.distance - 0.1 : ARM_FALL
+  const toX = hit ? hit.target.x : player.x - Math.sin(yaw) * far
+  const toZ = hit ? hit.target.z : player.z - Math.cos(yaw) * far
+  const toY = hit ? space.eyeY(hit.target.def.height * 0.6) : 0.05
+  const fromY = space.eyeY(EYE_HEIGHT + player.eyeOffset) - 0.5
+  tracers.emitShot(
+    player.x * s - Math.sin(yaw) * 0.6,
+    fromY,
+    player.z * s - Math.cos(yaw) * 0.6,
+    toX * s,
+    toY,
+    toZ * s,
+    def.grain,
+    rng,
+  )
+  if (hit) {
+    tracers.emitImpact(toX * s, toY, toZ * s, 0, 0, rng, def.grain, 4)
+    return [grainHit(def, arsenal, hit.target, hit.distance, player.x, player.z)]
+  }
+  if (def.mods.line > 0) saltLines.add(toX, toZ, def.mods.line)
+  return []
 }
 
 if (import.meta.env.DEV && playtest) {
@@ -1276,6 +1397,26 @@ if (import.meta.env.DEV && playtest) {
         for (const entry of world.live)
           poseEnemy(entry.view, entry.enemy, world.s, world.level.wallHeight)
       },
+    },
+    (source, kit) => {
+      Object.assign(health, createHealth())
+      Object.assign(arsenal, createArsenal())
+      introduced.clear()
+      loadLevel(source)
+      for (const id of kit.weapons) grantWeapon(arsenal, id)
+      for (const id of kit.perks) arsenal.perks.add(id)
+      Object.assign(arsenal, {
+        current: kit.hold,
+        lastGun: kit.hold,
+        pending: null,
+        phase: 'ready',
+        timer: 0,
+      })
+      notice = NO_NOTICE
+    },
+    (ids) => {
+      choice = createChoice(ids)
+      input.consumeLook()
     },
   )
 }
@@ -1380,7 +1521,7 @@ new Loop({
           takePerk(litId(choice))
         }
       }
-      screen.showPerks(choice)
+      screen.showPerks(choice, arsenal.perks)
       screen.update(health, arsenal, 'neutral', undefined, undefined, clutchCount(), countLabel())
       return
     }
@@ -1539,6 +1680,12 @@ new Loop({
     if (wheel !== 0) cycleWeapon(arsenal, wheel > 0 ? 1 : -1)
 
     if (input.isDown('fire')) {
+      const pull = pullCord(arsenal, world.level, player, creatures())
+      if (pull) {
+        player.push = pull
+        playCord()
+        shakeFeel(feel, 0.5)
+      }
       const result = fire(arsenal, rng)
       if (result.fired) {
         if (world.rooms) handleRooms(shotFired(world.rooms, roomsContext()))
@@ -1554,11 +1701,15 @@ new Loop({
         if (result.def!.melee) bite(result.def!)
         else if (result.def!.lob) lob(result.def!)
         else if (result.def!.droplet) spray(result.def!, result.angles!)
-        else resolveVolley(result.def!, result.angles!)
+        else resolveVolley(result.def!, result.angles!, result.packed, result.round)
         viewmodel.onFire(result.def!)
         shotLight.fired(result.def!, stillQuery.matches)
         kickFeel(feel, result.def!, stillQuery.matches)
         snarlTimer = 0.35
+        if (result.packed) {
+          playSlam()
+          shakeFeel(feel, 0.6)
+        }
         if (result.def!.id === 'grinder') playGrinderBlast(rng())
         else if (result.def!.id === 'sprinkler') playSprinklerTick(rng())
         else if (result.def!.id === 'icemelter') playBrineSpray(rng())
@@ -1580,7 +1731,9 @@ new Loop({
     // kill is still marked when its death is read.
     landDroplets(dt)
     landLicks(dt)
-    puddles.step(world.level, dt, creatures())
+    if (puddles.step(world.level, dt, creatures()).length > 0) perkFired(arsenal, 'puddles')
+    if (spreadFire(weaponOf(arsenal, 'saltsaw').mods.chilli, creatures()).length > 0)
+      perkFired(arsenal, 'chilli')
 
     const events = updateCreatures(
       {
@@ -1598,6 +1751,11 @@ new Loop({
     )
     // One of each kind of call per tick: a room spotting you at once is a
     // chord, not six copies of one sound stacked on each other.
+    const turned = saltLines.step(world.level, dt, creatures())
+    for (const enemy of turned) {
+      perkFired(arsenal, 'saltline')
+      if (++sizzleTick % 3 === 0) tracers.emitSizzle(enemy.x * world.s, 0.3, enemy.z * world.s, rng)
+    }
     // The nearest creature of a kind is the one heard.
     const calls = new Map<string, Enemy>()
     const tells = new Map<Tell, Enemy>()
@@ -1610,6 +1768,25 @@ new Loop({
         // A burn or a wall finished it. Its sound comes with its death; the
         // draw stays so a seeded run rolls what it always did.
         if (!event.enemy.def.deathBurst) rng()
+      } else if (event.kind === 'slam') {
+        perkFired(arsenal, 'wallslam')
+        playSlam()
+        shakeFeel(feel, 0.35)
+        tracers.emitImpact(
+          event.enemy.x * world.s,
+          world.space.eyeY(event.enemy.def.height * 0.5),
+          event.enemy.z * world.s,
+          0,
+          0,
+          rng,
+          weaponOf(arsenal, 'grinder').grain,
+          18,
+        )
+        if (
+          !isAlive(event.enemy.mind) &&
+          chainFor(weaponOf(arsenal, 'grinder'), arsenal, event.enemy)
+        )
+          playReadyClick()
       } else if (event.kind === 'alert') {
         playAlert(rng(), heard(event.enemy))
       } else if (event.kind === 'call') {
@@ -1629,7 +1806,7 @@ new Loop({
           deaths.begin(entry.view, event.enemy, kill, player, world.level)
           deathSounds.cry(event.enemy.def.id, event.enemy.mind.brine > 0, event.enemy)
         }
-        spreadRot(rot, event.enemy, creatures())
+        if (spreadRot(rot, event.enemy, creatures()).length > 0) perkFired(arsenal, 'rot')
         if (countsAsKill(event.enemy)) session.kills++
         else if (event.enemy.def.rooted) session.nests++
         if (event.enemy.def.deathBurst && !shrivelled(event.enemy.mind)) {
@@ -1684,6 +1861,18 @@ new Loop({
       ),
     )
 
+    if (turnSpit(arsenal, player, globs, creatures(), world.level.wallHeight) > 0) playRicochet()
+    for (const enemy of landReturned(globs, creatures(), rng)) {
+      playSplat()
+      tracers.emitImpact(
+        enemy.x * world.s,
+        world.space.eyeY(enemy.def.height * 0.5),
+        enemy.z * world.s,
+        0,
+        0,
+        rng,
+      )
+    }
     for (const outcome of globs.step(
       world.level,
       dt,
@@ -1713,7 +1902,10 @@ new Loop({
     }
 
     const cooling = arsenal.cooldown > 0
+    const packedBefore = packedReady(arsenal)
     tickArsenal(arsenal, dt)
+    if (!packedBefore && packedReady(arsenal)) playReadyClick()
+    showPerks(dt)
     const held = definition(arsenal)
     if (cooling && arsenal.cooldown === 0 && held.crank && hasAmmoFor(arsenal, held)) {
       playReadyClick()
@@ -1788,6 +1980,7 @@ new Loop({
     globRenderer.sync(globs, world.s)
     dropletRenderer.sync(droplets)
     puddleViews.sync(puddles, world.s)
+    saltLineViews.sync(saltLines, world.s)
     blockRenderer.update(blocks, dt)
   },
 

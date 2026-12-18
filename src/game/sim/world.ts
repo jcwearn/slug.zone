@@ -45,22 +45,24 @@ import { pushPlayer } from '../player/controller.ts'
 import { collect, createPickups, pickupsTouching, type Pickup } from '../pickups/pickups.ts'
 import {
   createArsenal,
-  damageAtRange,
   definition,
   fire,
   givePerk,
+  perkFired,
   tickArsenal,
   weaponOf,
   type Arsenal,
 } from '../weapons/arsenal.ts'
-import { bounce } from '../weapons/bounce.ts'
+import { bankAim, bounce } from '../weapons/bounce.ts'
 import { offer } from '../weapons/perks.ts'
-import { refundFor, spillFor, spreadRot } from '../weapons/perkfx.ts'
+import { chainFor, spillFor, spreadFire, spreadRot } from '../weapons/perkfx.ts'
 import { Puddles } from '../weapons/puddles.ts'
 import type { WeaponDef } from '../weapons/types.ts'
 import { Droplets } from '../weapons/droplets.ts'
-import { landBlocks } from '../weapons/blast.ts'
-import { cut, gapTo } from '../weapons/melee.ts'
+import { landBlocks, litBy } from '../weapons/blast.ts'
+import { cut, gapTo, landReturned, pullCord, turnSpit } from '../weapons/melee.ts'
+import { along, armHit, ARM_FALL, grainHit, pierced } from '../weapons/grain.ts'
+import { SaltLines } from '../weapons/saltline.ts'
 import {
   armourScale,
   brineEnemy,
@@ -76,7 +78,7 @@ import { updateCreatures, type CreatureEvent } from '../enemies/creatures.ts'
 import { activeDef, isAlive } from '../enemies/fsm.ts'
 import { nestsLeft, sealHolds } from '../enemies/objective.ts'
 import { createAmbushes, type Ambush } from '../enemies/spawner.ts'
-import { AUTOAIM_CONE, nearestHit, verticalAutoAim } from '../enemies/hitscan.ts'
+import { AUTOAIM_CONE, verticalAutoAim } from '../enemies/hitscan.ts'
 import { Globs } from '../enemies/projectiles.ts'
 import { atExit, createSession, tickRun, type Session } from '../session.ts'
 
@@ -120,6 +122,9 @@ export interface SimWorld {
   droplets: Droplets
   blocks: Droplets
   puddles: Puddles
+  saltLines: SaltLines
+  /** Times each perk has done something this run. */
+  perkCount: Map<string, number>
   /** What the player has done at crates this run. */
   crates: { opened: number; taken: number; traded: number; gained: number }
   /** Crates worked to the end, by room: one the player could not use at the time is not walked back to. */
@@ -173,6 +178,8 @@ export function buildSim(level: Level, rng: () => number, enemies: Enemy[]): Sim
     droplets: new Droplets(),
     blocks: new Droplets(),
     puddles: new Puddles(),
+    saltLines: new SaltLines(),
+    perkCount: new Map(),
     crates: { opened: 0, taken: 0, traded: 0, gained: 0 },
     cratesDone: new Set(),
     crateWait: 0,
@@ -231,6 +238,8 @@ export interface ShotOptions {
  */
 export function shoot(world: SimWorld, { autoAim, behind }: ShotOptions): boolean {
   const { player, level, arsenal, rng } = world
+  const pull = pullCord(arsenal, level, player, world.enemies)
+  if (pull) player.push = pull
   const result = fire(arsenal, rng)
   if (!result.fired) return false
   if (world.rooms) shotFired(world.rooms, roomsContext(world))
@@ -254,7 +263,7 @@ export function shoot(world: SimWorld, { autoAim, behind }: ShotOptions): boolea
       world.droplets.launch(weapon, from, offset, level.cellSize, targets, AUTOAIM_CONE)
     }
   } else {
-    volley(world, weapon, result.angles!, alive, autoAim)
+    volley(world, weapon, result.angles!, alive, autoAim, result.packed, result.round)
   }
   world.watch?.('struck', [])
   return true
@@ -267,6 +276,8 @@ function volley(
   angles: number[],
   alive: Enemy[],
   autoAim: boolean,
+  packed = false,
+  round: number[] = [],
 ): void {
   const { player, rng } = world
   const s = world.level.cellSize
@@ -278,44 +289,97 @@ function volley(
   const totals = new Map<Enemy, number>()
   for (const offset of angles) {
     const raw = aimDirection(player.yaw + offset, player.pitch)
-    const dir = autoAim
-      ? verticalAutoAim(x, eyeY, z, raw.x, raw.y, raw.z, targets, range, AUTOAIM_CONE)
-      : raw
+    // Pouring at the floor is aimed at the floor: see main.ts.
+    const pouring = weapon.mods.line > 0 && player.pitch < POUR_PITCH
+    const assisted =
+      autoAim && !pouring
+        ? verticalAutoAim(x, eyeY, z, raw.x, raw.y, raw.z, targets, range, AUTOAIM_CONE)
+        : raw
+    const dir = weapon.mods.bounce
+      ? bankAim({ x, y: eyeY, z }, raw, assisted, targets, range)
+      : assisted
     // A grain is stopped by the first wall or shut door on its line, as in main.ts, so a shot
     // never reaches the next room.
-    const wall = wallAlong(world, dir, range)
-    const hit = nearestHit(x, eyeY, z, dir.x, dir.y, dir.z, targets, wall ? wall.along : range)
-    let landed: { target: Enemy; distance: number } | null = hit
-    if (!hit && wall && weapon.mods.bounce) {
-      const second = bounce(
-        world.level,
-        weapon,
-        { x, y: eyeY, z },
-        dir,
-        wall.along,
-        wall.normal,
-        targets,
-      )
-      if (second?.hit) landed = { target: second.hit.target, distance: second.travelled }
+    const end = grainEnd(world, dir, range)
+    const wall = end.wall
+    const origin = { x, y: eyeY, z }
+    const struck = along(origin, dir, targets, wall ? wall.along : range)
+    const through =
+      weapon.mods.pierce && struck[0]
+        ? pierced(world.level, origin, dir, struck[0], targets, range)
+        : struck.slice(0, 1)
+    const hits = through.map((hit) =>
+      grainHit(weapon, world.arsenal, hit.target, hit.distance / s, player.x, player.z, { packed }),
+    )
+    if (hits.length > 1) perkFired(world.arsenal, 'rocksalt')
+    if (hits.length === 0 && wall && weapon.mods.bounce) {
+      const second = bounce(world.level, weapon, origin, dir, wall.along, wall.normal, targets)
+      if (second?.hit)
+        hits.push(
+          grainHit(
+            weapon,
+            world.arsenal,
+            second.hit.target,
+            second.travelled / s,
+            second.wall.x / s,
+            second.wall.z / s,
+            { packed, banked: true },
+          ),
+        )
     }
-    if (!landed) continue
-    const dealt =
-      damageAtRange(weapon, landed.distance / s) * armourScale(landed.target, player.x, player.z)
-    totals.set(landed.target, (totals.get(landed.target) ?? 0) + dealt)
+    if (hits.length === 0 && end.floor && weapon.mods.line > 0)
+      world.saltLines.add(end.floor.x / s, end.floor.z / s, weapon.mods.line)
+    for (const hit of hits) totals.set(hit.target, (totals.get(hit.target) ?? 0) + hit.damage)
+  }
+  for (const heading of round) {
+    const yaw = player.yaw + heading
+    const hit = armHit(world.level, player.x, player.z, yaw, world.enemies)
+    if (hit) {
+      const { target, damage } = grainHit(
+        weapon,
+        world.arsenal,
+        hit.target,
+        hit.distance,
+        player.x,
+        player.z,
+      )
+      totals.set(target, (totals.get(target) ?? 0) + damage)
+    } else if (weapon.mods.line > 0) {
+      const wall = raycast(
+        world.level,
+        player.x,
+        player.z,
+        -Math.sin(yaw),
+        -Math.cos(yaw),
+        ARM_FALL,
+      )
+      const far = wall ? wall.distance - 0.1 : ARM_FALL
+      world.saltLines.add(
+        player.x - Math.sin(yaw) * far,
+        player.z - Math.cos(yaw) * far,
+        weapon.mods.line,
+      )
+    }
   }
   for (const [enemy, total] of totals) {
     const wasAlive = isAlive(enemy.mind)
     hitEnemy(enemy, total, weapon.knockback, player.x, player.z, rng, { slam: weapon.mods.slam })
-    if (wasAlive && !isAlive(enemy.mind)) refundFor(weapon, world.arsenal)
+    if (wasAlive && !isAlive(enemy.mind)) chainFor(weapon, world.arsenal, enemy)
   }
 }
 
-/** Where a grain along `dir` meets a wall, in world units along it, or null if it reaches its range. */
-function wallAlong(
+/** Look down by this much and a Salt line is poured where the crosshair is, not aimed for you. */
+export const POUR_PITCH = -0.2
+
+/** Where a grain along `dir` ends: at a wall, in world units along it, on the floor, or neither. */
+function grainEnd(
   world: SimWorld,
   dir: { x: number; y: number; z: number },
   range: number,
-): { along: number; normal: { x: number; z: number } } | null {
+): {
+  wall: { along: number; normal: { x: number; z: number } } | null
+  floor: { x: number; z: number } | null
+} {
   const { level, player, space } = world
   const s = level.cellSize
   const flat = Math.hypot(dir.x, dir.z)
@@ -328,8 +392,16 @@ function wallAlong(
     space.floorY,
     space.ceilingY,
   )
-  if (end.stoppedBy !== 'wall' || !wall) return null
-  return { along: end.distance, normal: { x: wall.normalX, z: wall.normalZ } }
+  return {
+    wall:
+      end.stoppedBy === 'wall' && wall
+        ? { along: end.distance, normal: { x: wall.normalX, z: wall.normalZ } }
+        : null,
+    floor:
+      end.stoppedBy === 'floor'
+        ? { x: player.x * s + dir.x * end.distance, z: player.z * s + dir.z * end.distance }
+        : null,
+  }
 }
 
 /** How far past its reach a cutter starts the chain, so it is up to speed on arrival. */
@@ -349,7 +421,9 @@ export function closeIn(world: SimWorld, target: Enemy, held?: Set<Action>): { c
     held.add('forward')
     held.add('run')
   }
-  return { cutting: gap <= melee.reach + SPIN_LEAD }
+  const { cord } = definition(world.arsenal).mods
+  const reach = cord > 0 && world.arsenal.cordRest <= 0 ? cord : melee.reach + SPIN_LEAD
+  return { cutting: gap <= reach }
 }
 
 /**
@@ -543,7 +617,12 @@ export function advance(world: SimWorld, held: ReadonlySet<Action>): Tick {
   for (const outcome of world.droplets.step(level, STEP, candidates(world, targetable(enemies)))) {
     if (outcome.kind === 'splash' && outcome.floor && melter.mods.puddle > 0) {
       const s = level.cellSize
-      world.puddles.add(outcome.contact.x / s, outcome.contact.z / s, melter.mods.puddle)
+      world.puddles.add(
+        outcome.contact.x / s,
+        outcome.contact.z / s,
+        melter.mods.puddle,
+        melter.mods.pickle,
+      )
     }
     if (outcome.kind !== 'hit') continue
     brineEnemy(
@@ -551,6 +630,7 @@ export function advance(world: SimWorld, held: ReadonlySet<Action>): Tick {
       outcome.damage * armourScale(outcome.target, player.x, player.z),
       player.x,
       player.z,
+      melter.mods.pickle,
     )
   }
 
@@ -565,11 +645,13 @@ export function advance(world: SimWorld, held: ReadonlySet<Action>): Tick {
     thrower,
     rng,
   )
-  for (const { self, push } of landed) {
-    damagePlayer(health, self)
-    if (push) pushPlayer(player, push.x, push.z)
+  for (const blast of landed) {
+    damagePlayer(health, blast.self)
+    if (blast.push) pushPlayer(player, blast.push.x, blast.push.z)
+    litBy(blast, arsenal)
   }
   world.puddles.step(level, STEP, enemies)
+  spreadFire(weaponOf(arsenal, 'saltsaw').mods.chilli, enemies)
   world.watch?.('struck', [])
 
   const events = updateCreatures(
@@ -586,7 +668,12 @@ export function advance(world: SimWorld, held: ReadonlySet<Action>): Tick {
     },
     STEP,
   )
+  if (world.saltLines.step(level, STEP, enemies).length > 0) perkFired(arsenal, 'saltline')
   for (const event of events) {
+    if (event.kind === 'slam') {
+      perkFired(arsenal, 'wallslam')
+      if (!isAlive(event.enemy.mind)) chainFor(weaponOf(arsenal, 'grinder'), arsenal, event.enemy)
+    }
     if (event.kind === 'spawn') enemies.push(event.enemy)
     if (event.kind === 'death') {
       spreadRot(melter.mods.rot, event.enemy, enemies)
@@ -606,6 +693,7 @@ export function advance(world: SimWorld, held: ReadonlySet<Action>): Tick {
     (!world.rooms || exitCleared(world.rooms)) &&
     unseal(world.doors)
 
+  turnSpit(arsenal, player, world.globs, enemies, level.wallHeight)
   for (const outcome of world.globs.step(
     level,
     STEP,
@@ -618,8 +706,11 @@ export function advance(world: SimWorld, held: ReadonlySet<Action>): Tick {
   )) {
     if (outcome.kind === 'hit') damagePlayer(health, outcome.damage)
   }
+  landReturned(world.globs, enemies, rng)
   world.damageTaken += Math.max(0, before - (health.hp + health.armour))
 
+  for (const id of arsenal.fired.splice(0))
+    world.perkCount.set(id, (world.perkCount.get(id) ?? 0) + 1)
   tickArsenal(arsenal, STEP)
   tickHealth(health, STEP)
   tickRun(session, STEP)

@@ -89,6 +89,7 @@ function engage(world: SimWorld): Enemy | undefined {
   if (!threat) return undefined
   const { arsenal } = world
   const distance = aimAt(world, threat)
+  const trick = trickFor(world, seen, threat, distance)
   // A salt lick into a group or the Matriarch from far enough off, else the
   // Sprinkler into a swarm, the Ice Melter on a bloat or a Shellback it can
   // reach, the Grinder up close, the saw on a Shellback that has come to it, the
@@ -115,17 +116,19 @@ function engage(world: SimWorld): Enemy | undefined {
     gapTo(world.player, threat) <= SPIN_LEAD
   selectWeapon(
     arsenal,
-    blow && loaded('saltlick')
-      ? 'saltlick'
-      : swarm && loaded('sprinkler')
-        ? 'sprinkler'
-        : sawable
-          ? 'saltsaw'
-          : soak && loaded('icemelter')
-            ? 'icemelter'
-            : close && loaded('grinder')
-              ? 'grinder'
-              : 'saltshaker',
+    trick
+      ? trick
+      : blow && loaded('saltlick')
+        ? 'saltlick'
+        : swarm && loaded('sprinkler')
+          ? 'sprinkler'
+          : sawable
+            ? 'saltsaw'
+            : soak && loaded('icemelter')
+              ? 'icemelter'
+              : close && loaded('grinder')
+                ? 'grinder'
+                : 'saltshaker',
   )
   // A player does not spray at something past where the brine lands, nor lob a
   // block at their own feet.
@@ -136,6 +139,39 @@ function engage(world: SimWorld): Enemy | undefined {
   const cutting = weapon.melee ? closeIn(world, threat).cutting : true
   if (reaches && safe && cutting) shoot(world, { autoAim: true, behind: threat })
   return threat
+}
+
+/** What a cutter with a cord or chilli leaves alone: one that blows up, and one wider than it is long in reach. */
+const NOT_TO_CUT = new Set(['slimebloat', 'matriarch', 'clutch'])
+/** Health worth softening before shooting. */
+const WORTH_PICKLING = 50
+
+/**
+ * The weapon a perk the player holds asks for now, or null: the plain use of each, and nothing
+ * clever. Without it a scripted player carries a perk it never uses, and the bands measure that.
+ */
+function trickFor(world: SimWorld, seen: Enemy[], threat: Enemy, distance: number): string | null {
+  const { arsenal, player } = world
+  const loaded = (id: string) => arsenal.owned.has(id) && hasAmmoFor(arsenal, weaponOf(arsenal, id))
+  const saw = weaponOf(arsenal, 'saltsaw').mods
+  const cut = arsenal.current === 'saltsaw' && arsenal.spin > 0
+  if (arsenal.owned.has('saltsaw') && !NOT_TO_CUT.has(threat.def.id)) {
+    const gap = gapTo(player, threat)
+    // The cord pulls only from a saw at rest: one already running and out of reach is let go.
+    const pulls = arsenal.cordRest <= 0 && arsenal.spin <= 0 && gap <= saw.cord
+    if (saw.cord > 0 && (pulls || (cut && gap < 1.2))) return 'saltsaw'
+    if (saw.chilli > 0 && gap <= SPIN_LEAD + 0.5 && seen.length > 1) return 'saltsaw'
+    if (saw.guard && threat.def.id === 'spitter' && gap <= 1.5) return 'saltsaw'
+  }
+  if (
+    weaponOf(arsenal, 'icemelter').mods.pickle > 0 &&
+    loaded('icemelter') &&
+    threat.mind.brine <= 0.3 &&
+    threat.mind.hp > WORTH_PICKLING &&
+    distance <= weaponOf(arsenal, 'icemelter').range
+  )
+    return 'icemelter'
+  return null
 }
 
 /**

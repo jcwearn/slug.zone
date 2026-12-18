@@ -325,19 +325,59 @@ blocks before the creature loop, as with droplets, and `clear()` the pool with a
 level.
 
 **A perk is a partial `WeaponDef`, and `weaponFor` is the one function that reads a
-weapon.** `weapons/perks.ts` lists the eighteen (`PERKS`, each an `over` laid on the
+weapon.** `weapons/perks.ts` lists the nineteen (`PERKS`, each an `over` laid on the
 base weapon: objects merge a level deep, `null` replaces) and `weaponFor(perks, id)`
 returns the merged weapon, the same object for the same perks. `WEAPONS` is the
 base list and nothing that plays reads it directly: the game, the held weapon, the
 bar, the scripted players and the duels all go through `definition(arsenal)` or
 `weaponOf(arsenal, id)`. Reading `WEAPONS[id]` for a weapon the player holds is how
-a perk goes unseen by one of them. A perk that needs code rather than a number
-goes in `WeaponDef.mods` (`NO_MODS` is its zero) and is read by a module both
-`main.ts` and `sim/world.ts` call: `bounce.ts` (a grain's second leg off a wall),
-`puddles.ts`, `perkfx.ts` (Top-up, Salt spill, Spreading rot), `blast.ts` (Crumble
-pieces, Salt jump, Wide block's radius) and `fsm.ts` (`ignite` for Chilli oil: a
-burn that costs health and nothing else, so a lit Slimebloat still bursts).
-`arsenal.perks` is a set of ids that `carryInto` leaves alone and a new run
+a perk goes unseen by one of them. Every perk changes HOW the player fights, not a
+number (an earlier set of eighteen had nine that only moved one, and the best of
+them was taken every run): a perk that needs code goes in `WeaponDef.mods`
+(`NO_MODS` is its zero) and is read by a module both `main.ts` and `sim/world.ts`
+call, so the game, the scripted players and the duels cannot differ:
+
+- Salt Shaker, `grain.ts` (`grainHit`, one grain's damage where it lands) and
+  `bounce.ts`: Packed grain (`arsenal.saved`: 3 s without a shot and the next grain
+  does x5), Bank shot (a grain that reaches a wall turns to a creature within 1.2 rad
+  of its reflection and does x2, plating judged from the wall; `bankAim` keeps a shot
+  that passes every creature level, or the aim assist would put it in the floor) and
+  Salted tail (a grain 1.9 rad or more round from a creature's facing does x3).
+  Multipliers ADD, so all three is x8.
+- Grinder: Rock salt (one 40-damage lump that `pierced` carries through everything
+  on its heading to the wall, at the height it started), Wall slam (knockback 0.0036, slam damage 18;
+  a creature thrown into a wall or another takes 18, and so does the one it hits)
+  and Free crank (`chainFor` in `perkfx.ts`: killing something of 50 health or more
+  ends the cooldown and refunds the shot; Grubs do not count, or a pack would be the
+  Grinder's and not the Sprinkler's).
+- Sprinkler: Salt line (`saltline.ts`: a stream that lands on the floor lays patches
+  no creature crosses; a charging Brute and the Matriarch break through), Lawn
+  sprinkler (`fire()` hands back `round`: four arms that turn 7 rad/s once the
+  trigger has been held 0.8 s, each hitting the nearest creature within 3.5 cells,
+  one more ammo a shot) and Fan spray.
+- Ice Melter: Pickled (a brined creature takes x1.5 from every other weapon, the saw
+  included, through `mind.pickle`), Puddles, Spreading rot.
+- Salt Lick, `blast.ts`: Salt mine (a block that lands with nothing near waits 0.4 s
+  to arm and up to 20 s, going off within 0.7 cells of a creature; at most 9), Crumble
+  (the full blast, then four pieces of 0.35 its damage that never hurt the thrower),
+  Salt jump.
+- Salt Saw, `melee.ts`: Pull cord (the first bite after a 4 s rest drags the player
+  up to 5 cells through the real collision to the creature within 0.3 rad of the aim,
+  and `stun()` in `fsm.ts` holds creatures round the landing 0.9 s, honouring
+  `commitAt`, tuck, daze and charge), Splash guard (while the saw runs a glob within
+  1.4 cells goes back at its thrower for x4: the scripted player must not hold the
+  saw running at something far off, or the cord can never be pulled), Salt spill and
+  Chilli oil (a cut creature burns 2 s at 12 a second and lights any it touches,
+  `spreadFire`; a burn costs health and nothing else, so a lit Slimebloat still
+  bursts).
+
+A weapon has three places on the bar (`PLACES`) and `available` stops offering its
+perks when they are full; the Salt Saw has four, so one is always left out. A perk
+says it acted with `perkFired(arsenal, id)`, from the module that does the thing, and
+the game lights its bar mark 0.6 s from `arsenal.fired`; the sim counts them in
+`world.perkCount`. A perk whose module never calls it never lights, so a new one
+calls it where it acts (the lawn and the crumble did not, in the sim, until a test
+asked). `arsenal.perks` is a set of ids that `carryInto` leaves alone and a new run
 replaces; `givePerk` refuses what is not on offer.
 
 **Perk chests are rooms, and nothing outside them says so.** The generator marks
@@ -346,8 +386,15 @@ crate like any other and puts one `perk` item over the box (`ITEMS.perk`, a bras
 medal, self-lit; it reads within a few cells and is hard to make out beyond that), or an ordinary payout when no perk is
 left to offer. Opening the crate never starts a choice and the item stays until
 taken, however often the player leaves and returns. Taking it with a tap of E
-(`takeCrate`, whose `collect` sets `perk`) draws `offer` (weapons held, perks not held, Three-hole lid and Loose lid
-excluding each other); with nothing on offer by then it is a salt plate. The door
+(`takeCrate`, whose `collect` sets `perk`) draws `offer`: one card from a perk that
+pairs with one held when there is one (`PAIRS`, twenty lines; the card says WITH
+and the partner in amber, and what the two do), never all three for one weapon while
+another has a perk on offer, the rest from the world's seeded stream. With nothing
+on offer by then it is a salt plate. The card shows the perk's 10 by 8 picture
+(`ui/marks.ts`, the same picture the bar draws), its weapon's three places with the
+pictures already held, its name and its effect; `withRows` is the one place that
+lays the amber lines out, and a test holds that none runs over the description. A
+soft two-note chime plays on taking one. The door
 and the map look the same whatever a room pays. The choice stops the game (the module-level `choice` in main.ts, which the update loop checks; it also silences the saw's motor and hides the held weapon): 1-3 take one,
 the wheel, the mouse sideways, A and D or the arrows move the light, and Enter or
 the click takes the lit one. Both this and the developer menu read those keys through
@@ -358,22 +405,23 @@ once the button has then been up, so a shot still being fired takes no perk unse
 One medal exists per perk chest and each chest has its own room, so two choices never
 meet. The scripted players take a random offered perk from
 the world's own stream, or none when `takesPerks` is off. The bar's three small
-slots show the perk marks of the weapon in hand.
+places draw the pictures of the perks on the weapon in hand, lit when one acts;
+Packed grain stays lit while a grain is saved. The font has no comma: a card's words
+are letters, digits and spaces (the test says which).
 
-**The perk numbers are held by the duel matrix, not by the lab that proposed them.**
-`playthrough.test.ts` fights each perk's weapon again with the perk on and asks
-that every weapon still wins somewhere and none beats another everywhere. Several of
-the lab's numbers broke it by taking another weapon's only win: Rock salt and Fine
-nozzle beat the Salt Shaker's kill of a Grub from 12 cells, which is a hair's width
-ahead; Three-hole lid and Oiled crank took the Sprinkler's swarm; and Long bar
-tied the Sprinkler's swarm. Oiled crank and Fine nozzle keep their cards' full
-effect (half again as fast, no spin-up) and pay for it in the shot: five grains in
-a wider spray, and 4 damage a grain against 5. A full Oiled crank blast is 45, so it cannot break a Brute's swing (50) or the Matriarch's second phase (60), which the plain Grinder's 72 can. `weaponFor` lays perks in `PERKS` order, so Oiled crank is listed before Rock salt: held together they are one slug of 40 fired half again as fast, not five slugs. Chilli oil as brine stopped a
-Slimebloat's fuse, so it is a burn instead. Salt jump takes the Ice Melter's
-Slimebloat and the Sprinkler's swarm at 3 cells whatever its numbers, because
-being unhurt is the perk, so the perk matrix also fights the swarm at 6 and the
-Slimebloat at 2, the two the plan names as theirs: with Salt jump those two are
-held there, at 6 and 2 cells, and no closer. A change to a base weapon moves the same hair; run that file first.
+**The perk numbers are held by the duel matrix and by duels played the perk's way.**
+`playthrough.test.ts` fights each perk's weapon again with the perk on, and with
+every pair of one weapon's perks, and asks that every weapon still wins somewhere and
+none beats another everywhere. `sim/tricks.ts` holds a small fight for each perk that
+needs a way of playing (save a grain, aim off a wall, pour a line, lead a Brute into a
+wall) and `tricks.test.ts` plays it with the perk and without; the perk has to be ten
+percent quicker or hurt the player ten percent less, so a perk that only reads
+differently and plays the same fails. The plain weapon is played the way a plain weapon
+is, which is what the `plain` function is for. Salt jump takes the Ice Melter's
+Slimebloat and the Sprinkler's swarm at 3 cells whatever its numbers, because being
+unhurt is the perk, so the perk matrix also fights the swarm at 6 and the Slimebloat
+at 2, the two the plan names as theirs. A change to a base weapon moves the same
+hair; run that file first.
 
 **A weapon's cooldown is compared against an epsilon.** 0.05 s is three ticks,
 and three subtractions of 1/60 leave a positive residue, which made the Ice

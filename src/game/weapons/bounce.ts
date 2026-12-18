@@ -1,4 +1,4 @@
-import { raycast } from '../engine/collision.ts'
+import { hasLineOfSight, raycast } from '../engine/collision.ts'
 import { nearestHit, type HitCandidate, type NearestHit } from '../enemies/hitscan.ts'
 import { shotEndpoint, type Vec3 } from '../player/aim.ts'
 import type { Level } from '../world/level.ts'
@@ -13,8 +13,43 @@ import type { WeaponDef } from './types.ts'
  * the level's own grid.
  */
 
+/** How far off the true bounce a creature can be and still be found, radians. */
+const SEEK = 1.2
+
 /** Kept off the wall it bounced from, or the next ray starts inside it. */
 const OFF_WALL = 0.02
+
+/** Pitched further than this, up or down, a shot is aimed where it is pointed. */
+const LEVEL = 0.35
+
+/**
+ * Where a grain that can bank is sent.
+ *
+ * The aim assist dips a shot towards any creature near the crosshair, so one
+ * aimed at the wall beside a slug went into the floor and never banked. A
+ * heading that crosses a creature keeps the assist; one that passes them all by
+ * goes level, to the wall.
+ */
+export function bankAim<T>(
+  origin: Vec3,
+  raw: Vec3,
+  assisted: Vec3,
+  targets: Iterable<HitCandidate<T>>,
+  range: number,
+): Vec3 {
+  const flat = Math.hypot(raw.x, raw.z)
+  if (flat < 1e-6 || Math.abs(raw.y) > LEVEL) return assisted
+  const hx = raw.x / flat
+  const hz = raw.z / flat
+  for (const { cylinder } of targets) {
+    const dx = cylinder.x - origin.x
+    const dz = cylinder.z - origin.z
+    const ahead = dx * hx + dz * hz
+    if (ahead <= 0 || ahead > range) continue
+    if (Math.abs(dx * hz - dz * hx) < cylinder.radius) return assisted
+  }
+  return { x: hx, y: 0, z: hz }
+}
 
 export interface Bounced<T> {
   /** Where it met the wall. */
@@ -64,6 +99,32 @@ export function bounce<T>(
     x: wall.x + normal.x * OFF_WALL,
     y: Math.min(space.ceilingY - OFF_WALL, Math.max(space.floorY + OFF_WALL, wall.y)),
     z: wall.z + normal.z * OFF_WALL,
+  }
+
+  // It finds a creature near its line, or a bank would be a matter of luck.
+  let nearest = SEEK
+  const line = { ...out }
+  for (const { cylinder } of targets) {
+    const dx = cylinder.x - start.x
+    const dy = (cylinder.yMin + cylinder.yMax) / 2 - start.y
+    const dz = cylinder.z - start.z
+    const far = Math.hypot(dx, dy, dz)
+    if (far < 1e-6 || far > remaining) continue
+    const off = Math.acos(
+      Math.min(
+        1,
+        Math.max(
+          -1,
+          (dx * line.x + dz * line.z) / (Math.hypot(dx, dz) * Math.hypot(line.x, line.z) || 1),
+        ),
+      ),
+    )
+    if (off >= nearest) continue
+    if (!hasLineOfSight(level, start.x / s, start.z / s, cylinder.x / s, cylinder.z / s)) continue
+    nearest = off
+    out.x = dx / far
+    out.y = dy / far
+    out.z = dz / far
   }
 
   const flat = Math.hypot(out.x, out.z)

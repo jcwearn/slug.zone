@@ -1,9 +1,10 @@
 import * as THREE from 'three'
 import { canvasQuad, type CanvasQuad } from './canvas.ts'
-import { measureText } from './font.ts'
+import { drawText, measureText } from './font.ts'
+import { drawMark } from './marks.ts'
 import { bevel, centred, css, fill, plate, PLATES } from './paint.ts'
 import { perksOnOffer, type PerkChoice } from './perkchoice.ts'
-import type { Perk } from '../weapons/perks.ts'
+import { heldPerks, partnerLine, PERK_BY_ID, PLACES, type Perk } from '../weapons/perks.ts'
 import { RAMPS } from '../data/palette.ts'
 import { WEAPONS } from '../weapons/definitions.ts'
 
@@ -19,8 +20,8 @@ const MIDDLE = WIDTH / 2
 
 export const CARD_WIDTH = 96
 export const CARD_GAP = 6
-export const CARD_TOP = 40
-export const CARD_HEIGHT = 108
+export const CARD_TOP = 24
+export const CARD_HEIGHT = 138
 export const PERK_TITLE = 'CHOOSE A PERK'
 export const PERK_PROMPT = 'ENTER OR CLICK TO TAKE'
 export const PERK_HINT = '1 2 3 PICK · A D / ARROWS / WHEEL / MOUSE MOVE'
@@ -61,6 +62,31 @@ export function wrap(text: string, width: number): string[] {
   return lines
 }
 
+/** First row of a card's description, from the card's top. */
+export const BODY_Y = 61
+
+/**
+ * The amber lines at the foot of a card: WITH and the held partner's name, then what the two do
+ * together. `top` is the first row's y; `named` is how many rows hold the name. Null with no partner held.
+ */
+export function withRows(
+  held: ReadonlySet<string>,
+  perk: Perk,
+): { rows: string[]; named: number; top: number } | null {
+  const partner = partnerLine(held, perk.id)
+  if (!partner) return null
+  const said = wrap(partner.text, TEXT_WIDTH)
+  const rows = [
+    ...wrap(`WITH ${PERK_BY_ID.get(partner.id)!.name.toUpperCase()}`, TEXT_WIDTH),
+    ...said,
+  ]
+  return {
+    rows,
+    named: rows.length - said.length,
+    top: CARD_TOP + CARD_HEIGHT - 3 - rows.length * TEXT_PITCH,
+  }
+}
+
 export class PerkScreen {
   readonly mesh: THREE.Mesh
   private readonly quad: CanvasQuad
@@ -75,10 +101,10 @@ export class PerkScreen {
     this.mesh.visible = false
   }
 
-  show(choice: PerkChoice | null): void {
+  show(choice: PerkChoice | null, held: ReadonlySet<string> = new Set()): void {
     this.mesh.visible = choice !== null
     if (!choice) return
-    const signature = `${choice.ids.join(',')}|${choice.lit}`
+    const signature = `${choice.ids.join(',')}|${choice.lit}|${[...held].join(',')}`
     if (signature === this.signature) return
     this.signature = signature
 
@@ -87,7 +113,7 @@ export class PerkScreen {
     // Far more opaque than it looks: the layer blends in linear light.
     ctx.fillStyle = 'rgba(0, 0, 0, 0.93)'
     ctx.fillRect(0, 0, WIDTH, HEIGHT)
-    centred(ctx, PERK_TITLE, MIDDLE, 16, [LIME, LIME, LIME, DIM, DIM, DIM, DIM], 2)
+    centred(ctx, PERK_TITLE, MIDDLE, 5, [LIME, LIME, LIME, DIM, DIM, DIM, DIM], 2)
 
     const perks = perksOnOffer(choice)
     perks.forEach((perk, i) => {
@@ -100,24 +126,44 @@ export class PerkScreen {
         bevel(ctx, { x: x + 1, y: CARD_TOP + 1, w: CARD_WIDTH - 2, h: CARD_HEIGHT - 2 }, DIM, DIM)
 
       const middle = x + CARD_WIDTH / 2
-      centred(ctx, `${i + 1}`, middle, CARD_TOP + 6, lit ? BONE : MUTED, 2)
+      drawText(ctx, `${i + 1}`, x + 5, CARD_TOP + 5, lit ? BONE : MUTED)
+      drawMark(ctx, perk.id, middle - 15, CARD_TOP + 6, lit ? LIME : css(RAMPS.lime[4]), 3)
+      // The weapon's places on the status bar, with what is held in them already.
+      const has = heldPerks(held).filter((p) => p.weapon === perk.weapon)
+      for (let k = 0; k < PLACES; k++) {
+        const slot = { x: x + CARD_WIDTH - 15, y: CARD_TOP + 4 + k * 11, w: 12, h: 10 }
+        fill(ctx, slot, css(RAMPS.murk[0]))
+        bevel(ctx, slot, DIM, DIM)
+        if (has[k]) drawMark(ctx, has[k].id, slot.x + 1, slot.y + 1, BONE)
+      }
       centred(
         ctx,
         WEAPONS[perk.weapon].name.replace(/^THE /i, '').toUpperCase(),
-        middle,
-        CARD_TOP + 26,
+        middle - 4,
+        CARD_TOP + 36,
         DIM,
       )
-      const name = wrap(perk.name.toUpperCase(), TEXT_WIDTH)
-      name.forEach((line, k) =>
-        centred(ctx, line, middle, CARD_TOP + 40 + k * 10, lit ? LIME : BONE),
+      centred(ctx, perk.name.toUpperCase(), middle, CARD_TOP + 48, lit ? LIME : BONE)
+      const lines = body(perk)
+      lines.forEach((line, k) =>
+        centred(ctx, line, middle, CARD_TOP + BODY_Y + k * TEXT_PITCH, MUTED),
       )
-      const top = CARD_TOP + 40 + name.length * 10 + 8
-      body(perk).forEach((line, k) => centred(ctx, line, middle, top + k * TEXT_PITCH, MUTED))
+      const partner = withRows(held, perk)
+      if (partner) {
+        partner.rows.forEach((line, k) =>
+          centred(
+            ctx,
+            line,
+            middle,
+            partner.top + k * TEXT_PITCH,
+            css(RAMPS.lamp[k < partner.named ? 5 : 4]),
+          ),
+        )
+      }
     })
 
-    plate(ctx, PERK_PROMPT, MIDDLE, 160, PLATES.green)
-    centred(ctx, PERK_HINT, MIDDLE, 180, MUTED)
+    plate(ctx, PERK_PROMPT, MIDDLE, 167, PLATES.green)
+    centred(ctx, PERK_HINT, MIDDLE, 186, MUTED)
     this.quad.texture.needsUpdate = true
   }
 

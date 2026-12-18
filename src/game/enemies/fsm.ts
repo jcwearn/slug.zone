@@ -125,6 +125,10 @@ export interface EnemyMind {
   brine: number
   /** Seconds it has left to burn, from the saw's Chilli oil. Unlike brine it neither slows nor stops a burst. */
   burn: number
+  /** Share more it takes from a hit while brined, from the Ice Melter's Pickled. */
+  pickle: number
+  /** It has caught fire from another once, which is as often as it can. */
+  scorched: boolean
   /** Gone behind cover on purpose, so coming back out is not spotting anyone. */
   ducking: boolean
   /** How long ago, in seconds, each recent hit on the plating landed. */
@@ -182,6 +186,8 @@ export function createMind(def: EnemyDef): EnemyMind {
     gibbed: false,
     brine: 0,
     burn: 0,
+    pickle: 0,
+    scorched: false,
     ducking: false,
     plated: [],
     shutting: false,
@@ -384,9 +390,25 @@ export function ignite(mind: EnemyMind, seconds: number): void {
   if (isAlive(mind)) mind.burn = Math.max(mind.burn, seconds)
 }
 
+/**
+ * Knock the wits out of a creature for at least this long, unless it is shut in,
+ * dazed already or past stopping. Whoever calls it has to be slower than a
+ * wind-up, or it is the loop `commitAt` exists to prevent.
+ */
+export function stun(mind: EnemyMind, base: EnemyDef, seconds: number): void {
+  if (!isAlive(mind) || mind.state === 'tuck' || mind.state === 'daze' || mind.state === 'charge')
+    return
+  if (committed(mind, activeDef(mind, base))) return
+  if (mind.asleep) rouse(mind)
+  mind.timer = Math.max(mind.state === 'pain' ? mind.timer : 0, seconds)
+  mind.state = 'pain'
+}
+
 /** Leave a living creature brined for at least this long, with no damage dealt now. */
-export function soak(mind: EnemyMind, seconds: number): void {
-  if (isAlive(mind)) mind.brine = Math.max(mind.brine, seconds)
+export function soak(mind: EnemyMind, seconds: number, pickle = 0): void {
+  if (!isAlive(mind)) return
+  mind.brine = Math.max(mind.brine, seconds)
+  mind.pickle = Math.max(mind.pickle, pickle)
 }
 
 /**

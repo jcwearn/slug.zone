@@ -92,6 +92,8 @@ export interface Enemy {
   shoveTime: number
   /** Damage it takes if this shove ends against a wall; 0 for none. */
   slam: number
+  /** It was slammed this tick, for `updateCreatures` to report. */
+  slammed: boolean
   /** Ticks since it was last hit, which is what the white flash reads. */
   hitAge: number
   /** Where it spawned, and where it goes back to after a fruitless search. */
@@ -232,6 +234,7 @@ export function spawnEnemy(type: string, x: number, z: number, posting?: Posting
     shoveZ: 0,
     shoveTime: 0,
     slam: 0,
+    slammed: false,
     hitAge: Infinity,
     postX: x,
     postZ: z,
@@ -653,6 +656,8 @@ export function hitEnemy(
   // A cut that `through` plating is not on it: it neither counts towards
   // shutting a shell nor is turned away by one.
   const plated = !how.through && onPlating(enemy, fromX, fromZ)
+  // Pickled: brine softens it for everything else.
+  if (enemy.mind.brine > 0) amount *= 1 + enemy.mind.pickle
   damage(enemy.mind, enemy.def, amount, rng)
   // A shot that a shut shell turned away shows nothing, and a saw throws chips
   // instead: ten flashes a second would hold the creature solid white.
@@ -690,7 +695,14 @@ function strikePlating(enemy: Enemy): void {
  * second the flash would hold it solid white and hide that it is brined.
  * Like a shot, it says where it was fired from.
  */
-export function brineEnemy(enemy: Enemy, amount: number, fromX: number, fromZ: number): void {
+export function brineEnemy(
+  enemy: Enemy,
+  amount: number,
+  fromX: number,
+  fromZ: number,
+  pickle = 0,
+): void {
+  enemy.mind.pickle = Math.max(enemy.mind.pickle, pickle)
   if (onPlating(enemy, fromX, fromZ)) strikePlating(enemy)
   douse(enemy.mind, enemy.def, amount)
   if (isAlive(enemy.mind) && !enemy.mind.contact) {
@@ -731,6 +743,40 @@ export function makeNoise(
 /** Grid units a shove must still be moving along an axis for a wall to count as struck. */
 const SLAM_MOVE = 0.002
 
+/** Cells between two bodies at which one thrown into the other has struck it. */
+const BOWL_GAP = 0.03
+
+/**
+ * Wall slam: a creature still sliding from a blow that slams has run into
+ * another. Both are hurt, and what is left of the throw passes to the one hit.
+ */
+export function bowl(enemies: Enemy[]): void {
+  for (const thrown of enemies) {
+    if (thrown.slam <= 0 || thrown.shoveTime <= 0) continue
+    for (const other of enemies) {
+      if (other === thrown || !isAlive(other.mind)) continue
+      const dx = other.x - thrown.x
+      const dz = other.z - thrown.z
+      if (Math.hypot(dx, dz) > thrown.def.radius + other.def.radius + BOWL_GAP) continue
+      if (dx * thrown.shoveX + dz * thrown.shoveZ <= 0) continue
+      const amount = thrown.slam
+      thrown.slam = 0
+      thrown.slammed = true
+      other.slammed = true
+      wound(thrown.mind, thrown.def, amount)
+      wound(other.mind, other.def, amount)
+      other.hitAge = 0
+      if (!other.def.rooted) {
+        other.shoveX += thrown.shoveX
+        other.shoveZ += thrown.shoveZ
+        other.shoveTime = SHOVE_SECONDS
+        other.slam = amount
+      }
+      break
+    }
+  }
+}
+
 /** Play out this tick's share of a knockback, stopped by walls like any move. */
 function slide(enemy: Enemy, level: Level, dt: number): void {
   if (enemy.shoveTime <= 0) return
@@ -749,6 +795,7 @@ function slide(enemy: Enemy, level: Level, dt: number): void {
     if (slammed && enemy.slam > 0) {
       wound(enemy.mind, enemy.def, enemy.slam)
       enemy.slam = 0
+      enemy.slammed = true
     }
   }
   enemy.shoveX *= 1 - share

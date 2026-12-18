@@ -13,6 +13,8 @@ const BLOCK_SIZE = 0.34
 /** Radians a second it tumbles. */
 const TUMBLE = 9
 const FLASHES = 4
+/** Places kept for blocks waiting on the floor. */
+const MINES = 9
 const FLASH_SECONDS = 0.28
 /** The core's share of the flash's radius. */
 const CORE = 0.4
@@ -36,7 +38,7 @@ export class BlockRenderer {
     this.blocks = new THREE.InstancedMesh(
       new THREE.BoxGeometry(BLOCK_SIZE, BLOCK_SIZE, BLOCK_SIZE),
       new THREE.MeshBasicMaterial({ color: 0xf0c4b4 }),
-      count,
+      count + MINES,
     )
     this.blocks.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
     this.blocks.frustumCulled = false
@@ -98,6 +100,16 @@ export class BlockRenderer {
       this.dummy.updateMatrix()
       this.blocks.setMatrixAt(i, this.dummy.matrix)
     })
+    for (let i = 0; i < MINES; i++) {
+      const mine = blocks.mines[i]
+      // It throbs once it is armed, so a waiting block is not taken for a dropped one.
+      const size = mine ? (mine.piece ? 0.75 : 1.5) * (1 + 0.14 * Math.sin(mine.age * 9)) : 0
+      this.dummy.position.set(mine?.x ?? 0, 0.2, mine?.z ?? 0)
+      this.dummy.rotation.set(0, 0.5, 0)
+      this.dummy.scale.setScalar(size)
+      this.dummy.updateMatrix()
+      this.blocks.setMatrixAt(blocks.items.length + i, this.dummy.matrix)
+    }
     this.blocks.instanceMatrix.needsUpdate = true
 
     for (const flash of this.flashes) {

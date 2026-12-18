@@ -226,8 +226,8 @@ describe('the weapons against the roster', () => {
   })
 })
 
-// The approved roguelike plan: with any one perk on, every weapon still wins
-// somewhere and none wins everywhere. The perked weapon is fought again with
+// The approved perk plan: with any one perk on, and with any two of one weapon's, every weapon
+// still wins somewhere and none wins everywhere. The perked weapon is fought again with
 // the perk and the rest keep their plain scores, which is what a player holding
 // one perk meets, so a perk that lifts its weapon over a rival's only job is
 // caught here as the rival having no job left.
@@ -255,17 +255,22 @@ describe('the weapons with a perk on', () => {
         ] as const,
     ),
   )
-  const withPerk = PERKS.map((perk) => {
+  // Every perk alone, then every pair on one weapon: the saw has four, so one is always left out.
+  const combos = PERKS.flatMap((perk, i) => [
+    { weapon: perk.weapon, ids: [perk.id] },
+    ...PERKS.slice(i + 1)
+      .filter((other) => other.weapon === perk.weapon)
+      .map((other) => ({ weapon: perk.weapon, ids: [perk.id, other.id] })),
+  ])
+  const withPerk = combos.map(({ weapon, ids }) => {
     const scores = new Map(plain)
     scores.set(
-      perk.weapon,
+      weapon,
       new Map(
-        fights.map(
-          (f) => [f.name, score(perk.weapon, f.creature, f.start, f.count, [perk.id])] as const,
-        ),
+        fights.map((f) => [f.name, score(weapon, f.creature, f.start, f.count, ids)] as const),
       ),
     )
-    return [perk.id, scores] as const
+    return [ids.join('+'), scores] as const
   })
 
   if (process.env.DUEL_OUT) {

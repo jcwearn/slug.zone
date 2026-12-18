@@ -1072,3 +1072,58 @@ export function setSawMotor(state: { revs: number; load: number } | null): void 
   rattle.gain.setTargetAtTime(0.03 + state.revs * 0.08 + state.load * 0.05, now, 0.06)
   gain.gain.setTargetAtTime((1.6 + state.revs * 1.4 + state.load * 0.5) * MOTOR_LEVEL, now, 0.05)
 }
+
+/** A perk has just done something: two soft high notes, under everything else. */
+export function playPerk(): void {
+  const a = audio()
+  if (!a) return
+  const { ac, out, now } = a
+  for (const [at, pitch] of [
+    [0, 1175],
+    [0.06, 1760],
+  ]) {
+    const osc = ac.createOscillator()
+    osc.type = 'triangle'
+    osc.frequency.setValueAtTime(pitch, now + at)
+    const gain = ac.createGain()
+    gain.gain.setValueAtTime(0.11, now + at)
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + at + 0.16)
+    osc.connect(gain).connect(out)
+    osc.start(now + at)
+    osc.stop(now + at + 0.18)
+  }
+}
+
+/** A body thrown against something, and a saved grain leaving: a short deep knock. */
+export function playSlam(): void {
+  const a = audio()
+  if (!a) return
+  const { ac, out, now } = a
+  const osc = ac.createOscillator()
+  osc.type = 'sine'
+  osc.frequency.setValueAtTime(190, now)
+  osc.frequency.exponentialRampToValueAtTime(48, now + 0.16)
+  const gain = ac.createGain()
+  gain.gain.setValueAtTime(0.5, now)
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.2)
+  osc.connect(gain).connect(out)
+  osc.start(now)
+  osc.stop(now + 0.22)
+}
+
+/** The saw's cord pulled: a fast rising rip. */
+export function playCord(): void {
+  const a = audio()
+  if (!a) return
+  const { ac, out, now } = a
+  const osc = ac.createOscillator()
+  osc.type = 'sawtooth'
+  osc.frequency.setValueAtTime(110, now)
+  osc.frequency.exponentialRampToValueAtTime(520, now + 0.16)
+  const gain = ac.createGain()
+  gain.gain.setValueAtTime(0.16, now)
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.2)
+  osc.connect(gain).connect(out)
+  osc.start(now)
+  osc.stop(now + 0.22)
+}
