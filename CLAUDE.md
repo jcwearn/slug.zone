@@ -747,7 +747,7 @@ variant never moves a course, so neither can pass for the leaf's slip; the leaf 
 plain key, so `secretTell` and `textures.test.ts` are unchanged. `world/fittings.ts` holds what
 crosses each ceiling and the frame round every planned doorway and the seal, none at the hidden
 wall: every part of a ceiling fitting hangs no lower than `FITTING_DEPTH`, which is above the
-Matriarch's standing head and the eye (`fittings.test.ts`). Frames stand `FRAME_DEPTH` out of the
+Matriarch's standing head and the eye (`fittings.test.ts`). Her room (`nestCells`) gets no beam, strand or lintel, because she rises past anything 0.3 down (`FLUSH_DEPTH` is her lamps' answer to it). Frames stand `FRAME_DEPTH` out of the
 wall, less than a body can reach. All of it is picture only.
 
 **Lamp light is baked and sampled by world position.** `lightgrid.ts` places the
