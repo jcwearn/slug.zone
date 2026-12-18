@@ -1,3 +1,5 @@
+import type { Card } from '../../rooms/cards.ts'
+
 /**
  * What makes each of the five levels itself: its name, song, surfaces, how
  * hard it is stocked and with what. The layout is drawn from the run's seed;
@@ -29,6 +31,8 @@ export interface Look {
   budget: number
   /** How likely each creature type is to be drawn for a room, by weight. */
   kinds: Record<string, number>
+  /** What a side room is dealt from: one card each, the deck shuffled by the run's seed. */
+  deck: readonly Card[]
   /** Places of floor the layout fills, which sets how many rooms there are. */
   slots: number
   /** The creature that holds the last room; the way out stays shut until it dies. */
@@ -49,6 +53,12 @@ export const LOOKS: readonly Look[] = [
     second: 'metal',
     budget: 6,
     kinds: { grub: 6, spitter: 3, slimebloat: 2, brute: 0.6 },
+    deck: [
+      { card: 'pack', creatures: ['grub', 'grub', 'grub'] },
+      { card: 'sleeper', creatures: ['brute'] },
+      { card: 'chain', creatures: ['slimebloat', 'slimebloat'] },
+      { card: 'gallery', creatures: ['spitter', 'grub'] },
+    ],
     slots: 7,
   },
   {
@@ -62,8 +72,15 @@ export const LOOKS: readonly Look[] = [
     fog: 0.045,
     par: 170_000,
     second: 'slime',
-    budget: 8,
+    budget: 7.5,
     kinds: { grub: 6, spitter: 3, slimebloat: 2, shellback: 1.5, brute: 0.6 },
+    deck: [
+      { card: 'pack', creatures: ['grub', 'grub', 'grub', 'grub'] },
+      { card: 'sleeper', creatures: ['brute'] },
+      { card: 'chain', creatures: ['slimebloat', 'slimebloat'] },
+      { card: 'guard', creatures: ['shellback', 'grub'] },
+      { card: 'gallery', creatures: ['spitter', 'spitter'] },
+    ],
     slots: 7,
   },
   {
@@ -77,8 +94,15 @@ export const LOOKS: readonly Look[] = [
     fog: 0.038,
     par: 210_000,
     second: 'slime',
-    budget: 8,
+    budget: 7.5,
     kinds: { grub: 5, spitter: 3, slimebloat: 3, shellback: 2, brute: 0.8 },
+    deck: [
+      { card: 'pack', creatures: ['grub', 'grub', 'grub', 'grub', 'grub'] },
+      { card: 'sleeper', creatures: ['brute'] },
+      { card: 'chain', creatures: ['slimebloat', 'slimebloat'] },
+      { card: 'guard', creatures: ['shellback', 'grub'] },
+      { card: 'gallery', creatures: ['spitter', 'spitter'] },
+    ],
     slots: 8,
   },
   {
@@ -92,8 +116,15 @@ export const LOOKS: readonly Look[] = [
     fog: 0.04,
     par: 240_000,
     second: 'metal',
-    budget: 8.5,
+    budget: 8,
     kinds: { grub: 5, spitter: 3, slimebloat: 2.5, shellback: 2, brute: 1 },
+    deck: [
+      { card: 'pack', creatures: ['grub', 'grub', 'grub', 'grub', 'grub'] },
+      { card: 'sleeper', creatures: ['brute'] },
+      { card: 'chain', creatures: ['slimebloat', 'slimebloat'] },
+      { card: 'guard', creatures: ['shellback', 'grub'] },
+      { card: 'gallery', creatures: ['spitter', 'spitter'] },
+    ],
     slots: 8,
   },
   {
@@ -109,6 +140,14 @@ export const LOOKS: readonly Look[] = [
     second: 'metal',
     budget: 6.5,
     kinds: { grub: 5, spitter: 3, slimebloat: 2.5, shellback: 2, brute: 1.2 },
+    deck: [
+      { card: 'pack', creatures: ['grub', 'grub', 'grub'] },
+      { card: 'pack', creatures: ['grub', 'grub', 'grub'] },
+      { card: 'sleeper', creatures: ['brute'] },
+      { card: 'chain', creatures: ['slimebloat', 'slimebloat'] },
+      { card: 'guard', creatures: ['shellback', 'grub'] },
+      { card: 'gallery', creatures: ['spitter', 'grub'] },
+    ],
     slots: 9,
     boss: 'matriarch',
   },

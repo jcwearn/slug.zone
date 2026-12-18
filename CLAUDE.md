@@ -917,9 +917,9 @@ episode with each scripted player and holds: `explore` finishes 55 to 75 in 100
 and no level ends more than a third of the runs that reach it; `bot` finishes 20
 to 35 in 100; no run stalls (an ending other than `exit` or `died`). Never fewer
 than 200 runs: at 40 the figure moves ten points on luck. The knobs are the
-looks' `budget`s, `SIDE_EASE` in `generate.ts` (a side room is lighter than one
-on the way and pays the same, which is what makes the trip worth it) and the
-Matriarch's numbers. `node scripts/runs.mjs --player explore --from 1 --to 200`
+looks' `budget`s, the sizes of the cards in each look's `deck`, `SIDE_PAY` in `generate.ts` and the
+Matriarch's numbers. Armour for side rooms looked like the obvious pay and cost twenty points of explore
+finishes: ammo is what the last level runs short of. `node scripts/runs.mjs --player explore --from 1 --to 200`
 prints one JSON line a run and `scripts/runs-summary.mjs` the bands. Cutting the Matriarch's damage moved the figures far less than the budgets did.
 
 **The rooms are one state machine, in `rooms/rooms.ts`, and the game and the sim
@@ -1007,6 +1007,18 @@ newcomers and the chest's picture are the caller's. A room is `waiting`,
   medal, before `offer`. Taken or traded counts once, by `countsChest`. The lamp
   (`ChestViews.sync`: red while the room is held, green and pulsing once clear, out once
   open) and the lid are picture only.
+
+**A side room is dealt a card, and the card is the room.** `rooms/cards.ts` holds the five
+shapes and `Look.deck` what each level's copy of them holds: a Grub pack, a Brute asleep (its
+routine is sleep, so alone it is a card), Slimebloats stood within `CHAIN_REACH` (its burst radius less 0.2) of the one
+before so one burst reaches the next, a Shellback with Grubs within `GUARD_REACH`, a gallery's
+creatures `GALLERY_APART` from each other where the room has floor. `stock` deals the deck shuffled by
+the floor's stream, again when it runs out, one card to each side room, and a card ignores the
+room's budget; a room on the way is still stocked from the budget. A chain or guard that cannot take
+its shape in a room rejects the layout, as a creature with no place does. Side rooms are meant to cost health
+(`generate.shared.ts` holds under a third of them to one creature) and to stay optional, so the
+card's size is the knob that keeps whole runs inside the bands, with the last level's budget
+held up by the test that wants a second wave on the way. Nothing on a door says which card is behind it.
 
 **Creatures of a generated room face away from its doors**, chosen by
 `faceAway` in `generate.ts` as the heading farthest from every door they can be

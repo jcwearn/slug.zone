@@ -17,6 +17,7 @@ import type {
   Reward,
   RoomPlan,
 } from '../world/types.ts'
+import { dealer, CHAIN_REACH, GALLERY_APART, GUARD_REACH, type Card } from './cards.ts'
 import { PIECES, PLACE_H, PLACE_W, type Piece } from './pieces.ts'
 
 /**
@@ -60,10 +61,10 @@ const CAP: Record<string, number> = {
 export const WAVE_FROM = 5
 /** The share of those that come first, the rest being the second wave. */
 const FIRST_SHARE = 0.6
-/** A look's budget is scaled by this before the double and side room extras. */
+/** A look's budget is scaled by this before the double extra. */
 const SCALE = 0.8
-/** What a side room is lighter by than a room on the way, in strength budget: it pays the same, so the trip is worth making. */
-const SIDE_EASE = 3.5
+/** What the side rooms after the perk's pay. */
+const SIDE_PAY: Reward = 'ammo'
 /** Rooms on the way from the start to the exit, counting the exit, not the start. */
 const PATH = 3
 /** Where the way may run to if no room is that far from a way out: a door longer. */
@@ -233,6 +234,7 @@ function stock(
     rooms.filter((q) => q.role === 'fight' && q.must),
     rng,
   )
+  const deal = dealer(look.deck, (c) => shuffle(c, rng))
   const out = new Map<
     Bare,
     { first: PlannedCreature[]; second: string[]; drains: [number, number][]; used: Set<string> }
@@ -240,8 +242,7 @@ function stock(
   for (const room of rooms) {
     if (room.role === 'start') continue
     let budget = Math.round(
-      (look.budget * SCALE + (room.w * room.h > 1 ? 2 : 0) - (room.onPath ? 0 : SIDE_EASE)) *
-        (0.85 + rng() * 0.3),
+      (look.budget * SCALE + (room.w * room.h > 1 ? 2 : 0)) * (0.85 + rng() * 0.3),
     )
     const list: string[] = []
     // Her room holds her and no one else: she lays her own.
@@ -253,6 +254,12 @@ function stock(
     if (room === nestRoom) {
       list.push('clutch')
       budget -= COST.clutch
+    }
+    // A side room is dealt a card; everything else is drawn from the budget.
+    const card: Card | null = !room.onPath && !boss ? deal() : null
+    if (card) {
+      list.push(...card.creatures)
+      budget = 0
     }
     // Three kinds a room, drawn by weight, so a room has a character.
     const kinds: string[] = []
@@ -276,6 +283,32 @@ function stock(
     if (list.length === 0) list.push('grub')
 
     const used = new Set<string>()
+    const placed: [number, number][] = []
+    /**
+     * Where a card wants its creatures, out of the cells free for one. A card's shape is the
+     * point of it, so a chain or a guard that cannot take it in this room rejects the layout.
+     */
+    const byCard = (type: string, cells: [number, number][]): [number, number][] => {
+      if (!card || !placed.length) return cells
+      const nearest = (from: [number, number], within: number) => {
+        const near = cells.filter(([x, z]) => Math.hypot(x - from[0], z - from[1]) <= within)
+        // A card that cannot take its shape in this room is drawn again, not bent.
+        if (!near.length) throw new Reject(`no place within ${within} of the ${card.card}'s anchor`)
+        return near
+      }
+      if (card.card === 'chain' && type === 'slimebloat')
+        return nearest(placed[placed.length - 1], CHAIN_REACH)
+      if (card.card === 'guard' && type !== 'shellback') return nearest(placed[0], GUARD_REACH)
+      if (card.card === 'gallery') {
+        const away = (c: [number, number]) =>
+          Math.min(...placed.map(([x, z]) => Math.hypot(x - c[0], z - c[1])))
+        const far = cells.filter((c) => away(c) >= GALLERY_APART)
+        if (far.length) return far
+        const best = Math.max(...cells.map(away))
+        return cells.filter((c) => away(c) === best)
+      }
+      return cells
+    }
     const spot = (type: string): [number, number] => {
       // A Spitter backs away from the player, so it needs open floor behind it as much as a
       // charger needs open floor beside it: one placed against a wall is pinned there.
@@ -293,12 +326,13 @@ function stock(
           ? (type === boss ? roomy : cells).reduce((a, b) =>
               gap(b[0], b[1]) > gap(a[0], a[1]) ? b : a,
             )
-          : pick(cells, rng)
+          : pick(byCard(type, cells), rng)
       used.add(`${c[0]},${c[1]}`)
+      placed.push(c)
       return c
     }
     const split = list.length >= WAVE_FROM ? Math.ceil(list.length * FIRST_SHARE) : list.length
-    const order = list[0] === 'clutch' || boss ? list : shuffle(list, rng)
+    const order = list[0] === 'clutch' || boss || card ? list : shuffle(list, rng)
     const first = order.slice(0, split).map((type): PlannedCreature => {
       const [x, z] = spot(type)
       return { type, x: x + 0.5, z: z + 0.5 }
@@ -720,8 +754,7 @@ function draw(
 
   const stocked = stock(level, rooms, links, seal, rng, look)
 
-  // What pays out. The farthest side room holds a perk, and so does the last room. Health goes
-  // to side rooms first.
+  // What pays out. The farthest side room holds a perk, and so does the last room.
   const fights = rooms.filter((q) => q.role !== 'start')
   const sides = shuffle(
     fights.filter((q) => !q.onPath),
@@ -738,12 +771,13 @@ function draw(
   if (ways.length) reward.set(ways[0], 'weapon')
   // No crate holds health: it is bought by giving an item up. Armour and ammo take its place.
   const rest: Reward[] = ['armour', 'ammo', 'armour', 'armour', 'ammo']
-  for (const room of [...sides.slice(1), ...ways.slice(1)]) {
+  for (const room of ways.slice(1)) {
     const r = rest.shift()
     if (r) reward.set(room, r)
   }
-  // Every side room pays, whatever the list ran to.
-  for (const room of sides) if (!reward.has(room)) reward.set(room, 'ammo')
+  // The rest of the side rooms pay ammo: armour in its place cost twenty points of explore
+  // finishes, because the last level runs short of ammo.
+  for (const room of sides.slice(1)) reward.set(room, SIDE_PAY)
 
   const plans: RoomPlan[] = rooms.map((room, id) => {
     const got = stocked.out.get(room)
