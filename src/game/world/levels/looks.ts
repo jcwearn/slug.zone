@@ -35,6 +35,13 @@ export interface Look {
   deck: readonly Card[]
   /** Places of floor the layout fills, which sets how many rooms there are. */
   slots: number
+  /**
+   * The creature this level is about: it carries the largest weight in `kinds`, so
+   * most rooms hold it, and `showcase` is the room on the way built round it.
+   */
+  headliner: string
+  /** What the one showcase room on the way holds before its budget fills the rest. */
+  showcase: string[]
   /** The creature that holds the last room; the way out stays shut until it dies. */
   boss?: string
 }
@@ -52,13 +59,15 @@ export const LOOKS: readonly Look[] = [
     par: 150_000,
     second: 'metal',
     budget: 6,
-    kinds: { grub: 6, spitter: 3, slimebloat: 2, brute: 0.6 },
+    kinds: { grub: 8, spitter: 1.8, slimebloat: 1.2, brute: 0.36 },
     deck: [
       { card: 'pack', creatures: ['grub', 'grub', 'grub'] },
       { card: 'sleeper', creatures: ['brute'] },
       { card: 'chain', creatures: ['slimebloat', 'slimebloat'] },
       { card: 'gallery', creatures: ['spitter', 'grub'] },
     ],
+    headliner: 'grub',
+    showcase: ['grub', 'grub', 'grub', 'grub', 'grub'],
     slots: 7,
   },
   {
@@ -73,7 +82,7 @@ export const LOOKS: readonly Look[] = [
     par: 170_000,
     second: 'slime',
     budget: 7.5,
-    kinds: { grub: 6, spitter: 3, slimebloat: 2, shellback: 1.5, brute: 0.6 },
+    kinds: { grub: 6, spitter: 1.8, slimebloat: 8, shellback: 0.9, brute: 0.36 },
     deck: [
       { card: 'pack', creatures: ['grub', 'grub', 'grub', 'grub'] },
       { card: 'sleeper', creatures: ['brute'] },
@@ -81,6 +90,8 @@ export const LOOKS: readonly Look[] = [
       { card: 'guard', creatures: ['shellback', 'grub'] },
       { card: 'gallery', creatures: ['spitter', 'spitter'] },
     ],
+    headliner: 'slimebloat',
+    showcase: ['slimebloat', 'slimebloat', 'grub', 'grub'],
     slots: 7,
   },
   {
@@ -95,7 +106,7 @@ export const LOOKS: readonly Look[] = [
     par: 210_000,
     second: 'slime',
     budget: 7.5,
-    kinds: { grub: 5, spitter: 3, slimebloat: 3, shellback: 2, brute: 0.8 },
+    kinds: { grub: 5, spitter: 1.8, slimebloat: 1.8, shellback: 1.2, brute: 8 },
     deck: [
       { card: 'pack', creatures: ['grub', 'grub', 'grub', 'grub', 'grub'] },
       { card: 'sleeper', creatures: ['brute'] },
@@ -103,6 +114,8 @@ export const LOOKS: readonly Look[] = [
       { card: 'guard', creatures: ['shellback', 'grub'] },
       { card: 'gallery', creatures: ['spitter', 'spitter'] },
     ],
+    headliner: 'brute',
+    showcase: ['brute', 'grub', 'grub'],
     slots: 8,
   },
   {
@@ -117,7 +130,7 @@ export const LOOKS: readonly Look[] = [
     par: 240_000,
     second: 'metal',
     budget: 8,
-    kinds: { grub: 5, spitter: 3, slimebloat: 2.5, shellback: 2, brute: 1 },
+    kinds: { grub: 5, spitter: 1.8, slimebloat: 1.5, shellback: 6, brute: 0.6 },
     deck: [
       { card: 'pack', creatures: ['grub', 'grub', 'grub', 'grub', 'grub'] },
       { card: 'sleeper', creatures: ['brute'] },
@@ -125,6 +138,8 @@ export const LOOKS: readonly Look[] = [
       { card: 'guard', creatures: ['shellback', 'grub'] },
       { card: 'gallery', creatures: ['spitter', 'spitter'] },
     ],
+    headliner: 'shellback',
+    showcase: ['shellback', 'grub', 'grub'],
     slots: 8,
   },
   {
@@ -139,7 +154,7 @@ export const LOOKS: readonly Look[] = [
     par: 270_000,
     second: 'metal',
     budget: 6.25,
-    kinds: { grub: 5, spitter: 3, slimebloat: 2.5, shellback: 2, brute: 1.2 },
+    kinds: { grub: 5, spitter: 8, slimebloat: 1.5, shellback: 1.2, brute: 0.72 },
     deck: [
       { card: 'pack', creatures: ['grub', 'grub', 'grub'] },
       { card: 'pack', creatures: ['grub', 'grub', 'grub'] },
@@ -148,6 +163,8 @@ export const LOOKS: readonly Look[] = [
       { card: 'guard', creatures: ['shellback', 'grub'] },
       { card: 'gallery', creatures: ['spitter', 'grub'] },
     ],
+    headliner: 'spitter',
+    showcase: ['spitter', 'spitter', 'spitter', 'grub', 'grub'],
     slots: 9,
     boss: 'matriarch',
   },

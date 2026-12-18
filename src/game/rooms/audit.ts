@@ -1,7 +1,7 @@
 import { PERKS } from '../weapons/perks.ts'
 import { isAlive, shrivelled } from '../enemies/fsm.ts'
 import { cellOf, pathsFor } from '../enemies/paths.ts'
-import { NO_CRATES, PLAYER_RADIUS, circleFits } from '../engine/collision.ts'
+import { PLAYER_RADIUS, strips } from '../engine/collision.ts'
 import { mulberry32 } from '../engine/math.ts'
 import type { Action } from '../engine/input.ts'
 import { arm, play } from '../sim/run.ts'
@@ -114,14 +114,20 @@ export function audit(who: PlayerName | 'mash', seed: number, seconds: number): 
   let idle = 0
   const onTick = () => {
     for (const e of world.roomEvents) if (e.kind === 'lock') result.opened++
-    // A body pushed against a plain wall corner can overlap it by a hair, as it can on any floor;
-    // only an overlap beside a hallway is the bars' or the door's doing.
+    // Only the hallway's own door and bars count: a body brushing a plain wall corner beside the
+    // doorway can overlap it by a hair, as on any floor, and that is the collision's slack.
     const { x, z } = world.player
-    const besideHall = world.level.cells.some(
-      (c) => c.hall && Math.abs(c.x + 0.5 - x) < 1.5 && Math.abs(c.z + 0.5 - z) < 1.5,
+    const reach = PLAYER_RADIUS - 0.005
+    const touching = world.level.cells.some(
+      (c) =>
+        c.hall &&
+        strips(c).some(([x0, z0, x1, z1]) => {
+          const dx = x - Math.min(Math.max(x, c.x + x0), c.x + x1)
+          const dz = z - Math.min(Math.max(z, c.z + z0), c.z + z1)
+          return dx * dx + dz * dz < reach * reach
+        }),
     )
-    if (besideHall && !circleFits(world.level, x, z, PLAYER_RADIUS - 0.005, NO_CRATES))
-      result.overlapped++
+    if (touching) result.overlapped++
     for (const c of world.level.cells) {
       const i = c.hall ? rooms.doorAt[c.z * world.level.width + c.x] : -1
       if (i < 0 || c.leafShut || c.gateShut) continue

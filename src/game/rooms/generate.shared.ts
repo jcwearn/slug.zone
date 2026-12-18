@@ -5,6 +5,7 @@ import { ENEMIES } from '../enemies/definitions.ts'
 import { GUARD_REACH } from './cards.ts'
 import { generateLevel, WAVE_FROM } from './generate.ts'
 import type { FloorPlan, RoomPlan } from '../world/types.ts'
+import { mixOf } from './mix.ts'
 
 /**
  * A generated level over a thousand seeds: the "done when" of the rooms plan
@@ -220,6 +221,35 @@ export function describeGenerated(index: number): void {
 
     it("is drawn in under the plan's budget, a floor at a time", () => {
       expect(meanMs).toBeLessThan(GENERATE_MS)
+    })
+
+    it('makes its headliner the most common creature after Grubs, in a third of the rooms or more', () => {
+      // Plan SLZ-101 part level-headliners: seeds 1 to 200, rooms on the way.
+      const mix = mixOf(index, 1, 200)
+      const rivals = Object.keys(mix.creatures).filter((t) => t !== look.headliner && t !== 'grub')
+      for (const rival of rivals) {
+        expect(mix.creatures[look.headliner], `${look.headliner} against ${rival}`).toBeGreaterThan(
+          mix.creatures[rival],
+        )
+      }
+      expect(mix.roomsWith[look.headliner] / mix.rooms).toBeGreaterThanOrEqual(1 / 3)
+    })
+
+    it('builds one showcase room on the way round the headliner, and never in the clutch room', () => {
+      for (const { seed, plan } of floors) {
+        const holds = (room: RoomPlan) => {
+          const types = [...room.first.map((c) => c.type), ...room.second]
+          return look.showcase.every(
+            (t) =>
+              types.filter((x) => x === t).length >= look.showcase.filter((x) => x === t).length,
+          )
+        }
+        const showcases = plan.rooms.filter(
+          (r) =>
+            r.onPath && r.role === 'fight' && !r.first.some((c) => c.type === 'clutch') && holds(r),
+        )
+        expect(showcases.length, `seed ${seed}`).toBeGreaterThanOrEqual(1)
+      }
     })
 
     it('ends the way the level is meant to', () => {
