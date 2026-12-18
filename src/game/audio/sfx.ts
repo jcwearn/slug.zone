@@ -1073,7 +1073,7 @@ export function setSawMotor(state: { revs: number; load: number } | null): void 
   gain.gain.setTargetAtTime((1.6 + state.revs * 1.4 + state.load * 0.5) * MOTOR_LEVEL, now, 0.05)
 }
 
-/** A perk has just done something: two soft high notes, under everything else. */
+/** A perk has just been taken: two soft high notes, under everything else. */
 export function playPerk(): void {
   const a = audio()
   if (!a) return

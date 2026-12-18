@@ -156,13 +156,13 @@ export function landBlocks(
   )
   for (const outcome of blocks.step(level, dt, targets)) {
     const { contact, piece } = outcome
-    // A block that lands with something in its blast goes off; only one with nothing near waits.
+    // A block that lands with something in its own blast goes off, a clutch included, which no
+    // mine would ever wait for; only one with nothing near waits.
     const lands = { x: contact.x / s, z: contact.z / s }
+    const blastRadius = piece ? PIECE_RADIUS : weapon.lob!.radius
     const reached = targets.some(
       ({ target }) =>
-        !target.def.rooted &&
-        Math.hypot(target.x - lands.x, target.z - lands.z) - target.def.radius <=
-          weapon.lob!.radius &&
+        Math.hypot(target.x - lands.x, target.z - lands.z) - target.def.radius <= blastRadius &&
         hasLineOfSight(level, lands.x, lands.z, target.x, target.z),
     )
     if (weapon.mods.mine > 0 && outcome.kind === 'splash' && outcome.floor && !reached) {

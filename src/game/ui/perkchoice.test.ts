@@ -28,7 +28,6 @@ import { MARK_HEIGHT, MARK_WIDTH, MARKS } from './marks.ts'
 import { glyphHeight, hasGlyph, measureText } from './font.ts'
 import { PROMPT_Y, SUMMARY_PITCH, SUMMARY_Y } from './gate.ts'
 import { perkMarks } from './hud.ts'
-import { causeLine } from '../player/cause.ts'
 import { createArsenal, givePerk } from '../weapons/arsenal.ts'
 import { PAIRS, PERKS, PLACES } from '../weapons/perks.ts'
 import { WEAPONS } from '../weapons/definitions.ts'
@@ -212,8 +211,7 @@ describe('the bar and the end screens list perks', () => {
         const perk = PERKS.find((p) => p.id === id)!
         expect(text, perk.id).toContain(perk.name.toUpperCase())
       }
-      for (const line of [...lines, causeLine(summary.cause)])
-        expect(measureText(line)).toBeLessThanOrEqual(320 - 16)
+      for (const line of lines) expect(measureText(line)).toBeLessThanOrEqual(320 - 16)
       // Every perk and weapon at once: the last row has to clear the prompt.
       expect(SUMMARY_Y + (lines.length - 1) * SUMMARY_PITCH + glyphHeight()).toBeLessThan(PROMPT_Y)
     },

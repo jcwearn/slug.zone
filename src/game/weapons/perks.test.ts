@@ -32,6 +32,7 @@ import {
 } from './perks.ts'
 import { brineEnemy } from '../enemies/enemy.ts'
 import { spreadFire } from './perkfx.ts'
+import { landBlocks } from './blast.ts'
 import { MARKS } from '../ui/marks.ts'
 import { cordPull, landReturned, pullCord, turnSpit } from './melee.ts'
 import { grainHit } from './grain.ts'
@@ -740,24 +741,63 @@ describe('Salt Lick perks', () => {
     expect(mined.mines, 'and it is used up').toBe(0)
   })
 
-  it('Salt mine: a block that lands with a creature inside its blast goes off at once', () => {
-    const throwFrom = (creature: Enemy | null) => {
-      const world = armed('saltlick', ['saltmine'], creature ? [creature] : [])
-      world.player.pitch = -0.35
-      shoot(world, { autoAim: false })
-      run(world, 1.5)
-      return world
+  it.each(['brute', 'clutch'])(
+    'Salt mine: a block that lands with a %s inside its blast goes off at once',
+    (kind) => {
+      const throwFrom = (creature: Enemy | null) => {
+        const world = armed('saltlick', ['saltmine'], creature ? [creature] : [])
+        world.player.pitch = -0.35
+        shoot(world, { autoAim: false })
+        run(world, 1.5)
+        return world
+      }
+      const empty = throwFrom(null)
+      const lay = empty.blocks.mines[0]
+      expect(lay, 'with nothing near it lies waiting').toBeDefined()
+      const cell = empty.level.cellSize
+      // Past the mine's own 0.7 cells but well inside the block's 2.5 cell blast. A clutch is
+      // rooted and no mine waits for one, so it is blown up where it stands or not at all.
+      const near = spawnEnemy(kind, lay.x / cell + 2.2, lay.z / cell)
+      near.mind.asleep = true
+      const world = throwFrom(near)
+      expect(world.blocks.mines, 'it did not wait').toHaveLength(0)
+      const full = kind === 'clutch' ? NESTS.clutch.hp : ENEMIES.brute.hp
+      expect(near.mind.hp, `the ${kind} beside it was blown up`).toBeLessThan(full)
+    },
+  )
+
+  it('Salt mine: a crumbled piece measures itself against its own small blast, not the block’s', () => {
+    const lands = (creatureAt: { x: number; z: number } | null) => {
+      const creature = creatureAt ? spawnEnemy('grub', creatureAt.x, creatureAt.z) : null
+      if (creature) creature.mind.asleep = true
+      const world = armed('saltlick', ['saltmine', 'crumble'], creature ? [creature] : [])
+      const weapon = weaponOf(world.arsenal, 'saltlick')
+      const cell = world.level.cellSize
+      world.blocks.crumble(weapon, { x: 10.5 * cell, y: 0.3, z: 8.5 * cell }, 4, mulberry32(3))
+      for (let i = 0; i < 120; i++) {
+        landBlocks(
+          world.blocks,
+          weapon,
+          world.level,
+          STEP,
+          world.enemies,
+          { x: world.player.x, z: world.player.z, radius: 0.3 },
+          mulberry32(i),
+        )
+      }
+      return { world, creature, pieces: world.blocks.mines.filter((m) => m.piece) }
     }
-    const empty = throwFrom(null)
-    const lay = empty.blocks.mines[0]
-    expect(lay, 'with nothing near it lies waiting').toBeDefined()
-    const cell = empty.level.cellSize
-    // Past the mine's own 0.7 cells but well inside the block's 2.5 cell blast.
-    const near = spawnEnemy('brute', lay.x / cell + 2.2, lay.z / cell)
-    near.mind.asleep = true
-    const world = throwFrom(near)
-    expect(world.blocks.mines, 'it did not wait').toHaveLength(0)
-    expect(near.mind.hp, 'the Brute beside it was blown up').toBeLessThan(ENEMIES.brute.hp)
+    const bare = lands(null)
+    expect(bare.pieces.length, 'with nothing near, pieces lie waiting').toBeGreaterThan(0)
+    const cell = bare.world.level.cellSize
+    const at = { x: bare.pieces[0].x / cell, z: bare.pieces[0].z / cell }
+    // 1.8 cells off: past a piece's 1.1 cell blast though inside the whole block's 2.5.
+    const beside = lands({ x: at.x + 1.8, z: at.z })
+    const waiting = beside.pieces.some(
+      (m) => Math.hypot(m.x / cell - at.x, m.z / cell - at.z) < 0.01,
+    )
+    expect(waiting, 'the piece that would hurt nothing waited').toBe(true)
+    expect(beside.creature!.mind.hp).toBe(ENEMIES.grub.hp)
   })
 
   it('Salt mine: no more than nine wait at once, and one nobody comes to goes in the end', () => {
