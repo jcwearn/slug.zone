@@ -68,7 +68,7 @@ export function audio(at?: Placement | null): (Sink & { ac: AudioContext }) | nu
   return at ? { ...placedSink(sink, at), ac: ctx } : sink
 }
 
-function noiseSource(ac: AudioContext): AudioBufferSourceNode | null {
+function noiseSource(ac: BaseAudioContext): AudioBufferSourceNode | null {
   if (!noiseBuffer) return null
   const src = ac.createBufferSource()
   src.buffer = noiseBuffer
@@ -759,6 +759,14 @@ export function playPickup(): void {
 }
 
 /**
+ * The door's two levels, 10 dB over what they were (0.11 and 0.05). Stepping into
+ * a room now puts a clang before the grind, and at the old level the grind that
+ * followed was lost under the music and the clang.
+ */
+const DOOR_NOISE = 0.35
+const DOOR_RUMBLE = 0.16
+
+/**
  * A door grinding upward: noise through a lowpass sweeping up, over a slow
  * rumble.
  *
@@ -766,10 +774,11 @@ export function playPickup(): void {
  * sound finishes while the door is still visibly moving and the two stop
  * reading as the same event.
  */
-export function playDoor(seconds = 1.1): void {
+export function playDoor(seconds = 1.1, delay = 0): void {
   const a = audio()
   if (!a) return
-  const { ac, out, now } = a
+  const { ac, out } = a
+  const now = a.now + delay
 
   const src = noiseSource(ac)
   if (!src) return
@@ -781,8 +790,8 @@ export function playDoor(seconds = 1.1): void {
 
   const gain = ac.createGain()
   gain.gain.setValueAtTime(0.0001, now)
-  gain.gain.exponentialRampToValueAtTime(0.11, now + 0.08)
-  gain.gain.setValueAtTime(0.11, now + seconds - 0.15)
+  gain.gain.exponentialRampToValueAtTime(DOOR_NOISE, now + 0.08)
+  gain.gain.setValueAtTime(DOOR_NOISE, now + seconds - 0.15)
   gain.gain.exponentialRampToValueAtTime(0.0001, now + seconds)
 
   // The rumble underneath is what gives it mass. Noise alone reads as a hiss.
@@ -791,7 +800,7 @@ export function playDoor(seconds = 1.1): void {
   rumble.frequency.setValueAtTime(52, now)
   rumble.frequency.linearRampToValueAtTime(38, now + seconds)
   const rumbleGain = ac.createGain()
-  rumbleGain.gain.setValueAtTime(0.05, now)
+  rumbleGain.gain.setValueAtTime(DOOR_RUMBLE, now)
   rumbleGain.gain.exponentialRampToValueAtTime(0.0001, now + seconds)
 
   src.connect(filter).connect(gain).connect(out)
@@ -1071,4 +1080,183 @@ export function setSawMotor(state: { revs: number; load: number } | null): void 
   rattleTone.frequency.setTargetAtTime(2400 + state.revs * 1800, now, 0.06)
   rattle.gain.setTargetAtTime(0.03 + state.revs * 0.08 + state.load * 0.05, now, 0.06)
   gain.gain.setTargetAtTime((1.6 + state.revs * 1.4 + state.load * 0.5) * MOTOR_LEVEL, now, 0.05)
+}
+
+// ------------------------------------------------------- rooms and their gates
+
+/** A struck metal partial: instant attack, exponential ring. */
+function ring(
+  { ac, out, now }: Sink,
+  wave: OscillatorType,
+  hertz: number,
+  at: number,
+  decay: number,
+  peak: number,
+): void {
+  const osc = ac.createOscillator()
+  osc.type = wave
+  osc.frequency.setValueAtTime(hertz, now + at)
+  const g = ac.createGain()
+  g.gain.setValueAtTime(0.0001, now + at)
+  g.gain.exponentialRampToValueAtTime(peak, now + at + 0.002)
+  g.gain.exponentialRampToValueAtTime(0.0001, now + at + decay)
+  osc.connect(g).connect(out)
+  osc.start(now + at)
+  osc.stop(now + at + decay + 0.02)
+}
+
+/** Filtered noise with a swept centre and its own envelope. */
+function hiss(
+  { ac, out, now }: Sink,
+  type: BiquadFilterType,
+  from: number,
+  to: number,
+  q: number,
+  at: number,
+  length: number,
+  peak: number,
+  rise = 0.004,
+): void {
+  const src = noiseSource(ac)
+  if (!src) return
+  const f = ac.createBiquadFilter()
+  f.type = type
+  f.Q.value = q
+  f.frequency.setValueAtTime(from, now + at)
+  f.frequency.exponentialRampToValueAtTime(to, now + at + length)
+  const g = ac.createGain()
+  g.gain.setValueAtTime(0.0001, now + at)
+  g.gain.exponentialRampToValueAtTime(peak, now + at + rise)
+  g.gain.exponentialRampToValueAtTime(0.0001, now + at + length)
+  src.connect(f).connect(g).connect(out)
+  src.start(now + at)
+  src.stop(now + at + length + 0.02)
+}
+
+/** A falling pitch: the body of a thud. */
+function thud(
+  { ac, out, now }: Sink,
+  from: number,
+  to: number,
+  at: number,
+  length: number,
+  peak: number,
+): void {
+  const osc = ac.createOscillator()
+  osc.type = 'sine'
+  osc.frequency.setValueAtTime(from, now + at)
+  osc.frequency.exponentialRampToValueAtTime(to, now + at + length)
+  const g = ac.createGain()
+  g.gain.setValueAtTime(peak, now + at)
+  g.gain.exponentialRampToValueAtTime(0.0001, now + at + length)
+  osc.connect(g).connect(out)
+  osc.start(now + at)
+  osc.stop(now + at + length + 0.02)
+}
+
+/** The sink through a fixed gain, so one number sets how loud a whole sound is. */
+function scaled(sink: Sink, by: number): Sink {
+  const g = sink.ac.createGain()
+  g.gain.value = by
+  g.connect(sink.out)
+  return { ...sink, out: g }
+}
+
+/** Hertz of a note `semis` from A4. */
+const semitones = (semis: number) => 440 * 2 ** (semis / 12)
+
+/**
+ * The room is clear: a fanfare, ta-ta-TAA, the fifth twice and up a fourth to
+ * the home note, in A on every level. `delay` is seconds from now; the game
+ * asks for 0.4 so it lands after the last creature's cry. It is played with the
+ * music dipped (`dipMusic`), which is what keeps its held note from rubbing a
+ * semitone against a chord of a level not in A.
+ *
+ * Target: -23 LUFS momentary maximum, mono, at the default volume.
+ */
+export function playRoomClear(delay = 0.4, at: Sink | null = audio()): void {
+  if (!at) return
+  const sink = scaled({ ...at, now: at.now + delay }, 1.26)
+  const note = (
+    wave: OscillatorType,
+    semis: number,
+    start: number,
+    length: number,
+    peak: number,
+    vib = 0,
+  ) => {
+    const { ac, out, now } = sink
+    const osc = ac.createOscillator()
+    osc.type = wave
+    osc.frequency.setValueAtTime(semitones(semis), now + start)
+    if (vib > 0) {
+      const lfo = ac.createOscillator()
+      lfo.frequency.value = 5.5
+      const depth = ac.createGain()
+      depth.gain.setValueAtTime(0, now + start + 0.12)
+      depth.gain.linearRampToValueAtTime(semitones(semis) * vib, now + start + 0.3)
+      lfo.connect(depth).connect(osc.frequency)
+      lfo.start(now + start)
+      lfo.stop(now + start + length + 0.05)
+    }
+    const g = ac.createGain()
+    g.gain.setValueAtTime(0.0001, now + start)
+    g.gain.exponentialRampToValueAtTime(peak, now + start + 0.006)
+    g.gain.setValueAtTime(peak, now + start + Math.max(0.007, length * 0.55))
+    g.gain.exponentialRampToValueAtTime(0.0001, now + start + length)
+    osc.connect(g).connect(out)
+    osc.start(now + start)
+    osc.stop(now + start + length + 0.02)
+  }
+  // Semitones from A4, so 12 is the home note an octave up.
+  note('square', 7, 0, 0.085, 0.085)
+  note('square', 7, 0.12, 0.085, 0.085)
+  note('square', 12, 0.24, 0.6, 0.095, 0.012)
+  note('triangle', 0, 0.24, 0.6, 0.16)
+  note('triangle', -5, 0, 0.2, 0.12)
+}
+
+/**
+ * The bars falling: a chain running out, faster as it goes, and a heavy grille
+ * landing at `GATE_TIME` (0.25 s), when the door starts to move. Centred. Most
+ * of its weight is low, so it merges with the door's grind if the two overlap:
+ * the grind is started at the landing rather than with the press.
+ *
+ * Target: -28.5 LUFS momentary maximum, mono, at the default volume.
+ */
+export function playGateDrop(at: Sink | null = audio()): void {
+  if (!at) return
+  const land = 0.25
+  const sink = scaled(at, 1.16)
+  for (let i = 0; i < 6; i++) {
+    const t = land * (1 - 0.8 ** (i + 1)) * 1.2
+    ring(sink, 'square', 1300 - i * 60, t, 0.02, 0.05)
+    hiss(sink, 'bandpass', 2600, 2400, 4, t, 0.03, 0.12, 0.001)
+  }
+  const f = 210
+  ring(sink, 'triangle', f, land, 0.6, 0.16)
+  ring(sink, 'sine', f * 2.76, land, 0.42, 0.1)
+  ring(sink, 'sine', f * 5.4, land, 0.25, 0.06)
+  hiss(sink, 'lowpass', 900, 200, 1, land, 0.16, 0.45, 0.002)
+  thud(sink, 95, 38, land, 0.2, 0.6)
+}
+
+/**
+ * The bars rising: a chain hauled up link by link, seated with a deep clunk at
+ * `OPEN_TIME` (1.1 s). Centred.
+ *
+ * Target: -28 LUFS momentary maximum, mono, at the default volume.
+ */
+export function playGateLift(at: Sink | null = audio()): void {
+  if (!at) return
+  const top = 1.1
+  const sink = scaled(at, 1.9)
+  for (let i = 0; i < 7; i++) {
+    const t = 0.03 + i * 0.15
+    ring(sink, 'triangle', 380 + (i % 2) * 40, t, 0.09, 0.1)
+    hiss(sink, 'bandpass', 1900, 1700, 5, t, 0.05, 0.12, 0.001)
+  }
+  hiss(sink, 'bandpass', 1500, 1900, 9, 0, top, 0.03, 0.25)
+  ring(sink, 'triangle', 210 * 1.3, top, 0.35, 0.12)
+  thud(sink, 110, 50, top, 0.14, 0.45)
 }

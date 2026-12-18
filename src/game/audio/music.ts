@@ -239,6 +239,20 @@ export function duckMusic(paused: boolean): void {
   band?.setLevel(musicGain(volume, ducked))
 }
 
+/**
+ * Make room for a short sound over the music: quieter from `after` seconds on,
+ * back to its level over `back` more. Never throws: a clear that cannot dip the
+ * music is still a clear.
+ */
+export function dipMusic(share: number, after: number, hold: number, back: number): void {
+  try {
+    if (ducked) return
+    band?.dip(share, after, hold, back)
+  } catch (error) {
+    console.error('music dip failed; continuing', error)
+  }
+}
+
 /** The gain the mixer is actually at, or null while the synths do not exist. */
 export const musicLevelNow = (): number | null => band?.level() ?? null
 

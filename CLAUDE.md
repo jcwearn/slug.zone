@@ -488,6 +488,19 @@ ignore hidden walls unless `world.findsSecrets` (`playEpisode`'s `finds`, `--fin
 on `runs.mjs`): the difficulty bands hold both a player who never looks and one who
 opens every wall.
 
+**A room's sounds are three, chosen by `roomSounds` in `audio/roomsounds.ts`.** It is pure (events and
+whether a door was pressed or the way out opened this tick in, sounds and their delays out) and `playRoomSounds`
+in main.ts plays them. Stepping in plays `playGateDrop`, landing at `GATE_TIME`, and the door's grind starts
+THEN, not with the press: the drop is mostly low and merges with the grind if they overlap. The refused-door
+blips (`playLocked`) stay for a refused door and the seal. A clear plays `playGateLift`, seated at `OPEN_TIME`,
+and `playRoomClear` 0.4 s later so the tune misses the last death cry, and no grind, because the door of a cleared
+room stays up. When the way out opens in the same tick only the tune and the seal's grind play; opened alone it
+keeps the secret's arpeggio. The tune is the fanfare in A on every level, so `dipMusic` takes the music to 30%
+from 0.35 s to 1.35 s after the clear (0.5 s back): without the dip its held note rubs a semitone against some
+levels' chords. `dipMusic` never throws and does nothing while paused. `playDoor` is 10 dB louder than it was
+(0.35 and 0.16) for every door. Loudness, LUFS momentary maximum, mono, default volume, rendered offline: tune -23,
+drop -28.5, lift -28, door -34; a change to a sound is re-measured against those.
+
 **One creature update, in `enemies/creatures.ts`.** `updateCreatures` is the
 tick for deaths, thinking, moving, calls, strikes and separation, and main.ts,
 the bot and the duels all call it. It returns events; sounds and particles are

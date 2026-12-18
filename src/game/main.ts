@@ -166,6 +166,9 @@ import {
   playPickup,
   playDoor,
   playLocked,
+  playGateDrop,
+  playGateLift,
+  playRoomClear,
   playSecret,
   playTrade,
   playExit,
@@ -177,6 +180,7 @@ import {
 import {
   calmMusic,
   duckMusic,
+  dipMusic,
   isMusicOn,
   musicLevelNow,
   musicVolume,
@@ -190,6 +194,7 @@ import { trackFor } from './audio/cue.ts'
 import { threatNear } from './audio/fight.ts'
 import { exposePlaytest, playtestRequest } from './playtest.ts'
 import { DeathSounds } from './audio/deathsounds.ts'
+import { DIP, roomSounds, type RoomMoment } from './audio/roomsounds.ts'
 import { nearest, place, type Placement } from './audio/placement.ts'
 import { DeathStage } from './enemies/deaths.ts'
 import { Kills } from './enemies/deathlook.ts'
@@ -604,12 +609,25 @@ function workCrate(dt: number): void {
   }
 }
 
+/** Play what `roomSounds` asks for. The clear's dip starts with the sound it makes room for. */
+function playRoomSounds(events: RoomEvent[], moment: RoomMoment): void {
+  for (const sound of roomSounds(events, moment)) {
+    if (sound.kind === 'drop') playGateDrop()
+    else if (sound.kind === 'lift') playGateLift()
+    else if (sound.kind === 'grind') playDoor(undefined, sound.after)
+    else if (sound.kind === 'secret') playSecret()
+    else {
+      playRoomClear(sound.after)
+      dipMusic(DIP.share, DIP.after, DIP.hold, DIP.back)
+    }
+  }
+}
+
 /** Rooms report what happened; the sounds, bubbles, newcomers and chest pictures are drawn here. */
 function handleRooms(events: RoomEvent[]): void {
   for (const event of events) {
     if (event.kind === 'lock') {
       say('THE GATES DROP', 'locked')
-      playLocked()
     } else if (event.kind === 'bubble') {
       playSquelch(rng(), true)
       tracers.emitImpact(event.x * world.s, world.space.eyeY(0.3), event.z * world.s, 0, 0, rng)
@@ -617,7 +635,6 @@ function handleRooms(events: RoomEvent[]): void {
       addCreature(world, view.scene, event.enemy)
     } else if (event.kind === 'clear') {
       say('ROOM CLEAR', 'good')
-      playDoor()
     } else {
       for (const item of event.items) item.riseFrom = itemClock
       syncPickupViews(world, view.scene)
@@ -1518,8 +1535,9 @@ new Loop({
         playDoor()
         reveal.burst(world.level, target!, player, tracers, rng)
       } else if (result.outcome === 'opened') {
-        if (room === 'enter') handleRooms(enterRoom(world.rooms!, roomsContext(), target!))
-        playDoor()
+        const events = room === 'enter' ? enterRoom(world.rooms!, roomsContext(), target!) : []
+        handleRooms(events)
+        playRoomSounds(events, { pressed: true })
       } else if (result.outcome === 'gated') {
         // The line under the crosshair already says it for a door; only a
         // hidden wall, which has no hint, needs the notice.
@@ -1647,17 +1665,15 @@ new Loop({
     for (const [type, enemy] of calls) playCall(type, heard(enemy))
     for (const [tell, enemy] of tells) playTell(tell, heard(enemy))
 
-    if (world.rooms) handleRooms(tickRooms(world.rooms, roomsContext(), dt))
+    const roomEvents = world.rooms ? tickRooms(world.rooms, roomsContext(), dt) : []
+    handleRooms(roomEvents)
     const roster = world.live.map((l) => l.enemy)
-    if (
+    const wayOut =
       !sealHolds(world.level, roster, world.ambushes) &&
       (!world.rooms || exitCleared(world.rooms)) &&
       unseal(world.doors)
-    ) {
-      say('THE WAY OUT IS OPEN', 'good')
-      playDoor()
-      playSecret()
-    }
+    if (wayOut) say('THE WAY OUT IS OPEN', 'good')
+    playRoomSounds(roomEvents, { wayOut })
 
     // A wisp every fourth tick off anything still brined, corpses excepted.
     for (const { enemy } of world.live) {

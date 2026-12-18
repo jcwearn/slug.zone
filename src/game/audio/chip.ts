@@ -50,6 +50,11 @@ export interface Band {
   setLevel(gain: number): void
   /** The gain the mixer is at right now. */
   level(): number
+  /**
+   * Lower the level to `share` of itself from `after` seconds on, hold it for `hold`
+   * seconds and bring it back over `back`.
+   */
+  dip(share: number, after: number, hold: number, back: number): void
   /** Resolves once the room reverb has been generated. */
   ready: Promise<unknown>
   /** Put a song on the transport. The caller starts the transport. */
@@ -271,9 +276,24 @@ export function createBand(startLevel: number): Band {
     }
   }
 
+  /** Where the level is meant to rest, which a dip returns to. */
+  let resting = startLevel
   const setLevel = (next: number) => {
+    resting = next
     // A short ramp: a step in gain on a playing signal clicks.
     volume.gain.rampTo(next, 0.05)
+  }
+
+  const dip = (share: number, after: number, hold: number, back: number) => {
+    const g = volume.gain
+    const from = Tone.now() + after
+    // Anchored at the resting level, or the ramp down would start from wherever
+    // the last scheduled value left it.
+    g.cancelAndHoldAtTime(from)
+    g.setValueAtTime(resting, from)
+    g.linearRampToValueAtTime(resting * share, from + 0.05)
+    g.setValueAtTime(resting * share, from + hold)
+    g.linearRampToValueAtTime(resting, from + hold + back)
   }
 
   const switchFor = ({ gain }: Tone.Gain) => {
@@ -293,6 +313,7 @@ export function createBand(startLevel: number): Band {
 
   return {
     setLevel,
+    dip,
     level: () => volume.gain.value,
     ready: room.ready,
     schedule,
