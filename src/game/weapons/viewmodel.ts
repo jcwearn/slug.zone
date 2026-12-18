@@ -53,10 +53,27 @@ export class Viewmodel {
   private recover = 0
   private readonly crank: THREE.Group
 
+  private readonly ambient = new THREE.AmbientLight(0xffffff, 1.4)
+  private readonly key = new THREE.DirectionalLight(0xffffff, 1.8)
+  /** The lamp light under the player the hand has settled to, so a step into a pool is not a cut. */
+  private seen: [number, number, number] = [0.5, 0.5, 0.5]
+
+  /**
+   * The hand stands in the light of the floor under the player: `lamps` is what the baked grid
+   * holds there, per channel. Picture only; it eases over about a tenth of a second.
+   */
+  lightFrom(lamps: readonly [number, number, number]): void {
+    const [r, g, b] = lamps.map((c, i) => (this.seen[i] += (c - this.seen[i]) * 0.12))
+    const lift = (c: number) => 0.5 + 0.55 * Math.min(1.25, c)
+    this.key.color.setRGB(lift(r), lift(g), lift(b))
+    const warm = (c: number) => 0.62 + 0.3 * Math.min(1, c)
+    this.ambient.color.setRGB(warm(r), warm(g), warm(b))
+  }
+
   constructor() {
     this.camera.position.set(0, 0, 0)
-    this.scene.add(new THREE.AmbientLight(0xffffff, 1.4))
-    const key = new THREE.DirectionalLight(0xffffff, 1.8)
+    this.scene.add(this.ambient)
+    const key = this.key
     key.position.set(-0.5, 1, 1)
     this.scene.add(key)
 

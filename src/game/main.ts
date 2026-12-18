@@ -32,6 +32,8 @@ import {
 } from './rooms/rooms.ts'
 import { barFill, newHold, stepHold } from './rooms/crateuse.ts'
 import { lightWorld } from './world/lighting.ts'
+import { lampLightAt } from './world/lightgrid.ts'
+import { moodOf } from './world/mood.ts'
 import { LEVELS, levelIndex } from './world/levels/index.ts'
 import type { Look } from './world/levels/looks.ts'
 import { carryInto, onward, outroFor, type Onward } from './campaign.ts'
@@ -261,7 +263,12 @@ applyLevelStyling()
  * possible moment, a click on the tally screen.
  */
 function applyLevelStyling(): void {
-  ;(view.scene.fog as THREE.FogExp2).density = world.level.fog
+  const mood = moodOf(world.level.id)
+  const fog = view.scene.fog as THREE.FogExp2
+  fog.density = world.level.fog
+  fog.color.setHex(mood.fog)
+  ;(view.scene.background as THREE.Color).setHex(mood.fog)
+  lantern.color.setHex(mood.lantern)
 }
 
 const player = createPlayer(world.level)
@@ -1780,6 +1787,9 @@ new Loop({
     }
     lantern.position.copy(view.camera.position)
     world.slime.sync(view.renderer)
+    // The texture was built from a Uint8Array, so that is what it holds.
+    const baked = world.light.image as { data: Uint8Array; width: number }
+    viewmodel.lightFrom(lampLightAt(baked.data, baked.width, player.x, player.z))
     view.render(viewmodel, screen)
     if (pendingLoad) loadDrawn = true
     // In the same task as the draw, which is what a screenshot needs.

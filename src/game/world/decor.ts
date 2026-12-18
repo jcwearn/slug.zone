@@ -1,8 +1,10 @@
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { RAMPS } from '../data/palette.ts'
 import { mulberry32 } from '../engine/math.ts'
 import { cellAt, type Level } from './level.ts'
 import { lightMaterial } from './lighting.ts'
+import { moodOf } from './mood.ts'
 import { FOUR_WAYS, placeSeed, type Lamp } from './lightgrid.ts'
 
 /**
@@ -139,12 +141,40 @@ export function drumPosition(
   }
 }
 
+/**
+ * How far below the ceiling a lamp fitting hangs, in world units. The tallest creature, the
+ * Matriarch, STANDS 0.92 of the room's height, so a fitting stays within 0.08 of it. Her body
+ * stretches taller than that in most poses (walking, roaring, winding up), so she can still meet a
+ * fitting she passes under, as she already meets the ceiling itself.
+ */
+export const FITTING_DEPTH = 0.3
+
+/** The three parts of a ceiling fitting in a room `h` tall, centred under its lamp. */
+export function fittingGeometries(
+  h: number,
+): Record<'plate' | 'bulb' | 'cage', THREE.BufferGeometry> {
+  const bars = [-0.27, 0.27].flatMap((x) =>
+    [-0.27, 0.27].map((z) => new THREE.BoxGeometry(0.05, 0.24, 0.05).translate(x, h - 0.18, z)),
+  )
+  return {
+    plate: new THREE.BoxGeometry(0.9, 0.06, 0.9).translate(0, h - 0.03, 0),
+    bulb: new THREE.BoxGeometry(0.46, 0.16, 0.46).translate(0, h - 0.14, 0),
+    cage: mergeGeometries(
+      [...bars, new THREE.BoxGeometry(0.62, 0.03, 0.62).translate(0, h - FITTING_DEPTH + 0.015, 0)],
+      false,
+    ),
+  }
+}
+
 export interface DecorMeshes {
   group: THREE.Group
   dispose(): void
 }
 
-export function buildDecor(level: Level, lamps: readonly Lamp[]): DecorMeshes {
+export function buildDecor(level: Level, every: readonly Lamp[]): DecorMeshes {
+  // Wall lamps and ceiling lamps are hung differently, and only the wall's take part in the dressing.
+  const lamps = every.filter((l) => !l.overhead)
+  const overhead = every.filter((l) => l.overhead)
   const s = level.cellSize
   const h = level.wallHeight
   const decor = placeDecor(level, lamps)
@@ -156,7 +186,7 @@ export function buildDecor(level: Level, lamps: readonly Lamp[]): DecorMeshes {
   const darkSteel = lit(RAMPS.steel[1])
   const pipe = lit(RAMPS.rust[3])
   // Basic, so a lamp is the brightest thing on its wall whatever the light does.
-  const bulb = new THREE.MeshBasicMaterial({ color: RAMPS.lamp[6] })
+  const bulb = new THREE.MeshBasicMaterial({ color: moodOf(level.id).bulb })
   disposables.push(steel, darkSteel, pipe, bulb)
 
   const dummy = new THREE.Object3D()
@@ -201,6 +231,13 @@ export function buildDecor(level: Level, lamps: readonly Lamp[]): DecorMeshes {
       lampAt(0.25, lampY),
     )
   }
+
+  // A ceiling fitting is three merged parts, so every lamp of a level costs three draws in all.
+  const hung = overhead.map((l) => ({ x: l.x * s, y: 0, z: l.z * s, yaw: 0 }))
+  const fitting = fittingGeometries(h)
+  scatter(fitting.plate, steel, hung)
+  scatter(fitting.bulb, bulb, hung)
+  scatter(fitting.cage, darkSteel, hung)
 
   const pipePlaces = decor.pipes.map((p) => onFace(p.x, p.z, p.dx, p.dz, 0.26, h * PIPE_Y))
   scatter(new THREE.CylinderGeometry(0.14, 0.14, s, 7).rotateZ(Math.PI / 2), pipe, pipePlaces)
