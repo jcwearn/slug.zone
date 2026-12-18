@@ -54,6 +54,9 @@ export function solidAt(level: Level, x: number, z: number): boolean {
 /** Keeps a resting body a hair off the surface it stopped against. */
 const EPSILON = 1e-6
 
+/** Crates to pass through: the player's, since crates stop only creatures. */
+export const NO_CRATES: readonly Disc[] = []
+
 /**
  * Resolve movement one axis at a time.
  *
@@ -61,6 +64,10 @@ const EPSILON = 1e-6
  * and the blocked axis is cancelled while the other survives, so you slide
  * along instead of stopping dead. Resolving both together would need the
  * contact normal and would stick on corners.
+ *
+ * Then the level's crates, which are round: see `offCrates`. An axis a crate
+ * shortened reports a hit as a wall would, so a charge that runs into one ends
+ * there and a body thrown into one is slammed.
  */
 export function moveWithCollision(
   level: Level,
@@ -69,6 +76,7 @@ export function moveWithCollision(
   dx: number,
   dz: number,
   radius = PLAYER_RADIUS,
+  crates: readonly Disc[] = level.crates,
 ): { x: number; z: number; hitX: boolean; hitZ: boolean } {
   const afterX = sweepAxis(level, x, z, dx, radius, 'x')
   const afterZ = sweepAxis(level, afterX.value, z, dz, radius, 'z')
@@ -79,16 +87,64 @@ export function moveWithCollision(
   // Belt and braces for the diagonal corner case: each axis is exact on its
   // own, but a body can clear both faces and still clip the corner point
   // between them.
-  if (!circleFits(level, nx, nz, radius)) {
-    if (circleFits(level, nx, z, radius)) nz = z
-    else if (circleFits(level, x, nz, radius)) nx = x
+  if (!circleFits(level, nx, nz, radius, NO_CRATES)) {
+    if (circleFits(level, nx, z, radius, NO_CRATES)) nz = z
+    else if (circleFits(level, x, nz, radius, NO_CRATES)) nx = x
     else {
       nx = x
       nz = z
     }
   }
 
-  return { x: nx, z: nz, hitX: afterX.blocked, hitZ: afterZ.blocked }
+  const clear = offCrates(level, x, z, nx, nz, radius, crates)
+  return {
+    x: clear.x,
+    z: clear.z,
+    hitX: afterX.blocked || Math.abs(clear.x - nx) > EPSILON,
+    hitZ: afterZ.blocked || Math.abs(clear.z - nz) > EPSILON,
+  }
+}
+
+/**
+ * Where a body that walls let move from (fromX, fromZ) to (toX, toZ) ends up
+ * against the crates. One that would end inside a crate is put on its edge,
+ * out along the line from the crate's middle: what of the step went round the
+ * crate is kept, so a body walking into one at a slant slides round it, and
+ * only one walking at its middle stops dead. A body that already stood inside
+ * one, put there by something that does not ask, comes out the same way. If
+ * that edge is in a wall or another crate, the body stays where it was.
+ */
+function offCrates(
+  level: Level,
+  fromX: number,
+  fromZ: number,
+  toX: number,
+  toZ: number,
+  radius: number,
+  crates: readonly Disc[],
+): { x: number; z: number } {
+  let x = toX
+  let z = toZ
+  let moved = false
+  for (const crate of crates) {
+    const reach = radius + crate.radius
+    let dx = x - crate.x
+    let dz = z - crate.z
+    let distance = Math.hypot(dx, dz)
+    if (distance >= reach) continue
+    if (distance < 1e-9) {
+      // Onto its very middle: out the way it came in.
+      dx = fromX - crate.x
+      dz = fromZ - crate.z
+      distance = Math.hypot(dx, dz)
+      if (distance < 1e-9) [dx, dz, distance] = [1, 0, 1]
+    }
+    x = crate.x + (dx / distance) * (reach + EPSILON)
+    z = crate.z + (dz / distance) * (reach + EPSILON)
+    moved = true
+  }
+  if (moved && !circleFits(level, x, z, radius, crates)) return { x: fromX, z: fromZ }
+  return { x, z }
 }
 
 /**
@@ -175,13 +231,20 @@ function sweepAxis(
 }
 
 /**
- * Whether a circle at (x,z) overlaps any solid cell.
+ * Whether a circle at (x,z) overlaps any solid cell, or any of `crates`.
  *
  * Tests the cells the bounding box touches rather than just the centre cell:
  * a radius-0.28 circle straddles a cell boundary most of the time, and
  * checking only the centre lets a body's edge sink into a wall.
  */
-export function circleFits(level: Level, x: number, z: number, radius = PLAYER_RADIUS): boolean {
+export function circleFits(
+  level: Level,
+  x: number,
+  z: number,
+  radius = PLAYER_RADIUS,
+  crates: readonly Disc[] = level.crates,
+): boolean {
+  if (overlapsDisc(x, z, radius, crates)) return false
   const minX = Math.floor(x - radius)
   const maxX = Math.floor(x + radius)
   const minZ = Math.floor(z - radius)
@@ -350,7 +413,7 @@ export function hasLineOfSight(
 /** Clearance left between bodies after a push, so they end up properly apart. */
 const SEPARATION_MARGIN = 1e-3
 
-/** A circular obstacle in the horizontal plane: a creature, or the player. */
+/** A circular obstacle in the horizontal plane: a creature, the player, or a crate. */
 export interface Disc {
   x: number
   z: number

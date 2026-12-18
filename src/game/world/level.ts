@@ -1,4 +1,6 @@
 import { NESTS } from '../enemies/definitions.ts'
+import type { Disc } from '../engine/collision.ts'
+import { cratesOf } from './crates.ts'
 import type { AmbushSpec, CellSpec, EntitySpec, FloorPlan, LevelSource } from './types.ts'
 
 export interface Cell extends CellSpec {
@@ -56,6 +58,8 @@ export interface Level {
   par: number
   /** The rooms of a generated level, or null for a hand-built one. */
   plan: FloorPlan | null
+  /** The floor each of the plan's crates stands on, in cells: creatures cannot walk through it. */
+  crates: readonly Disc[]
 }
 
 export class LevelParseError extends Error {}
@@ -135,6 +139,7 @@ export function parseLevel(src: LevelSource): Level {
     boss: src.boss ?? null,
     par: src.par,
     plan: src.plan ?? null,
+    crates: cratesOf(src.plan ?? null, src.cellSize),
   }
 
   if (isSolid(level, Math.floor(start.x), Math.floor(start.z))) {

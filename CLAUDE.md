@@ -65,6 +65,23 @@ the dead, or you shove corpses along the floor.
 **Enemies use the same swept collision as the player.** Giving them a simpler
 mover is the usual way they end up embedded in geometry.
 
+**A crate stops creatures and not the player.** `level.crates` is a disc of
+`CRATE_SPAN` round each of the plan's crates (`world/crates.ts`), sized to the
+corner of its lamp cage and its lid opened either way; `world/crates.test.ts`
+measures it against the drawing in `rooms/views.ts`, so a bigger crate fails
+there first. `moveWithCollision` and `circleFits` count crates unless handed
+`NO_CRATES`, so every mover, habit and fit check a creature has keeps out of
+them; the player passes `NO_CRATES` (`controller.ts`, the walk and a throw), and
+shots, globs and blocks never ask. A body that ends a step inside a crate is set
+on its rim and reports the hit as a wall does, so it slides round, a charge into
+one dazes and a body thrown into one is slammed. The maps close each crate's
+cell (`crateCells`), `clearWalk` refuses a straight line a crate is in the way
+of, and `passCrates` turns a heading about to meet one to its edge on the aim's
+side; without that last a creature whose target is beside a crate stops dead
+against it. The generator keeps the eight cells round a crate open, which leaves
+anything up to a Slimebloat room to pass between it and a wall; the Matriarch's
+nest has no crate.
+
 **`public/faces.png` cannot be regenerated from source.** It is the HUD portrait
 sheet: reference art, cropped, downsampled and quantised. `facesheet.test.ts`
 holds four properties, and two of them are opposites — no face may have a hole

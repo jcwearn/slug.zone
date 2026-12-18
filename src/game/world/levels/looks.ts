@@ -138,7 +138,7 @@ export const LOOKS: readonly Look[] = [
     fog: 0.035,
     par: 270_000,
     second: 'metal',
-    budget: 6.5,
+    budget: 6.25,
     kinds: { grub: 5, spitter: 3, slimebloat: 2.5, shellback: 2, brute: 1.2 },
     deck: [
       { card: 'pack', creatures: ['grub', 'grub', 'grub'] },

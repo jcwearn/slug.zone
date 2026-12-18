@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { circleFits, hasLineOfSight, moveWithCollision, raycast } from './collision.ts'
+import { CRATE_SPAN } from '../world/crates.ts'
+import { crateRoom } from '../world/crateroom.fixture.ts'
 import { parseLevel } from '../world/level.ts'
 import type { LevelSource } from '../world/types.ts'
 
@@ -101,6 +103,68 @@ describe('moveWithCollision', () => {
     const r = moveWithCollision(level, 1.5, 1.5, 0, 100, R)
     expect(circleFits(level, r.x, r.z, R)).toBe(true)
     expect(r.z).toBeLessThan(4)
+  })
+})
+
+// Asked for: creatures walked through crates. Every creature moves by `moveWithCollision`, so this
+// is where a crate first stops one.
+describe('moveWithCollision at a crate', () => {
+  // Seven cells square, the crate in the middle one, (4.5, 4.5); a Grub's body.
+  const room = crateRoom(7, 7, { x: 4, z: 4 })
+  const body = 0.3
+  const edge = CRATE_SPAN / room.cellSize + body
+
+  /** Where a body walking `steps` of (dx, dz) from (x, z) ends, and the nearest it came to the crate's middle. */
+  function walk(x: number, z: number, dx: number, dz: number, steps: number) {
+    let nearest = Infinity
+    let hit = false
+    for (let i = 0; i < steps; i++) {
+      const r = moveWithCollision(room, x, z, dx, dz, body)
+      x = r.x
+      z = r.z
+      hit ||= r.hitX || r.hitZ
+      nearest = Math.min(nearest, Math.hypot(x - 4.5, z - 4.5))
+    }
+    return { x, z, nearest, hit }
+  }
+
+  it('stops a body walking straight at it at its edge, and says it was stopped', () => {
+    const end = walk(1.5, 4.5, 0.05, 0, 100)
+    expect(end.x).toBeLessThanOrEqual(4.5 - edge)
+    expect(end.x).toBeGreaterThan(4.5 - edge - 0.01)
+    expect(end.z).toBeCloseTo(4.5, 6)
+    expect(end.hit).toBe(true)
+  })
+
+  it('slides a body that meets it off centre round it, rather than stopping it dead', () => {
+    const end = walk(1.5, 4.2, 0.05, 0, 100)
+    expect(end.nearest).toBeGreaterThanOrEqual(edge - 1e-9)
+    expect(end.x, 'past the crate').toBeGreaterThan(4.5)
+  })
+
+  it('never puts a body inside it, from any position or direction', () => {
+    for (let x = 1.35; x < 7.7; x += 0.13) {
+      for (let z = 1.35; z < 7.7; z += 0.13) {
+        if (Math.hypot(x - 4.5, z - 4.5) < edge) continue
+        for (const [dx, dz] of [
+          [0.4, 0],
+          [-0.4, 0],
+          [0, 0.4],
+          [0, -0.4],
+          [0.4, 0.4],
+          [-0.4, -0.4],
+          [0.4, -0.4],
+          [-0.4, 0.4],
+          [9, 9],
+        ]) {
+          const r = moveWithCollision(room, x, z, dx, dz, body)
+          expect(
+            Math.hypot(r.x - 4.5, r.z - 4.5),
+            `from ${x.toFixed(2)},${z.toFixed(2)} moving ${dx},${dz}`,
+          ).toBeGreaterThanOrEqual(edge - 1e-9)
+        }
+      }
+    }
   })
 })
 
