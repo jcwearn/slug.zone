@@ -752,7 +752,7 @@ light is over `LIT_MIN` or no lamp outside `SECRET_CLEAR` can lift one; the test
 holds under 2% over 40 floors a level. A ceiling lamp gives the level's `ceiling`
 strength from `world/mood.ts`, which is also where each level's lamp, bulb, fog and
 lantern colour live, all palette entries (`mood.test.ts`). Its fitting hangs no
-lower than `FITTING_DEPTH`, above the Matriarch's 0.92 of the room. `bakeLight`
+lower than `FITTING_DEPTH`, above the Matriarch's STANDING 0.92 of the room (her poses stretch her past it). `bakeLight`
 tries only the lamps that reach each cell: trying all of them at every texel is
 what made a floor load several times slower. Three things in `lighting.ts` reach
 more than the lamps: surfaces ease the light they receive towards a ceiling

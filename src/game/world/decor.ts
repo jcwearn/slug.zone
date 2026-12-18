@@ -143,7 +143,9 @@ export function drumPosition(
 
 /**
  * How far below the ceiling a lamp fitting hangs, in world units. The tallest creature, the
- * Matriarch, stands 0.92 of the room's height, so a fitting must stay within 0.08 of it.
+ * Matriarch, STANDS 0.92 of the room's height, so a fitting stays within 0.08 of it. Her body
+ * stretches taller than that in most poses (walking, roaring, winding up), so she can still meet a
+ * fitting she passes under, as on main she already meets the ceiling.
  */
 export const FITTING_DEPTH = 0.3
 
