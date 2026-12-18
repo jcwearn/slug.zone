@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { cellAt, type Level } from './level.ts'
-import { texture } from '../engine/textures.ts'
+import { TANK_FRAMES, texture } from '../engine/textures.ts'
 import { lightMaterial } from './lighting.ts'
 import { textureFor, type Surface } from './themes.ts'
 
@@ -202,6 +202,28 @@ export function buildLevelBuffers(level: Level): Map<string, FaceBatch> {
   return batches
 }
 
+/** How long one frame of a tank's bubbling is held, in milliseconds. */
+export const TANK_FRAME_MS = 180
+
+/**
+ * The brine lights itself and steps through its frames, a few a second. Under reduced motion it
+ * stands on the first. The query is read each frame so a change in the setting takes effect at once.
+ */
+function animateBrine(mesh: THREE.Mesh, mat: THREE.MeshLambertMaterial) {
+  const frames = Array.from({ length: TANK_FRAMES }, (_, f) => texture(`tank${f}`))
+  mat.emissive = new THREE.Color(0xffffff)
+  mat.emissiveMap = frames[0]
+  mat.emissiveIntensity = 0.3
+  // The lamps still reach the glass, but the brine is what carries it.
+  mat.color.setHex(0x9a9a9a)
+  const still =
+    typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null
+  mesh.onBeforeRender = () => {
+    const f = still?.matches ? 0 : Math.floor(performance.now() / TANK_FRAME_MS) % TANK_FRAMES
+    mat.map = mat.emissiveMap = frames[f]
+  }
+}
+
 export function buildLevelMeshes(level: Level): LevelMeshes {
   const batches = buildLevelBuffers(level)
   const group = new THREE.Group()
@@ -215,7 +237,9 @@ export function buildLevelMeshes(level: Level): LevelMeshes {
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(batch.uvs, 2))
     geo.setIndex(batch.indices)
     const mat = lightMaterial(new THREE.MeshLambertMaterial({ map: texture(key) }), 'surface')
-    group.add(new THREE.Mesh(geo, mat))
+    const mesh = new THREE.Mesh(geo, mat)
+    if (key === 'tank0') animateBrine(mesh, mat)
+    group.add(mesh)
     disposables.push(geo, mat)
   }
 

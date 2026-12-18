@@ -5,6 +5,7 @@ import { mulberry32 } from '../engine/math.ts'
 import { cellAt, type Level } from './level.ts'
 import { lightMaterial } from './lighting.ts'
 import { moodOf } from './mood.ts'
+import { fittingAt } from './themes.ts'
 import { FOUR_WAYS, placeSeed, type Lamp } from './lightgrid.ts'
 
 /**
@@ -69,6 +70,8 @@ export function placeDecor(level: Level, lamps: readonly Lamp[]): Decor {
 
       FOUR_WAYS.forEach(([dx, dz], way) => {
         if (!isWall(x + dx, z + dz)) return
+        // A tank or a rack fills its wall and has nothing run across it.
+        if (fittingAt(level.id, cellAt(level, x + dx, z + dz)?.wall)) return
         if (lamps.some((l) => l.cellX === x && l.cellZ === z && l.dx === dx && l.dz === dz)) return
         // Chosen by the stretch of wall rather than by the cell, so a pipe
         // runs for several cells instead of appearing in stubs.
