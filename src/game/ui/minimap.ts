@@ -1,6 +1,4 @@
 import * as THREE from 'three'
-import { RAMPS } from '../data/palette.ts'
-import { bevel, css, fill } from './paint.ts'
 import { isExplored, type Explored } from '../world/explored.ts'
 import type { Level } from '../world/level.ts'
 
@@ -24,7 +22,7 @@ export const MAX_SPAN = 66
 const MARGIN = 4
 /** Clear of the message plate along the top. */
 const TOP = 18
-/** Width of the steel frame around the map. */
+/** Clear canvas round the map, for the outline of its outermost cells. */
 export const FRAME = 3
 
 const UNSEEN = 'rgba(0, 0, 0, 0)'
@@ -37,6 +35,7 @@ const DOOR = '#a8783c'
 /** Gold for what stands between the player and the way out. */
 const OBJECTIVE = '#d0b23a'
 const PLAYER = '#e8e4d8'
+const OUTLINE = '#050804'
 
 export interface MinimapLayout {
   /** Whole screen pixels per grid cell. */
@@ -206,9 +205,15 @@ export class Minimap {
     const ctx = this.ctx
     const s = this.scale
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height)
-    this.drawFrame()
     ctx.save()
     ctx.translate(FRAME, FRAME)
+    // No panel: a one-pixel dark outline round whatever is charted is what lets it read over any wall.
+    // Opaque, because the screen layer blends in linear light and a see-through outline lets a bright wall show as a block.
+    ctx.fillStyle = OUTLINE
+    for (const cell of level.cells) {
+      if (cell.void || !isExplored(explored, cell.x, cell.z)) continue
+      ctx.fillRect(cell.x * s - 1, cell.z * s - 1, s + 2, s + 2)
+    }
 
     for (const cell of level.cells) {
       if (cell.void) continue
@@ -226,25 +231,17 @@ export class Minimap {
       ctx.fillRect(cell.x * s, cell.z * s, s, s)
     }
 
-    ctx.fillStyle = OBJECTIVE
     for (const clutch of clutches) {
       if (!isExplored(explored, Math.floor(clutch.x), Math.floor(clutch.z))) continue
+      ctx.fillStyle = OUTLINE
+      ctx.fillRect(Math.round(clutch.x * s) - 3, Math.round(clutch.z * s) - 3, 6, 6)
+      ctx.fillStyle = OBJECTIVE
       ctx.fillRect(Math.round(clutch.x * s) - 2, Math.round(clutch.z * s) - 2, 4, 4)
     }
 
     this.drawPlayer(x * s, z * s, yaw)
     ctx.restore()
     this.texture.needsUpdate = true
-  }
-
-  /** A steel rim, and a dark backing so unexplored ground reads as part of the map. */
-  private drawFrame(): void {
-    const ctx = this.ctx
-    const outer = { x: 0, y: 0, w: this.canvas.width, h: this.canvas.height }
-    fill(ctx, outer, 'rgba(5, 8, 4, 0.85)')
-    bevel(ctx, outer, css(RAMPS.steel[7]), css(RAMPS.steel[2]))
-    const inner = { x: 1, y: 1, w: outer.w - 2, h: outer.h - 2 }
-    bevel(ctx, inner, css(RAMPS.steel[4]), css(RAMPS.steel[4]))
   }
 
   /**
@@ -261,7 +258,6 @@ export class Minimap {
     const nose = Math.max(3, this.scale * 1.4)
     const tail = nose * 0.55
 
-    ctx.fillStyle = PLAYER
     ctx.beginPath()
     ctx.moveTo(px + fx * nose, pz + fz * nose)
     // The two back corners, taken as the forward vector turned a right angle
@@ -269,6 +265,11 @@ export class Minimap {
     ctx.lineTo(px - fx * tail - fz * tail, pz - fz * tail + fx * tail)
     ctx.lineTo(px - fx * tail + fz * tail, pz - fz * tail - fx * tail)
     ctx.closePath()
+    ctx.lineJoin = 'round'
+    ctx.lineWidth = 2
+    ctx.strokeStyle = OUTLINE
+    ctx.stroke()
+    ctx.fillStyle = PLAYER
     ctx.fill()
   }
 
