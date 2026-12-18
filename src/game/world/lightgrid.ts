@@ -1,7 +1,7 @@
-import { RAMPS } from '../data/palette.ts'
 import { raycast } from '../engine/collision.ts'
 import { mulberry32 } from '../engine/math.ts'
 import { cellAt, type Level } from './level.ts'
+import { moodOf } from './mood.ts'
 
 /**
  * Where the lamps hang and what light each level bakes from them.
@@ -44,6 +44,27 @@ export interface Lamp {
   /** Where its light comes from, in grid units. */
   x: number
   z: number
+  /** Hangs from the ceiling and gives the level's `ceiling` strength, not a wall lamp's. */
+  overhead?: true
+}
+
+/**
+ * The lamp light, before the lamp's colour, that a floor square needs to count as lit. Below it
+ * the floor is a step from black on screen and the square reads as no lamp's.
+ */
+export const LIT_MIN = 0.095
+/**
+ * Where ceiling lamps may not hang: closer than this to the middle of the hidden wall. A wall face
+ * samples the grid up to 1.2 cells from that point, so lamps beyond `LAMP_REACH` plus that give
+ * its clue no light, and it is as faint as ever.
+ */
+const SECRET_CLEAR = LAMP_REACH + 1.2
+
+/** What one lamp gives a point it can see, before its colour. */
+function lampLight(level: Level, lamp: Lamp, x: number, z: number, ceiling: number): number {
+  const distance = Math.hypot(x - lamp.x, z - lamp.z)
+  if (distance > LAMP_REACH || !sees(level, lamp, x, z)) return 0
+  return Math.pow(1 - distance / LAMP_REACH, 1.6) * LAMP_STRENGTH * (lamp.overhead ? ceiling : 1)
 }
 
 /** A stable seed for a place on a level, so set dressing never moves between runs. */
@@ -54,7 +75,7 @@ export function placeSeed(levelId: string, ...parts: number[]): number {
   return h >>> 0
 }
 
-export function placeLamps(level: Level): Lamp[] {
+export function placeWallLamps(level: Level): Lamp[] {
   const lamps: Lamp[] = []
   for (let z = 0; z < level.height; z++) {
     for (let x = 0; x < level.width; x++) {
@@ -89,6 +110,109 @@ export function placeLamps(level: Level): Lamp[] {
     return own
   }
   return lamps
+}
+
+/**
+ * Lamps hung from the ceiling of each room, until every floor square of it has lamp light.
+ *
+ * Wall lamps are a quarter of the wall faces at a spacing, so a third of a floor sits out of every
+ * one's reach. This adds, room by room, the lamp that lifts the most dark squares above `LIT_MIN`,
+ * counting what every lamp so far gives them together. It reads no random stream: the same floor
+ * always hangs the same lamps. Squares near the hidden wall are left to the wall lamps, or the
+ * clue would be lit better than it is.
+ */
+function ceilingLamps(level: Level, others: readonly Lamp[]): Lamp[] {
+  const mood = moodOf(level.id)
+  const secret = level.plan?.secret
+  const clear = (x: number, z: number) =>
+    !secret || Math.hypot(x - (secret.x + 0.5), z - (secret.z + 0.5)) >= SECRET_CLEAR
+
+  const groups = new Map<number, number[]>()
+  const roomOf = new Map<number, number>()
+  // A hidden room has a lamp of its own.
+  const hidden = new Set<number>()
+  for (const room of level.plan?.rooms ?? []) {
+    for (const c of room.cells) {
+      if (room.role === 'secret') hidden.add(c)
+      else roomOf.set(c, room.id)
+    }
+  }
+  level.cells.forEach((cell, index) => {
+    if (!cell.floor || hidden.has(index)) return
+    const room = roomOf.get(index) ?? -1
+    const list = groups.get(room) ?? []
+    list.push(index)
+    groups.set(room, list)
+  })
+
+  const centre = (index: number) => ({
+    x: (index % level.width) + 0.5,
+    z: Math.floor(index / level.width) + 0.5,
+  })
+  const light = new Map<number, number>()
+  const near = (index: number, lamp: Lamp) => {
+    const c = centre(index)
+    return Math.abs(c.x - lamp.x) <= LAMP_REACH && Math.abs(c.z - lamp.z) <= LAMP_REACH
+  }
+  for (const [, cells] of groups)
+    for (const index of cells) {
+      const c = centre(index)
+      let sum = 0
+      for (const lamp of others)
+        if (near(index, lamp)) sum += lampLight(level, lamp, c.x, c.z, mood.ceiling)
+      light.set(index, sum)
+    }
+
+  const out: Lamp[] = []
+  for (const [, cells] of groups) {
+    const dark = new Set(cells.filter((i) => light.get(i)! < LIT_MIN))
+    while (dark.size > 0) {
+      let best: Lamp | null = null
+      let bestScore = 0
+      let bestGain: [number, number][] = []
+      for (const index of cells) {
+        const c = centre(index)
+        if (!clear(c.x, c.z)) continue
+        const lamp: Lamp = {
+          cellX: index % level.width,
+          cellZ: Math.floor(index / level.width),
+          dx: 0,
+          dz: 0,
+          x: c.x,
+          z: c.z,
+          overhead: true,
+        }
+        const gain: [number, number][] = []
+        let score = 0
+        for (const d of dark) {
+          if (!near(d, lamp)) continue
+          const at = centre(d)
+          const add = lampLight(level, lamp, at.x, at.z, mood.ceiling)
+          if (add === 0) continue
+          gain.push([d, add])
+          if (light.get(d)! + add >= LIT_MIN) score += 1000
+          score += add
+        }
+        if (score > bestScore) {
+          best = lamp
+          bestScore = score
+          bestGain = gain
+        }
+      }
+      if (!best || bestScore < 1000) break
+      out.push(best)
+      for (const [d, add] of bestGain) {
+        light.set(d, light.get(d)! + add)
+        if (light.get(d)! >= LIT_MIN) dark.delete(d)
+      }
+    }
+  }
+  return out
+}
+
+export function placeLamps(level: Level): Lamp[] {
+  const wall = placeWallLamps(level)
+  return [...wall, ...ceilingLamps(level, [...wall, ...hallwayLamps(level)])]
 }
 
 export interface LightGrid {
@@ -168,28 +292,54 @@ export function bakeLight(level: Level, lamps: readonly Lamp[]): LightGrid {
   const width = level.width * TEXELS_PER_CELL
   const height = level.height * TEXELS_PER_CELL
   const data = new Uint8Array(width * height * 4)
-  const colour = RAMPS.lamp[5]
+  const mood = moodOf(level.id)
+  const colour = mood.lamp
   const channels = [(colour >> 16) & 255, (colour >> 8) & 255, colour & 255]
   const lit = [...lamps, ...hallwayLamps(level)]
 
-  for (let j = 0; j < height; j++) {
-    for (let i = 0; i < width; i++) {
-      const x = (i + 0.5) / TEXELS_PER_CELL
-      const z = (j + 0.5) / TEXELS_PER_CELL
-      const cell = cellAt(level, Math.floor(x), Math.floor(z))
-      let light = 0
-      if (cell && !(cell.wall ?? cell.void)) {
-        for (const lamp of lit) {
-          const distance = Math.hypot(x - lamp.x, z - lamp.z)
-          if (distance > LAMP_REACH || !sees(level, lamp, x, z)) continue
-          light += Math.pow(1 - distance / LAMP_REACH, 1.6) * LAMP_STRENGTH
+  for (let cz = 0; cz < level.height; cz++) {
+    for (let cx = 0; cx < level.width; cx++) {
+      const cell = cellAt(level, cx, cz)
+      const open = Boolean(cell) && !(cell!.wall ?? cell!.void)
+      // The lamps that can reach any texel of this cell, found once for its 64 texels.
+      const reaching = open
+        ? lit.filter(
+            (l) =>
+              Math.max(cx - l.x, 0, l.x - (cx + 1)) <= LAMP_REACH &&
+              Math.max(cz - l.z, 0, l.z - (cz + 1)) <= LAMP_REACH,
+          )
+        : []
+      for (let j = cz * TEXELS_PER_CELL; j < (cz + 1) * TEXELS_PER_CELL; j++) {
+        for (let i = cx * TEXELS_PER_CELL; i < (cx + 1) * TEXELS_PER_CELL; i++) {
+          const x = (i + 0.5) / TEXELS_PER_CELL
+          const z = (j + 0.5) / TEXELS_PER_CELL
+          let light = 0
+          for (const lamp of reaching) light += lampLight(level, lamp, x, z, mood.ceiling)
+          const at = (j * width + i) * 4
+          // Half scale, so two overlapping pools still have headroom.
+          for (let c = 0; c < 3; c++)
+            data[at + c] = Math.min(255, (channels[c] / 255) * light * 127)
+          data[at + 3] = shade(level, x, z) * 255
         }
       }
-      const at = (j * width + i) * 4
-      // Half scale, so two overlapping pools still have headroom.
-      for (let c = 0; c < 3; c++) data[at + c] = Math.min(255, (channels[c] / 255) * light * 127)
-      data[at + 3] = shade(level, x, z) * 255
     }
   }
   return { width, height, data }
+}
+
+/**
+ * What the lamps give the floor at a point, per colour channel and as a multiple of one unit of
+ * lamp light (0 to 2), read back out of a baked grid. The held weapon takes its light from here.
+ */
+export function lampLightAt(
+  data: ArrayLike<number>,
+  gridWidth: number,
+  x: number,
+  z: number,
+): [number, number, number] {
+  const height = data.length / 4 / gridWidth
+  const i = Math.max(0, Math.min(gridWidth - 1, Math.floor(x * TEXELS_PER_CELL)))
+  const j = Math.max(0, Math.min(height - 1, Math.floor(z * TEXELS_PER_CELL)))
+  const at = (j * gridWidth + i) * 4
+  return [data[at] / 127, data[at + 1] / 127, data[at + 2] / 127]
 }

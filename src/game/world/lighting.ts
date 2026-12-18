@@ -114,11 +114,38 @@ export function lightMaterial<M extends THREE.Material>(material: M, role: LitRo
           reflectedLight.directDiffuse *= mix(1.0, ao, 0.6);
           reflectedLight.indirectDiffuse *= ao;
           reflectedLight.indirectDiffuse += diffuseColor.rgb * lamps * ao;
+          ${role === 'surface' ? SOFT_CEILING : ''}
         }`,
       )
   }
   return material
 }
+
+/**
+ * Where the light a surface receives starts to ease off, and the most it can reach, as a multiple
+ * of the surface's own colour. A near wall under the lantern and a shot's flash would otherwise
+ * clip to a flat block and lose its texture; this bends the sum towards `LIGHT_TOP` instead.
+ */
+const LIGHT_KNEE = 0.7
+const LIGHT_TOP = 1.35
+
+const SOFT_CEILING = /* glsl */ `
+  // The light as a multiple of the colour it falls on, bent so a bright sum keeps its differences.
+  vec3 lightSum = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) / max(diffuseColor.rgb, vec3(0.004));
+  float lightMost = max(lightSum.r, max(lightSum.g, lightSum.b));
+  float lightRoom = ${(LIGHT_TOP - LIGHT_KNEE).toFixed(2)};
+  if (lightMost > ${LIGHT_KNEE.toFixed(2)}) {
+    float held = (${LIGHT_KNEE.toFixed(2)} + lightRoom * (1.0 - exp(-(lightMost - ${LIGHT_KNEE.toFixed(2)}) / lightRoom))) / lightMost;
+    reflectedLight.directDiffuse *= held;
+    reflectedLight.indirectDiffuse *= held;
+  }`
+
+/**
+ * A point light's strength is `1 / max(distance ^ decay, LANTERN_PACE)`: flat inside the distance
+ * where the two meet, so the lantern lights what is at arm's length as it lights what is a pace
+ * off, rather than burning it out. 4.2 is 2.4 world units at the lantern's decay of 1.6.
+ */
+const LANTERN_PACE = 4.2
 
 /** Fog in six steps, dithered at the seams, in place of three.js's smooth fade. */
 const BANDED_FOG = /* glsl */ `
@@ -144,6 +171,10 @@ const BANDED_FOG = /* glsl */ `
  */
 export function lightWorld(scene: THREE.Scene): THREE.PointLight {
   THREE.ShaderChunk.fog_fragment = BANDED_FOG
+  THREE.ShaderChunk.lights_pars_begin = THREE.ShaderChunk.lights_pars_begin.replace(
+    '1.0 / max( pow( lightDistance, decayExponent ), 0.01 )',
+    `1.0 / max( pow( lightDistance, decayExponent ), ${LANTERN_PACE.toFixed(2)} )`,
+  )
   scene.fog = new THREE.FogExp2(FOG, 0)
   scene.background = new THREE.Color(FOG)
   // Low, so the lamps and corners are what shape a room.

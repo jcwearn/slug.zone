@@ -1,8 +1,10 @@
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { RAMPS } from '../data/palette.ts'
 import { mulberry32 } from '../engine/math.ts'
 import { cellAt, type Level } from './level.ts'
 import { lightMaterial } from './lighting.ts'
+import { moodOf } from './mood.ts'
 import { FOUR_WAYS, placeSeed, type Lamp } from './lightgrid.ts'
 
 /**
@@ -144,7 +146,10 @@ export interface DecorMeshes {
   dispose(): void
 }
 
-export function buildDecor(level: Level, lamps: readonly Lamp[]): DecorMeshes {
+export function buildDecor(level: Level, every: readonly Lamp[]): DecorMeshes {
+  // Wall lamps and ceiling lamps are hung differently, and only the wall's take part in the dressing.
+  const lamps = every.filter((l) => !l.overhead)
+  const overhead = every.filter((l) => l.overhead)
   const s = level.cellSize
   const h = level.wallHeight
   const decor = placeDecor(level, lamps)
@@ -156,7 +161,7 @@ export function buildDecor(level: Level, lamps: readonly Lamp[]): DecorMeshes {
   const darkSteel = lit(RAMPS.steel[1])
   const pipe = lit(RAMPS.rust[3])
   // Basic, so a lamp is the brightest thing on its wall whatever the light does.
-  const bulb = new THREE.MeshBasicMaterial({ color: RAMPS.lamp[6] })
+  const bulb = new THREE.MeshBasicMaterial({ color: moodOf(level.id).bulb })
   disposables.push(steel, darkSteel, pipe, bulb)
 
   const dummy = new THREE.Object3D()
@@ -201,6 +206,22 @@ export function buildDecor(level: Level, lamps: readonly Lamp[]): DecorMeshes {
       lampAt(0.25, lampY),
     )
   }
+
+  // A ceiling fitting: a plate on the ceiling, a bulb under it and the cage round the bulb, as
+  // three merged parts so every lamp of a level costs three draws in all.
+  const hung = overhead.map((l) => ({ x: l.x * s, y: 0, z: l.z * s, yaw: 0 }))
+  scatter(new THREE.BoxGeometry(0.9, 0.1, 0.9).translate(0, h - 0.05, 0), steel, hung)
+  scatter(new THREE.BoxGeometry(0.46, 0.3, 0.46).translate(0, h - 0.33, 0), bulb, hung)
+  const cage = mergeGeometries(
+    [
+      ...[-0.27, 0.27].flatMap((a) =>
+        [-0.27, 0.27].map((b) => new THREE.BoxGeometry(0.05, 0.38, 0.05).translate(a, h - 0.35, b)),
+      ),
+      new THREE.BoxGeometry(0.62, 0.05, 0.62).translate(0, h - 0.54, 0),
+    ],
+    false,
+  )
+  scatter(cage, darkSteel, hung)
 
   const pipePlaces = decor.pipes.map((p) => onFace(p.x, p.z, p.dx, p.dz, 0.26, h * PIPE_Y))
   scatter(new THREE.CylinderGeometry(0.14, 0.14, s, 7).rotateZ(Math.PI / 2), pipe, pipePlaces)
