@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { parseLevel } from '../world/level.ts'
 import { generateLevel } from './generate.ts'
 import { createRooms, WAVE_DISTANCE } from './rooms.ts'
-import { ChestViews, DrainViews, LAMP_PULSE, LID_SECONDS } from './views.ts'
+import type { Spot } from '../world/types.ts'
+import { CRATE_BOX, ChestViews, DrainViews, LAMP_PULSE, LID_SECONDS } from './views.ts'
 
 function disposals(group: THREE.Object3D) {
   const freed: THREE.BufferGeometry[] = []
@@ -82,6 +83,89 @@ describe('an ammo crate', () => {
     expect(Math.abs(lid(11).angle)).toBeCloseTo(done)
     expect(done).toBeGreaterThan(1.8)
     expect(lid(11).lamp).toBe(false)
+  })
+
+  /**
+   * The crate of `room` opened from `side` with its lid all the way back, and, around the chest's
+   * middle in world units: where its plate faces, its turn, points through the whole lid, and the
+   * bounds of each visible part standing on the box, which is everything but the box and grate.
+   */
+  function opened(side: Spot | null) {
+    const rooms = createRooms(level)!
+    rooms.state[room.id] = 'cleared'
+    const chests = new ChestViews(level)
+    const crate = chests.groupOf(room.id)!
+    const turn = crate.rotation.y
+    if (side) chests.open(room.id, side, 0)
+    chests.sync(rooms, LID_SECONDS)
+    crate.updateMatrixWorld(true)
+    const middle = new THREE.Vector3(crate.position.x, 0, crate.position.z)
+    let plate = new THREE.Vector3()
+    const lid: THREE.Vector3[] = []
+    const parts: THREE.Box3[] = []
+    const [w, , d] = CRATE_BOX
+    crate.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || !o.visible) return
+      const g = o.geometry
+      if (o.parent !== crate) {
+        // The lid leans, so its bounds would claim empty corners: fill it with points instead.
+        g.computeBoundingBox()
+        const { min, max } = g.boundingBox!
+        const n = 12
+        for (let i = 0; i <= n; i++)
+          for (let j = 0; j <= n; j++)
+            for (let k = 0; k <= n; k++)
+              lid.push(
+                new THREE.Vector3(
+                  min.x + ((max.x - min.x) * i) / n,
+                  min.y + ((max.y - min.y) * j) / n,
+                  min.z + ((max.z - min.z) * k) / n,
+                )
+                  .applyMatrix4(o.matrixWorld)
+                  .sub(middle),
+              )
+        return
+      }
+      if (o.name === 'plate') plate = o.getWorldPosition(new THREE.Vector3()).sub(middle)
+      const body =
+        g instanceof THREE.CylinderGeometry ||
+        (g instanceof THREE.BoxGeometry && g.parameters.width === w && g.parameters.depth === d)
+      if (!body) parts.push(new THREE.Box3().setFromObject(o).translate(middle.clone().negate()))
+    })
+    return { turn, now: crate.rotation.y, plate, lid, parts }
+  }
+
+  /** The plate's side of the box and the other, as unit steps along an axis. */
+  function sides(): Spot[] {
+    const { plate } = opened(null)
+    const front =
+      Math.abs(plate.x) > Math.abs(plate.z)
+        ? { x: Math.sign(plate.x), z: 0 }
+        : { x: 0, z: Math.sign(plate.z) }
+    return [front, { x: 0 - front.x, z: 0 - front.z }]
+  }
+
+  // Asked for: a crate that turned to face the player as it opened was jarring to watch, so it opens
+  // instead from whichever of its two long sides the player is on.
+  it('opens towards the side the player is on, front or back, without turning', () => {
+    for (const side of sides()) {
+      const { turn, now, lid } = opened(side)
+      expect(now, `opened from ${side.x},${side.z}`).toBe(turn)
+      const nearest = Math.max(...lid.map((p) => p.x * side.x + p.z * side.z))
+      expect(nearest, `the lid lies back away from ${side.x},${side.z}`).toBeLessThan(0)
+    }
+  })
+
+  it('lays its lid back clear of the lamp, latches and handles, opened from either side', () => {
+    for (const side of sides()) {
+      const { lid, parts } = opened(side)
+      expect(parts.length).toBeGreaterThan(0)
+      for (const part of parts)
+        expect(
+          lid.filter((p) => part.containsPoint(p)).length,
+          `opened from ${side.x},${side.z}`,
+        ).toBe(0)
+    }
   })
 })
 

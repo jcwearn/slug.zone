@@ -3,7 +3,7 @@ import { skinTexture } from '../engine/textures.ts'
 import { lightMaterial } from '../world/lighting.ts'
 import type { Level } from '../world/level.ts'
 import type { Spot } from '../world/types.ts'
-import { chestFacing, type Rooms } from './rooms.ts'
+import { crateFront, type Rooms } from './rooms.ts'
 
 /**
  * What a generated floor adds to the picture: a crate on a grate in every
@@ -41,10 +41,11 @@ function box(
   key: string,
   at: [number, number, number],
   lit?: number,
-): void {
+): THREE.Mesh {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), skin(key, lit))
   mesh.position.set(...at)
   g.add(mesh)
+  return mesh
 }
 
 /** The grate a crate stands on, in world units. */
@@ -64,6 +65,8 @@ export const LAMP_PULSE = 2.4
 
 export interface CrateParts {
   group: THREE.Group
+  /** Holds the lid, and turns it half round to hinge it on the front edge instead of the back. */
+  hinge: THREE.Group
   lid: THREE.Group
   lamp: THREE.Mesh
   lampLight: THREE.MeshBasicMaterial
@@ -87,17 +90,21 @@ function ammoBox(): CrateParts {
   const [w, h, d] = BOX
   const base = GRATE_HEIGHT
   box(g, [w, h, d], 'ammobox', [0, base + h / 2, 0], 0.5)
-  box(g, [0.6, 0.38, 0.04], 'ammolabel', [0, base + h * 0.5, d / 2 + 0.02], 0.55)
-  // Two latches across the lid's front edge.
+  box(g, [0.6, 0.38, 0.04], 'ammolabel', [0, base + h * 0.5, d / 2 + 0.02], 0.55).name = 'plate'
+  // Two latches on the front, just under the lid: hinged on that edge, it dips 0.076 below the
+  // top as it lies back.
   for (const x of [-0.5, 0.5])
-    box(g, [0.16, 0.2, 0.08], 'chrome', [x, base + h - 0.1, d / 2 + 0.04])
+    box(g, [0.16, 0.2, 0.08], 'chrome', [x, base + h - 0.18, d / 2 + 0.04])
   // Carrying handles at the ends.
   for (const x of [-1, 1])
     box(g, [0.06, 0.1, 0.4], 'chrome', [x * (w / 2 + 0.03), base + h * 0.6, 0])
 
+  // The lid is the same either way round, so turning the hinge moves only the edge it swings on.
+  const hinge = new THREE.Group()
+  g.add(hinge)
   const lid = new THREE.Group()
   lid.position.set(0, base + h, -d / 2)
-  g.add(lid)
+  hinge.add(lid)
   const cover = new THREE.Mesh(
     new THREE.BoxGeometry(w + 0.04, 0.14, d + 0.04),
     skin('ammobox', 0.5),
@@ -109,8 +116,9 @@ function ammoBox(): CrateParts {
   lid.add(handle)
 
   // The lamp: a post standing up beside the front corner, so it reads from across a room, and
-  // a bulb in a cage of four bars at the top.
-  const lx = w / 2 + 0.15
+  // a bulb in a cage of four bars at the top. It stands far enough out to the side that a lid
+  // opened from the back, which lies back over the front, passes inside it.
+  const lx = w / 2 + 0.35
   const lz = d / 2 + 0.45
   const top = base + 1.3
   box(g, [0.1, 1.0, 0.1], 'iron', [lx, base + 0.5, lz])
@@ -132,13 +140,15 @@ function ammoBox(): CrateParts {
   mouth.position.y = base + h + 0.01
   mouth.visible = false
   g.add(mouth)
-  return { group: g, lid, lamp, lampLight: bulbMaterial, mouth }
+  return { group: g, hinge, lid, lamp, lampLight: bulbMaterial, mouth }
 }
 
 /** The turn that faces a crate's front towards `facing`, a unit step along an axis. */
 const turnTo = (facing: Spot): number => Math.atan2(facing.x, facing.z)
 
 interface Crate extends CrateParts {
+  /** The way its front faces, which it keeps. */
+  front: Spot
   /** The clock the lid began to swing at, or null while shut. */
   openedAt: number | null
 }
@@ -153,15 +163,10 @@ export class ChestViews {
       if (!room.chest) continue
       const parts = ammoBox()
       parts.group.position.set((room.chest.x + 0.5) * s, 0, (room.chest.z + 0.5) * s)
-      // Shut, its front faces the way into the room, so the plate is what a player sees on entering.
-      const door = level.plan!.doors[room.doors[0]]
-      if (door) {
-        parts.group.rotation.y = turnTo(
-          chestFacing(room.chest, { x: door.x + 0.5, z: door.z + 0.5 }),
-        )
-      }
+      const front = crateFront(level.plan!, room)
+      parts.group.rotation.y = turnTo(front)
       this.group.add(parts.group)
-      this.crates.set(room.id, { ...parts, openedAt: null })
+      this.crates.set(room.id, { ...parts, front, openedAt: null })
     }
   }
 
@@ -170,12 +175,16 @@ export class ChestViews {
     return this.crates.get(room)?.group
   }
 
-  /** Swing the lid back, turned to the player so the items hover over its open face. */
-  open(room: number, facing: Spot, clock = 0): void {
+  /**
+   * Swing the lid away from `side`, the front or back the player is on, hinged on the far edge,
+   * so its open face is towards them. The box stays as it stood.
+   */
+  open(room: number, side: Spot, clock = 0): void {
     const crate = this.crates.get(room)
     if (!crate || crate.openedAt !== null) return
     crate.openedAt = clock
-    crate.group.rotation.y = turnTo(facing)
+    const behind = side.x * crate.front.x + side.z * crate.front.z < 0
+    crate.hinge.rotation.y = behind ? Math.PI : 0
     crate.mouth.visible = true
   }
 

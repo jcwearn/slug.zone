@@ -9,7 +9,7 @@ import type { Arsenal } from '../weapons/arsenal.ts'
 import { available } from '../weapons/perks.ts'
 import type { Door } from '../world/doors.ts'
 import type { Cell, Level } from '../world/level.ts'
-import type { Reward, Spot } from '../world/types.ts'
+import type { FloorPlan, Reward, RoomPlan, Spot } from '../world/types.ts'
 
 /**
  * Rooms that lock until they are cleared, and what happens inside them.
@@ -141,8 +141,11 @@ export type RoomEvent =
   /** A newcomer, for the caller to add to its roster. */
   | { kind: 'spawn'; room: number; enemy: Enemy }
   | { kind: 'clear'; room: number }
-  /** A crate has opened and these items now hover over it, already in `pickups`. */
-  | { kind: 'chest'; room: number; items: Pickup[]; facing: Spot }
+  /**
+   * A crate has opened and these items now hover over it, already in `pickups`. `side` is its
+   * front or its back, whichever the player is on: the lid opens towards them.
+   */
+  | { kind: 'chest'; room: number; items: Pickup[]; side: Spot }
 
 export interface RoomsContext {
   enemies: Enemy[]
@@ -478,12 +481,32 @@ export function payout(
 /** Two items about half the box's width apart, so each is centred over a half of it. */
 const CHEST_SPREAD = 0.9
 
-/** The side of a chest facing a player: along whichever axis they are farther off on. */
-export function chestFacing(chest: Spot, player: { x: number; z: number }): Spot {
-  const dx = player.x - (chest.x + 0.5)
-  const dz = player.z - (chest.z + 0.5)
+/** The side of a chest facing a point: along whichever axis it is farther off on. */
+export function chestFacing(chest: Spot, point: { x: number; z: number }): Spot {
+  const dx = point.x - (chest.x + 0.5)
+  const dz = point.z - (chest.z + 0.5)
   if (dx === 0 && dz === 0) return { x: 0, z: 1 }
   return Math.abs(dx) > Math.abs(dz) ? { x: Math.sign(dx), z: 0 } : { x: 0, z: Math.sign(dz) }
+}
+
+/**
+ * The way a room's crate faces, which it keeps once open: its front towards the room's first door,
+ * so the plate is what a player sees coming in. The hidden room has no door and faces +z.
+ */
+export function crateFront(plan: FloorPlan, room: RoomPlan): Spot {
+  const door = plan.doors[room.doors[0]]
+  return door ? chestFacing(room.chest!, { x: door.x + 0.5, z: door.z + 0.5 }) : { x: 0, z: 1 }
+}
+
+/**
+ * The long side of a crate the player is on, its front or its back, which its lid opens towards.
+ * A player at one of its ends gets whichever their offset leans to, and the front when it leans to
+ * neither. The box itself never turns to face them: watching it swing round was jarring.
+ */
+export function crateSide(front: Spot, chest: Spot, player: { x: number; z: number }): Spot {
+  const along = (player.x - (chest.x + 0.5)) * front.x + (player.z - (chest.z + 0.5)) * front.z
+  // `0 - x` rather than `-x`, so a zero stays +0 and the side compares equal to a typed one.
+  return along < 0 ? { x: 0 - front.x, z: 0 - front.z } : front
 }
 
 /** Offsets in cells from the middle of a chest, for `count` items hovering over it, in a row across the way it `facing` turns. */
@@ -561,8 +584,8 @@ export function openCrate(rooms: Rooms, room: number, ctx: RoomsContext): RoomEv
       ? ['perk']
       : payout(spec.reward!, plan.weapons, rooms.weaponsPaid, ctx.health, ctx.arsenal)
   if (ids.length === 1 && ITEMS[ids[0]].effect.kind === 'weapon') rooms.weaponsPaid++
-  const facing = chestFacing(spec.chest!, ctx.player)
-  const spots = chestSpots(facing, ids.length, rooms.level.cellSize)
+  const side = crateSide(crateFront(plan, spec), spec.chest!, ctx.player)
+  const spots = chestSpots(side, ids.length, rooms.level.cellSize)
   const items = ids.map((id, k): Pickup => {
     const pickup: Pickup = {
       def: ITEMS[id],
@@ -575,7 +598,7 @@ export function openCrate(rooms: Rooms, room: number, ctx: RoomsContext): RoomEv
     return pickup
   })
   rooms.held[room] = items
-  return { kind: 'chest', room, items, facing }
+  return { kind: 'chest', room, items, side }
 }
 
 export interface Taken {

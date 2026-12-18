@@ -27,6 +27,7 @@ import {
   chestFacing,
   chestSpots,
   crateAhead,
+  crateFront,
   crateHolds,
   crateReady,
   creaturesLeft,
@@ -605,6 +606,9 @@ describe('where an opened chest holds its items', () => {
     { x: 1, z: 0 },
     { x: -1, z: 0 },
   ]
+  const front = crateFront(level.plan!, room)
+  /** The two long sides the crate opens from. */
+  const sides: Spot[] = [front, { x: 0 - front.x, z: 0 - front.z }]
 
   /**
    * The opened crate as drawn, around the chest's middle in world space: the bounds of each part of the
@@ -666,8 +670,8 @@ describe('where an opened chest holds its items', () => {
 
   const payable = Object.keys(ITEMS)
 
-  it('holds every item an opened chest can pay clear of every drawn part of the box, turned to any side', () => {
-    for (const facing of faces) {
+  it('holds every item an opened chest can pay clear of every drawn part of the box, opened from either side', () => {
+    for (const facing of sides) {
       const { parts, lid } = drawn(facing)
       for (const count of [1, 2]) {
         const spots = chestSpots(facing, count, level.cellSize)
@@ -691,8 +695,8 @@ describe('where an opened chest holds its items', () => {
     }
   })
 
-  it('holds every item over the box itself, inside its footprint, turned to any side', () => {
-    for (const facing of faces) {
+  it('holds every item over the box itself, inside its footprint, opened from either side', () => {
+    for (const facing of sides) {
       const footprint = footprintOf(facing)
       for (const count of [1, 2])
         for (const spot of chestSpots(facing, count, level.cellSize)) {
@@ -707,7 +711,7 @@ describe('where an opened chest holds its items', () => {
   })
 
   it('hangs a single item as far past the front of the box as past the back', () => {
-    for (const facing of faces) {
+    for (const facing of sides) {
       const footprint = footprintOf(facing)
       const [spot] = chestSpots(facing, 1, level.cellSize)
       for (const id of payable) {
@@ -720,7 +724,7 @@ describe('where an opened chest holds its items', () => {
   })
 
   it('holds a pair of salt licks within the width of the box, give or take a sliver', () => {
-    for (const facing of faces) {
+    for (const facing of sides) {
       const footprint = footprintOf(facing)
       for (const spot of chestSpots(facing, 2, level.cellSize))
         for (let age = 0; age < 8; age += 1 / 6) {
@@ -737,7 +741,7 @@ describe('where an opened chest holds its items', () => {
   })
 
   it('hovers what it paid above the open box, through every bob', () => {
-    const parts = boxParts({ x: 0, z: 1 })
+    const parts = boxParts(front)
     const rim = Math.max(...parts.filter((p) => p.max.y < 1).map((p) => p.max.y))
     for (const id of payable) {
       const view = buildPickupView(ITEMS[id])
@@ -750,47 +754,46 @@ describe('where an opened chest holds its items', () => {
     }
   })
 
-  it('turns the box to the side the player stands on, from any side', () => {
+  it('faces a chest towards a point on any side of it, along the axis it is farther off on', () => {
     const chest = { x: 10, z: 10 }
     for (const facing of faces) {
-      const player = { x: 10.5 + facing.x * 3, z: 10.5 + facing.z * 2.5 + facing.x * 0.7 }
-      expect(chestFacing(chest, player)).toEqual(facing)
+      const point = { x: 10.5 + facing.x * 3, z: 10.5 + facing.z * 2.5 + facing.x * 0.7 }
+      expect(chestFacing(chest, point)).toEqual(facing)
     }
   })
 
-  it('turns the opened crate to the side the player stands on, and pays at the spots on it', () => {
-    // Each side is written out by hand: the player's offset from the chest, and the way the box must face.
-    const sides: [Spot, Spot][] = [
-      [
-        { x: 0, z: 1.5 },
-        { x: 0, z: 1 },
-      ],
-      [
-        { x: 0, z: -1.5 },
-        { x: 0, z: -1 },
-      ],
-      [
-        { x: 1.5, z: 0 },
-        { x: 1, z: 0 },
-      ],
-      [
-        { x: -1.5, z: 0 },
-        { x: -1, z: 0 },
-      ],
+  // Asked for: a crate that turned to face the player as it opened was jarring to watch, so it opens
+  // instead from whichever of its two long sides, front or back, the player is on.
+  it('opens the crate towards whichever long side the player is on, and pays at the spots on it', () => {
+    const plan = floor(7).level.plan!
+    const target = plan.rooms.find((r) => r.role === 'fight' && r.chest && r.reward)!
+    // Shut, the crate's front faces the room's first door, the way the player comes in.
+    const door = plan.doors[target.doors[0]]
+    const doorward = chestFacing(target.chest!, { x: door.x + 0.5, z: door.z + 0.5 })
+    const back = { x: 0 - doorward.x, z: 0 - doorward.z }
+    const across = { x: doorward.z, z: 0 - doorward.x }
+    // Where the player stands, in cells along the front and across it, and the side that opens.
+    const stands: [number, number, Spot][] = [
+      [1, 0, doorward],
+      [-1, 0, back],
+      // At an end, it is whichever long side they lean to.
+      [0.2, 1, doorward],
+      [-0.2, 1, back],
+      [0.2, -1, doorward],
+      [-0.2, -1, back],
     ]
-    for (const [offset, expected] of sides) {
+    for (const [along, aside, expected] of stands) {
       const world = floor(7)
-      const target = world.level.plan!.rooms.find((r) => r.role === 'fight' && r.chest && r.reward)!
       enter(world, target)
       standIn(world, target)
       tick(world, 3)
-      world.player.x = target.chest!.x + 0.5 + offset.x
-      world.player.z = target.chest!.z + 0.5 + offset.z
       empty(world, target.id)
       tick(world, 3)
+      world.player.x = target.chest!.x + 0.5 + doorward.x * along + across.x * aside
+      world.player.z = target.chest!.z + 0.5 + doorward.z * along + across.z * aside
       const event = openCrate(world.rooms!, target.id, roomsContext(world))
       if (event?.kind !== 'chest') throw new Error('the room paid nothing')
-      expect(event.facing).toEqual(expected)
+      expect(event.side, `standing ${along} along and ${aside} across`).toEqual(expected)
       const spots = chestSpots(expected, event.items.length, world.level.cellSize)
       event.items.forEach((item, k) => {
         expect(item.x).toBeCloseTo(target.chest!.x + 0.5 + spots[k].x)

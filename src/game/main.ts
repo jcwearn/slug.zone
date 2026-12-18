@@ -634,7 +634,7 @@ function handleRooms(events: RoomEvent[]): void {
     } else {
       for (const item of event.items) item.riseFrom = itemClock
       syncPickupViews(world, view.scene)
-      world.chestViews.open(event.room, event.facing, itemClock)
+      world.chestViews.open(event.room, event.side, itemClock)
       playSecret()
     }
   }
