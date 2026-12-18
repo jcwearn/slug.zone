@@ -165,6 +165,9 @@ const BANDED_FOG = /* glsl */ `
 /**
  * Set the world scene's fog and lights, and hand back the player's lantern.
  *
+ * Besides the fog chunk it replaces the point-light attenuation chunk, so EVERY point light in
+ * the scene (the lantern, the exit drain's, the reveal's) is flat inside `LANTERN_PACE`.
+ *
  * The fog chunk is replaced for every material, which reaches only this scene:
  * the weapon and HUD scenes have no fog. It must happen before the first
  * frame compiles anything.

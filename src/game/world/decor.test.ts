@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { DRUM_COLOURS, DRUM_SIZE, drumPosition, placeDecor } from './decor.ts'
+import { DRUM_COLOURS, DRUM_SIZE, drumPosition, fittingGeometries, placeDecor } from './decor.ts'
 import { PALETTE } from '../data/palette.ts'
 import { LEVELS } from './levels/index.ts'
+import { ENEMIES, NESTS } from '../enemies/definitions.ts'
 import { placeLamps } from './lightgrid.ts'
 import { parseLevel, cellAt } from './level.ts'
 import { PLAYER_RADIUS } from '../engine/collision.ts'
@@ -68,5 +69,28 @@ describe('drains on a generated floor', () => {
       const drawn = placeDecor(level, placeLamps(level)).drains.map((d) => `${d.x},${d.z}`)
       expect(drawn.sort(), `seed ${seed}`).toEqual(planned.sort())
     }
+  })
+})
+
+/**
+ * SLZ-100, the light part: ceiling hangings go above every creature, so a fitting never passes
+ * through the Matriarch, who is drawn 0.92 of a room's height.
+ */
+describe('ceiling lamp fittings', () => {
+  const level = parseLevel(FLOORS[4])
+  const lamps = placeLamps(level)
+
+  it('have a lowest point above the head of the tallest creature', () => {
+    expect(lamps.some((l) => l.overhead)).toBe(true)
+    const tallest = Math.max(
+      ...[...Object.values(ENEMIES), ...Object.values(NESTS)].map((d) => d.height),
+    )
+    const lowest = Math.min(
+      ...Object.values(fittingGeometries(level.wallHeight)).map((g) => {
+        g.computeBoundingBox()
+        return g.boundingBox!.min.y
+      }),
+    )
+    expect(lowest).toBeGreaterThan(tallest * level.wallHeight)
   })
 })

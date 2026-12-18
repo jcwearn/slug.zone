@@ -141,6 +141,29 @@ export function drumPosition(
   }
 }
 
+/**
+ * How far below the ceiling a lamp fitting hangs, in world units. The tallest creature, the
+ * Matriarch, stands 0.92 of the room's height, so a fitting must stay within 0.08 of it.
+ */
+export const FITTING_DEPTH = 0.3
+
+/** The three parts of a ceiling fitting in a room `h` tall, centred under its lamp. */
+export function fittingGeometries(
+  h: number,
+): Record<'plate' | 'bulb' | 'cage', THREE.BufferGeometry> {
+  const bars = [-0.27, 0.27].flatMap((x) =>
+    [-0.27, 0.27].map((z) => new THREE.BoxGeometry(0.05, 0.24, 0.05).translate(x, h - 0.18, z)),
+  )
+  return {
+    plate: new THREE.BoxGeometry(0.9, 0.06, 0.9).translate(0, h - 0.03, 0),
+    bulb: new THREE.BoxGeometry(0.46, 0.16, 0.46).translate(0, h - 0.14, 0),
+    cage: mergeGeometries(
+      [...bars, new THREE.BoxGeometry(0.62, 0.03, 0.62).translate(0, h - FITTING_DEPTH + 0.015, 0)],
+      false,
+    ),
+  }
+}
+
 export interface DecorMeshes {
   group: THREE.Group
   dispose(): void
@@ -207,21 +230,12 @@ export function buildDecor(level: Level, every: readonly Lamp[]): DecorMeshes {
     )
   }
 
-  // A ceiling fitting: a plate on the ceiling, a bulb under it and the cage round the bulb, as
-  // three merged parts so every lamp of a level costs three draws in all.
+  // A ceiling fitting is three merged parts, so every lamp of a level costs three draws in all.
   const hung = overhead.map((l) => ({ x: l.x * s, y: 0, z: l.z * s, yaw: 0 }))
-  scatter(new THREE.BoxGeometry(0.9, 0.1, 0.9).translate(0, h - 0.05, 0), steel, hung)
-  scatter(new THREE.BoxGeometry(0.46, 0.3, 0.46).translate(0, h - 0.33, 0), bulb, hung)
-  const cage = mergeGeometries(
-    [
-      ...[-0.27, 0.27].flatMap((a) =>
-        [-0.27, 0.27].map((b) => new THREE.BoxGeometry(0.05, 0.38, 0.05).translate(a, h - 0.35, b)),
-      ),
-      new THREE.BoxGeometry(0.62, 0.05, 0.62).translate(0, h - 0.54, 0),
-    ],
-    false,
-  )
-  scatter(cage, darkSteel, hung)
+  const fitting = fittingGeometries(h)
+  scatter(fitting.plate, steel, hung)
+  scatter(fitting.bulb, bulb, hung)
+  scatter(fitting.cage, darkSteel, hung)
 
   const pipePlaces = decor.pipes.map((p) => onFace(p.x, p.z, p.dx, p.dz, 0.26, h * PIPE_Y))
   scatter(new THREE.CylinderGeometry(0.14, 0.14, s, 7).rotateZ(Math.PI / 2), pipe, pipePlaces)

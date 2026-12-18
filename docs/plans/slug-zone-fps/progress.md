@@ -33,7 +33,7 @@
 **Everything through G8 is merged.** After it, the first piece of a gunplay pass
 gave the Salt Shaker and the Grinder their own feel and job, the second added
 the Sprinkler, the third the Ice Melter, the fourth the Salt Lick and the last the Salt Saw. The art pass has begun: the world is repainted with a locked
-125-colour palette, a look per level, wall lamps over a low ambient light, and
+125-colour palette, a look per level, wall and ceiling lamps over a low ambient light, and
 props nothing collides with. The six creatures are now slugs and snails with a
 body of their own each, in place of stacked spheres and boxes and the googly
 eyes: a leopard slug, a nudibranch, a sea hare, a reared banana slug, a whelk and

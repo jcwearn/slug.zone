@@ -471,7 +471,10 @@ up:
   (main.ts says CLEAR THE ROOM, so a fight never gains a way out) and `'open'`
   after; the map draws it as wall until it opens (and repaints when it does);
   `placeDecor` leaves the four cells of wall it stands in without a pipe, because
-  a pipe broken at it would point at it; and the hidden room has a lamp of its own.
+  a pipe broken at it would point at it; the hidden room has a lamp of its own; and
+  no ceiling lamp hangs within `SECRET_CLEAR` (`LAMP_REACH` + 1.2) cells of it, so
+  the light on its face is exactly the wall lamps' and the clue is as faint as
+  before. That leaves its nearest floor to the wall lamps alone.
 
 The leaf is the wall's own texture painted by `secretTell` (`SECRET + key` in
 `engine/textures.ts`): courses three rows out of line (two on the Brine Vats'
@@ -742,6 +745,22 @@ across levels. A lit mesh gets lamp light only through `lightMaterial`; the exit
 marker does not use it. An instanced mesh needs `instanceMatrix` in that shader, which no
 test sees: without it every copy reads the light at the map's corner.
 
+Wall lamps (`placeWallLamps`) are a quarter of the wall faces, which left 28 to 33%
+of a floor with no lamp light. `placeLamps` adds ceiling lamps (`Lamp.overhead`)
+room by room, greedily and with no random stream, until every floor square's lamp
+light is over `LIT_MIN` or no lamp outside `SECRET_CLEAR` can lift one; the test
+holds under 2% over 40 floors a level. A ceiling lamp gives the level's `ceiling`
+strength from `world/mood.ts`, which is also where each level's lamp, bulb, fog and
+lantern colour live, all palette entries (`mood.test.ts`). Its fitting hangs no
+lower than `FITTING_DEPTH`, above the Matriarch's 0.92 of the room. `bakeLight`
+tries only the lamps that reach each cell: trying all of them at every texel is
+what made a floor load several times slower. Three things in `lighting.ts` reach
+more than the lamps: surfaces ease the light they receive towards a ceiling
+(`SOFT_CEILING`, so a near wall keeps its texture), `lightWorld` floors EVERY point
+light's attenuation at `LANTERN_PACE` (the lantern, the exit drain's and the
+reveal's lights, and any shot light added later), and the held weapon's lights
+follow the baked light under the player (`Viewmodel.lightFrom`).
+
 **Props are picture only.** `world/decor.ts` is not in the grid, so collision,
 line of sight and the bot never hear of it. A crate stays small enough to sit
 where a body stopped by two walls barely reaches.
@@ -788,8 +807,8 @@ visible from spawn, because reachable is not the same as findable.
 level from the run's seed with `rooms/generate.ts` `generateLevel(index, seed,
 weapons)`, and `chestWeapons(run.seed)` is the three of the four chest weapons a
 run's chests hand out (one never appears). What makes one level not another is
-its `Look` in `world/levels/looks.ts`: name, song, cell size, fog, textures, par,
-a strength `budget` per room, `kinds` (weights of the creatures a room draws from),
+its `Look` in `world/levels/looks.ts`: name, song, cell size, fog density, textures, par,
+a strength `budget` per room (the lamp, bulb, fog and lantern colour are in `world/mood.ts`), `kinds` (weights of the creatures a room draws from),
 `slots` (how many rooms), and `boss` on the last. Pieces come from
 `rooms/pieces.ts` (hand-drawn, a whole number of 9x7 places each, mirrored at
 random, at least thirty) laid on a 3x4 board of places, rooms joined by doors,
