@@ -148,8 +148,8 @@ describe.each([0, 1, 2, 3, 4])('ceiling lamps on level %i', (index) => {
       expect(withCeiling.length).toBe(wallOnly.length + overhead.length)
       for (const l of overhead) {
         expect(cellAt(level, l.cellX, l.cellZ)?.floor).toBe(true)
-        const index = l.cellZ * level.width + l.cellX
-        const room = level.plan!.rooms.find((r) => r.cells.includes(index))
+        const cellIndex = l.cellZ * level.width + l.cellX
+        const room = level.plan!.rooms.find((r) => r.cells.includes(cellIndex))
         expect(
           room,
           `${level.id} lamp at ${l.cellX},${l.cellZ} hangs in a planned room`,
