@@ -39,6 +39,15 @@ const BRINE_PALE = 0.45
 /** How many ticks a creature shows white after being hit. */
 export const FLASH_TICKS = 2
 
+/**
+ * How a body stretches and squashes as it oozes, by its age in seconds: radians a second, and the
+ * most it gains on its height, standing and getting somewhere.
+ */
+export const OOZE = {
+  still: { rate: 2, amount: 0.045 },
+  moving: { rate: 7, amount: 0.12 },
+} as const
+
 interface Textures {
   map: THREE.DataTexture
   glow: THREE.DataTexture | null
@@ -338,8 +347,7 @@ function condition(enemy: Enemy): Condition {
     // Stretch and squash as it oozes, faster while it is getting somewhere.
     const moving =
       enemy.strolling || state === 'chase' || state === 'investigate' || state === 'return'
-    const rate = moving ? 7 : 2
-    const amount = moving ? 0.12 : 0.045
+    const { rate, amount } = moving ? OOZE.moving : OOZE.still
     const wave = Math.sin(enemy.age * rate)
     look.scale = [1 - wave * amount * 0.5, 1 + wave * amount, 1 + wave * amount * 0.4]
   }

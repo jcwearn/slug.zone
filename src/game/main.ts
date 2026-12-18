@@ -230,6 +230,8 @@ view.scene.add(deaths.group)
 const kills = new Kills()
 
 const playtest = import.meta.env.DEV ? playtestRequest(location.search) : null
+/** The live playtest has stopped the world for a picture: nothing ticks, and it is still drawn. */
+let stillForPicture = false
 
 /**
  * A fresh seed for every run. It is the only thing left to chance: every roll
@@ -1239,22 +1241,33 @@ function resolveVolley(weapon: WeaponDef, angles: number[]): void {
 }
 
 if (import.meta.env.DEV && playtest) {
-  exposePlaytest(() => ({
-    level: world.level,
-    player,
-    health,
-    enemies: world.live.map((l) => l.enemy),
-    seed: playtest.seed,
-    seconds: session.elapsed,
-    weapon: arsenal.current,
-    engaged: input.isEngaged,
-    paused: started && !input.isEngaged && !health.dead && !won,
-    musicLevel: musicLevelNow(),
-    sensitivity: input.sensitivity,
-    rooms: world.rooms,
-    choice,
-    perks: [...arsenal.perks],
-  }))
+  exposePlaytest(
+    () => ({
+      level: world.level,
+      player,
+      health,
+      enemies: world.live.map((l) => l.enemy),
+      seed: playtest.seed,
+      seconds: session.elapsed,
+      weapon: arsenal.current,
+      engaged: input.isEngaged,
+      paused: started && !input.isEngaged && !health.dead && !won,
+      musicLevel: musicLevelNow(),
+      sensitivity: input.sensitivity,
+      rooms: world.rooms,
+      choice,
+      perks: [...arsenal.perks],
+    }),
+    {
+      hold: (on) => {
+        stillForPicture = on
+      },
+      redraw: () => {
+        for (const entry of world.live)
+          poseEnemy(entry.view, entry.enemy, world.s, world.level.wallHeight)
+      },
+    },
+  )
 }
 
 // The loop below stops in a hidden tab, so it cannot be what silences a held
@@ -1271,6 +1284,7 @@ document.addEventListener('pointerlockchange', () => {
 
 new Loop({
   update(dt) {
+    if (import.meta.env.DEV && stillForPicture) return
     if (pendingLoad) {
       screen.showGate('loading', dt)
       if (loadDrawn) {

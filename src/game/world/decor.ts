@@ -142,12 +142,19 @@ export function drumPosition(
 }
 
 /**
- * How far below the ceiling a lamp fitting hangs, in world units. The tallest creature, the
- * Matriarch, STANDS 0.92 of the room's height, so a fitting stays within 0.08 of it. Her body
- * stretches taller than that in most poses (walking, roaring, winding up), so she can still meet a
- * fitting she passes under, as she already meets the ceiling itself.
+ * How far below the ceiling a caged lamp fitting hangs, in world units. It clears every
+ * creature's drawn height, the Matriarch's 0.92 of the room by 0.02 units, but her breath alone
+ * takes her past it, which is why her nest has `FLUSH_DEPTH` instead.
  */
 export const FITTING_DEPTH = 0.3
+/**
+ * How far below the ceiling a lamp in the Matriarch's nest comes. Breathing where she stands she
+ * rises to 0.96 of the room, past the cage, and walking, winding up, roaring and rearing to call
+ * take her through the ceiling itself. So over her ground a lamp is a panel against the ceiling:
+ * she meets one only where she already passes the ceiling, and it is hidden where she is, as the
+ * ceiling is.
+ */
+export const FLUSH_DEPTH = 0.04
 
 /** The three parts of a ceiling fitting in a room `h` tall, centred under its lamp. */
 export function fittingGeometries(
@@ -164,6 +171,20 @@ export function fittingGeometries(
       false,
     ),
   }
+}
+
+/** The two parts of a lamp set flush in the ceiling of a room `h` tall: a steel rim and the glass. */
+export function flushGeometries(h: number): Record<'plate' | 'bulb', THREE.BufferGeometry> {
+  return {
+    plate: new THREE.BoxGeometry(0.8, 0.03, 0.8).translate(0, h - 0.015, 0),
+    bulb: new THREE.BoxGeometry(0.5, 0.02, 0.5).translate(0, h - FLUSH_DEPTH + 0.01, 0),
+  }
+}
+
+/** The cells of the room the level's boss keeps to, which on a generated floor is its exit room. */
+export function nestCells(level: Level): Set<number> {
+  const nest = level.boss ? level.plan?.rooms.find((r) => r.role === 'exit') : undefined
+  return new Set(nest?.cells ?? [])
 }
 
 export interface DecorMeshes {
@@ -232,12 +253,22 @@ export function buildDecor(level: Level, every: readonly Lamp[]): DecorMeshes {
     )
   }
 
-  // A ceiling fitting is three merged parts, so every lamp of a level costs three draws in all.
-  const hung = overhead.map((l) => ({ x: l.x * s, y: 0, z: l.z * s, yaw: 0 }))
+  // A ceiling fitting is three merged parts, so every lamp of a level costs three draws in all,
+  // and two more for the flush ones over a nest.
+  const nest = nestCells(level)
+  const inNest = (l: Lamp) => nest.has(l.cellZ * level.width + l.cellX)
+  const hang = (some: Lamp[]) => some.map((l) => ({ x: l.x * s, y: 0, z: l.z * s, yaw: 0 }))
+  const hung = hang(overhead.filter((l) => !inNest(l)))
   const fitting = fittingGeometries(h)
   scatter(fitting.plate, steel, hung)
   scatter(fitting.bulb, bulb, hung)
   scatter(fitting.cage, darkSteel, hung)
+  const flat = hang(overhead.filter(inNest))
+  if (flat.length > 0) {
+    const flush = flushGeometries(h)
+    scatter(flush.plate, steel, flat)
+    scatter(flush.bulb, bulb, flat)
+  }
 
   const pipePlaces = decor.pipes.map((p) => onFace(p.x, p.z, p.dx, p.dz, 0.26, h * PIPE_Y))
   scatter(new THREE.CylinderGeometry(0.14, 0.14, s, 7).rotateZ(Math.PI / 2), pipe, pipePlaces)
