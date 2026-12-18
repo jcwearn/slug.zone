@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import {
+  BASE_SENSITIVITY,
+  DEFAULT_EFFECTS_VOLUME,
+  DEFAULT_MOUSE_STEP,
   DEFAULT_MUSIC_VOLUME,
+  MOUSE_FACTORS,
+  mouseFactor,
+  musicGain,
+  sensitivityFor,
+  stepMouse,
+  type Settings,
   loadSettings,
   MUSIC_MAX_GAIN,
   saveSettings,
@@ -24,6 +33,16 @@ const fake = (initial?: string): StorageAdapter & { raw: () => string | null } =
     // too -- so the test that tried to went green either way.
     raw: () => map.get(SETTINGS_KEY) ?? null,
   }
+}
+
+const base: Settings = {
+  version: 1,
+  musicVolume: DEFAULT_MUSIC_VOLUME,
+  developer: false,
+  effectsVolume: DEFAULT_EFFECTS_VOLUME,
+  mouseStep: DEFAULT_MOUSE_STEP,
+  invertLook: false,
+  screenShake: true,
 }
 
 const hostile = (): StorageAdapter => ({
@@ -132,7 +151,7 @@ describe('loadSettings', () => {
 
   it('reads back what was written', () => {
     const store = fake()
-    saveSettings(store, { version: 1, musicVolume: 0.7, developer: false })
+    saveSettings(store, { ...base, musicVolume: 0.7 })
     expect(loadSettings(store).musicVolume).toBeCloseTo(0.7, 6)
   })
 
@@ -140,20 +159,20 @@ describe('loadSettings', () => {
     // Zero is falsy, and someone who turned the music off must not find it on
     // again next time.
     const store = fake()
-    saveSettings(store, { version: 1, musicVolume: 0, developer: false })
+    saveSettings(store, { ...base, musicVolume: 0 })
     expect(loadSettings(store).musicVolume).toBe(0)
   })
 
   it('has developer mode off until it is switched on, then remembers it', () => {
     const store = fake()
     expect(loadSettings(store).developer).toBe(false)
-    saveSettings(store, { version: 1, musicVolume: 0.7, developer: true })
+    saveSettings(store, { ...base, musicVolume: 0.7, developer: true })
     expect(loadSettings(store).developer).toBe(true)
   })
 
   it('keeps the volume of a save from before developer mode, and leaves the mode off', () => {
     const settings = loadSettings(fake('{"version":1,"musicVolume":0.7}'))
-    expect(settings).toEqual({ version: 1, musicVolume: 0.7, developer: false })
+    expect(settings).toEqual({ ...base, musicVolume: 0.7, developer: false })
   })
 
   it('does not switch developer mode on for anything but true', () => {
@@ -201,14 +220,110 @@ describe('loadSettings', () => {
 
 describe('saveSettings', () => {
   it('swallows a store that refuses to write', () => {
-    expect(() =>
-      saveSettings(hostile(), { version: 1, musicVolume: 0.5, developer: false }),
-    ).not.toThrow()
+    expect(() => saveSettings(hostile(), { ...base, musicVolume: 0.5 })).not.toThrow()
   })
 
   it('clamps on the way out too, so bad data never reaches storage', () => {
     const store = fake()
-    saveSettings(store, { version: 1, musicVolume: 12, developer: false })
+    saveSettings(store, { ...base, musicVolume: 12 })
     expect(JSON.parse(store.raw()!).musicVolume, 'what was actually written').toBe(1)
+  })
+})
+
+describe('the pause screen settings', () => {
+  // The captain's answer on the plan: this browser keeps them, and an old
+  // record of the volume and developer mode alone still loads.
+  const changed: Settings = {
+    version: 1,
+    musicVolume: 0.6,
+    developer: true,
+    effectsVolume: 0.3,
+    mouseStep: 7,
+    invertLook: true,
+    screenShake: false,
+  }
+
+  it('keeps every setting through a save and a load', () => {
+    const store = fake()
+    saveSettings(store, changed)
+    expect(loadSettings(store)).toEqual(changed)
+  })
+
+  it('writes them to storage in the same record the volume was in', () => {
+    const store = fake()
+    saveSettings(store, changed)
+    expect(JSON.parse(store.raw()!)).toMatchObject({
+      version: 1,
+      mouseStep: 7,
+      invertLook: true,
+      screenShake: false,
+      effectsVolume: 0.3,
+    })
+  })
+
+  it('loads an old record, with every new setting at what the game has always done', () => {
+    expect(loadSettings(fake('{"version":1,"musicVolume":0.5,"developer":true}'))).toEqual({
+      ...base,
+      musicVolume: 0.5,
+      developer: true,
+    })
+  })
+
+  it('turns shake off only for a stored false', () => {
+    for (const value of ['0', '"no"', 'null', '{}']) {
+      const raw = `{"version":1,"musicVolume":0.3,"screenShake":${value}}`
+      expect(loadSettings(fake(raw)).screenShake, value).toBe(true)
+    }
+    expect(loadSettings(fake('{"version":1,"screenShake":false}')).screenShake).toBe(false)
+  })
+
+  it('clamps and defaults what was edited by hand', () => {
+    const load = (rest: string) => loadSettings(fake(`{"version":1,${rest}}`))
+    expect(load('"mouseStep":99').mouseStep).toBe(MOUSE_FACTORS.length - 1)
+    expect(load('"mouseStep":-4').mouseStep).toBe(0)
+    expect(load('"mouseStep":2.5').mouseStep).toBe(DEFAULT_MOUSE_STEP)
+    expect(load('"mouseStep":"fast"').mouseStep).toBe(DEFAULT_MOUSE_STEP)
+    expect(load('"effectsVolume":7').effectsVolume).toBe(1)
+    expect(load('"effectsVolume":"loud"').effectsVolume).toBe(DEFAULT_EFFECTS_VOLUME)
+    expect(load('"invertLook":"yes"').invertLook).toBe(false)
+  })
+
+  it('does not throw when the browser will not store them', () => {
+    expect(() => saveSettings(hostile(), changed)).not.toThrow()
+    expect(loadSettings(hostile())).toEqual(base)
+  })
+})
+
+describe('mouse speed', () => {
+  it('has today as its middle step, exactly', () => {
+    expect(MOUSE_FACTORS.length % 2).toBe(1)
+    expect(mouseFactor(DEFAULT_MOUSE_STEP)).toBe(1)
+    expect(DEFAULT_MOUSE_STEP).toBe((MOUSE_FACTORS.length - 1) / 2)
+    expect(sensitivityFor(DEFAULT_MOUSE_STEP)).toBe(0.0022)
+    expect(BASE_SENSITIVITY).toBe(0.0022)
+  })
+
+  it('runs from about 0.4 to 2.5 times, each step faster than the last', () => {
+    expect(mouseFactor(0)).toBe(0.4)
+    expect(mouseFactor(MOUSE_FACTORS.length - 1)).toBe(2.5)
+    for (let i = 1; i < MOUSE_FACTORS.length; i++) {
+      expect(MOUSE_FACTORS[i]).toBeGreaterThan(MOUSE_FACTORS[i - 1])
+    }
+  })
+
+  it('steps by one and stops at the ends', () => {
+    expect(stepMouse(4, 1)).toBe(5)
+    expect(stepMouse(4, -1)).toBe(3)
+    expect(stepMouse(0, -1)).toBe(0)
+    expect(stepMouse(MOUSE_FACTORS.length - 1, 1)).toBe(MOUSE_FACTORS.length - 1)
+  })
+})
+
+describe('the music while paused', () => {
+  it('is a quarter of the level it plays at, and back to it on resume', () => {
+    for (const volume of [0.1, 0.3, 1]) {
+      expect(musicGain(volume, true)).toBeCloseTo(musicGain(volume, false) / 4, 12)
+    }
+    expect(musicGain(0.3, false)).toBeCloseTo(0.3 * MUSIC_MAX_GAIN, 12)
   })
 })

@@ -83,8 +83,16 @@ import { createEndWait, tickEndWait } from './ui/endwait.ts'
 import { globOf, LICK, type Cause } from './player/cause.ts'
 import { createTally, pressTally, snapTally, stepTally, type Tally } from './ui/tally.ts'
 import { browserStorage } from './save/storage.ts'
-import { bankLevel, createRun, levelSeed, summarise, type Run } from './run.ts'
-import { loadSettings, saveSettings, stepVolume, volumePercent } from './save/settings.ts'
+import { bankLevel, createRun, levelSeed, summarise, summaryLines, type Run } from './run.ts'
+import {
+  loadSettings,
+  saveSettings,
+  sensitivityFor,
+  stepVolume,
+  volumePercent,
+} from './save/settings.ts'
+import { createGateMenu, driveMenu, meansPlay, type RowId } from './ui/pausemenu.ts'
+import type { MenuView } from './ui/gate.ts'
 import { aimDirection, shotEndpoint } from './player/aim.ts'
 import {
   armourScale,
@@ -128,14 +136,7 @@ import { refundFor, spillFor, spreadRot } from './weapons/perkfx.ts'
 import { PERK_BY_ID, offer } from './weapons/perks.ts'
 import { Puddles, PuddleViews } from './weapons/puddles.ts'
 import type { WeaponDef } from './weapons/types.ts'
-import {
-  createFeel,
-  hitKickAngles,
-  kickFeel,
-  shakeFeel,
-  shakeOffset,
-  tickFeel,
-} from './weapons/feel.ts'
+import { createFeel, kickFeel, shakeFeel, tickFeel, viewFeel } from './weapons/feel.ts'
 import { Viewmodel } from './weapons/viewmodel.ts'
 import { Tracers } from './weapons/tracers.ts'
 import {
@@ -168,9 +169,13 @@ import {
   playTallyTick,
   playTell,
   unlockAudio,
+  setSfxVolume,
 } from './audio/sfx.ts'
 import {
   calmMusic,
+  duckMusic,
+  isMusicOn,
+  musicLevelNow,
   musicVolume,
   setMusicVolume,
   setThreat,
@@ -272,6 +277,7 @@ const store = browserStorage()
 // value even though the synths do not exist until the first click.
 const settings = loadSettings(store)
 setMusicVolume(settings.musicVolume)
+setSfxVolume(settings.effectsVolume)
 let tally: Tally | null = null
 /** A perk chest is open and its three perks are on screen: nothing else moves. */
 let choice: PerkChoice | null = null
@@ -621,7 +627,13 @@ function clearedOnMap(): ReadonlySet<number> | null {
   return clearedSet
 }
 
+/** A run has begun: Escape from here on pauses it rather than showing the title. */
+let started = false
+const gateMenu = createGateMenu()
+
 const input = new Input(canvas, () => {
+  started = true
+  Object.assign(gateMenu, createGateMenu())
   // Order matters: the context has to exist before anything can be scheduled
   // on it, and both hang off the same gesture because a browser will not give
   // you an AudioContext without one.
@@ -629,6 +641,95 @@ const input = new Input(canvas, () => {
   wakeMusic()
   cueMusic()
 })
+
+input.sensitivity = sensitivityFor(settings.mouseStep)
+input.invertLook = settings.invertLook
+
+/** What a change to a setting touches, and the disk. Nothing here may throw. */
+function applySettings(changed: RowId | null): void {
+  if (changed === null) return
+  setMusicVolume(settings.musicVolume)
+  setSfxVolume(settings.effectsVolume)
+  input.sensitivity = sensitivityFor(settings.mouseStep)
+  input.invertLook = settings.invertLook
+  saveSettings(store, settings)
+  if (changed === 'effects') playReadyClick()
+}
+
+function fullscreenState(): boolean | null {
+  return document.fullscreenEnabled ? document.fullscreenElement !== null : null
+}
+
+function toggleFullscreen(): void {
+  try {
+    const asked = document.fullscreenElement
+      ? document.exitFullscreen()
+      : document.documentElement.requestFullscreen()
+    asked.catch(() => {})
+  } catch {
+    // A browser that refuses is a row that does nothing.
+  }
+}
+
+/**
+ * The title, the pause screen and a released death screen: the controls that
+ * work with the mouse free, and the music keys, which the play path below only
+ * reaches once the mouse is taken.
+ */
+function freeMouse(gate: 'title' | 'pause' | 'death' | 'win'): void {
+  input.tick()
+  const click = input.consumeClick()
+  const { across, down } = input.consumeSteps()
+  const confirm = input.consumeConfirm()
+  const back = input.consumeBack()
+
+  if (gate === 'title' || gate === 'pause') {
+    const result = driveMenu(gate, gateMenu, settings, {
+      click,
+      across,
+      down,
+      confirm,
+      back,
+      musicOff: !isMusicOn(),
+    })
+    applySettings(result.changed)
+    // A step on a muted music row brings the music back at that volume.
+    if (result.changed === 'music' && !isMusicOn()) toggleMusic()
+    if (result.fullscreen) toggleFullscreen()
+  }
+
+  if (input.consumeMute()) toggleMusic()
+  const notches = input.consumeVolume()
+  if (notches !== 0) {
+    settings.musicVolume = stepVolume(musicVolume(), notches > 0 ? 1 : -1)
+    applySettings('music')
+  }
+}
+
+/** Which screen is up. The loop and the lock listener both ask. */
+function gateNow(): 'death' | 'win' | 'pause' | 'title' | null {
+  if (health.dead) return 'death'
+  if (won) return 'win'
+  if (input.isEngaged) return null
+  return started ? 'pause' : 'title'
+}
+
+// The lock is requested inside the click or Enter handler, where WebKit allows it.
+input.meansPlay = (click) => {
+  const gate = gateNow()
+  return gate !== null && meansPlay(gate, gateMenu, click)
+}
+
+function menuView(): MenuView {
+  return {
+    menu: gateMenu,
+    settings,
+    musicOn: isMusicOn(),
+    fullscreen: fullscreenState(),
+    ready: input.canLock,
+    runLine: summaryLines(runSummary())[0],
+  }
+}
 
 /** Cheap enough for every tick: asking for the track already on does nothing. */
 function cueMusic(): void {
@@ -1140,6 +1241,9 @@ if (import.meta.env.DEV && playtest) {
     seconds: session.elapsed,
     weapon: arsenal.current,
     engaged: input.isEngaged,
+    paused: started && !input.isEngaged && !health.dead && !won,
+    musicLevel: musicLevelNow(),
+    sensitivity: input.sensitivity,
     rooms: world.rooms,
     choice,
     perks: [...arsenal.perks],
@@ -1153,6 +1257,9 @@ document.addEventListener('visibilitychange', () => {
 })
 document.addEventListener('pointerlockchange', () => {
   if (!document.pointerLockElement) setSawMotor(null)
+  // The loop stops in a hidden tab while the music plays on, so the duck
+  // cannot wait for it.
+  duckMusic(started && !document.pointerLockElement && !health.dead && !won)
 })
 
 new Loop({
@@ -1167,13 +1274,16 @@ new Loop({
       return
     }
     // Death stays up over a released mouse: it is what the next click answers.
-    const gate = health.dead ? 'death' : won ? 'win' : input.isEngaged ? null : 'title'
+    const gate = gateNow()
     screen.showGate(
       gate,
       dt,
       gate === 'death' || gate === 'win' ? runSummary() : null,
       settings.developer,
+      gate === 'title' || gate === 'pause' ? menuView() : null,
     )
+    duckMusic(gate === 'pause')
+    if (gate !== null && !input.isEngaged) freeMouse(gate)
     viewmodel.showInPlay(gate === null && !tally && !choice && !devMenu)
     // Read on every tick, so a press made where the menu cannot open is not kept.
     const menuKey = input.consumeMenu() && settings.developer
@@ -1655,16 +1765,15 @@ new Loop({
     // Every frame rather than every tick, so a fade put away behind the death
     // screen or the tally is not left drawn on the frozen picture.
     view.setHurt(hurt.fades, player.yaw)
-    const kick = hitKickAngles(feel)
+    const { climb, kick, offset: shake } = viewFeel(feel, settings.screenShake)
     view.camera.rotation.set(
-      player.pitch + feel.climb + kick.pitch,
+      player.pitch + climb + kick.pitch,
       player.yaw,
       kick.roll + sprintRoll(player.bobPhase, stride),
       'YXZ',
     )
     // A view offset rather than a moved camera, so the shake is whole pixels
     // of the low-resolution picture and the HUD stays put.
-    const shake = shakeOffset(feel)
     if (shake.x === 0 && shake.y === 0) view.camera.clearViewOffset()
     else {
       view.camera.setViewOffset(RT_WIDTH, RT_HEIGHT, shake.x, shake.y, RT_WIDTH, RT_HEIGHT)

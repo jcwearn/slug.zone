@@ -48,6 +48,8 @@ const NOISE_SECONDS = 1.5
 export interface Band {
   /** The volume, as a linear gain. */
   setLevel(gain: number): void
+  /** The gain the mixer is at right now. */
+  level(): number
   /** Resolves once the room reverb has been generated. */
   ready: Promise<unknown>
   /** Put a song on the transport. The caller starts the transport. */
@@ -270,7 +272,8 @@ export function createBand(startLevel: number): Band {
   }
 
   const setLevel = (next: number) => {
-    volume.gain.value = next
+    // A short ramp: a step in gain on a playing signal clicks.
+    volume.gain.rampTo(next, 0.05)
   }
 
   const switchFor = ({ gain }: Tone.Gain) => {
@@ -290,6 +293,7 @@ export function createBand(startLevel: number): Band {
 
   return {
     setLevel,
+    level: () => volume.gain.value,
     ready: room.ready,
     schedule,
     silence,

@@ -1,5 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Input, moveVector, TURN_RATE, WHEEL_GAP_MS, type Action } from './input.ts'
+import {
+  Input,
+  lockReady,
+  lookDelta,
+  LOCK_REFUSED_MS,
+  moveVector,
+  TURN_RATE,
+  WHEEL_GAP_MS,
+  type Action,
+} from './input.ts'
+import { BASE_SENSITIVITY, sensitivityFor } from '../save/settings.ts'
 
 const holding =
   (...down: Action[]) =>
@@ -243,5 +253,126 @@ describe('the browser input faults', () => {
     const e = new Event('contextmenu', { cancelable: true })
     window.dispatchEvent(e)
     expect(e.defaultPrevented).toBe(false)
+  })
+})
+
+describe('lookDelta', () => {
+  // The player's own words: a mouse speed step scales the turn, and invert
+  // turns mouse up into looking down. Pitch is positive up, yaw positive left.
+  it('turns by pixels times the sensitivity, left for a mouse moved left', () => {
+    const look = lookDelta(-100, 0, BASE_SENSITIVITY, false)
+    expect(look.yaw).toBeCloseTo(100 * 0.0022, 9)
+    expect(look.pitch).toBeCloseTo(0, 12)
+  })
+
+  it('looks up for a mouse pushed away, and down for one pulled back', () => {
+    expect(lookDelta(0, -10, 0.0022, false).pitch).toBeGreaterThan(0)
+    expect(lookDelta(0, 10, 0.0022, false).pitch).toBeLessThan(0)
+  })
+
+  it('flips only the vertical when inverted', () => {
+    const plain = lookDelta(37, -21, 0.0022, false)
+    const flipped = lookDelta(37, -21, 0.0022, true)
+    expect(flipped.yaw).toBe(plain.yaw)
+    expect(flipped.pitch).toBe(-plain.pitch)
+  })
+
+  it('turns two and a half times as far at the top step as at the middle one', () => {
+    const middle = lookDelta(80, 0, sensitivityFor(4), false).yaw
+    const top = lookDelta(80, 0, sensitivityFor(8), false).yaw
+    expect(top / middle).toBeCloseTo(2.5, 9)
+    expect(middle).toBeCloseTo(-80 * 0.0022, 9)
+  })
+})
+
+describe('when a lock can work', () => {
+  it('refuses for 1.25 s after Escape and a hair more, then allows', () => {
+    expect(lockReady(1000 + 1249, 1000)).toBe(false)
+    expect(lockReady(1000 + LOCK_REFUSED_MS, 1000)).toBe(true)
+    expect(LOCK_REFUSED_MS).toBeGreaterThan(1250)
+    expect(lockReady(5, Number.NEGATIVE_INFINITY)).toBe(true)
+  })
+})
+
+describe('asking for the mouse after Escape', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
+
+  const world = (refuse: 'throws' | 'rejects' | 'no') => {
+    vi.useFakeTimers()
+    const doc = Object.assign(new EventTarget(), { pointerLockElement: null as unknown })
+    vi.stubGlobal('window', new EventTarget())
+    vi.stubGlobal('document', doc)
+    const asks = vi.fn((): unknown => {
+      if (refuse === 'throws') throw new Error('refused')
+      return refuse === 'rejects' ? Promise.reject(new Error('refused')) : undefined
+    })
+    const canvas = { requestPointerLock: asks } as unknown as HTMLCanvasElement
+    const input = new Input(canvas)
+    const lock = (on: boolean) => {
+      doc.pointerLockElement = on ? canvas : null
+      doc.dispatchEvent(new Event('pointerlockchange'))
+    }
+    return { input, asks, lock }
+  }
+
+  it('holds an early click until the browser will take it, then asks once', () => {
+    const { input, asks, lock } = world('no')
+    lock(true)
+    lock(false)
+    input.requestLock()
+    expect(asks).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1000)
+    input.tick()
+    expect(asks).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(400)
+    input.tick()
+    input.tick()
+    expect(asks).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks at once on a first visit, when no lock has been given up', () => {
+    const { input, asks } = world('no')
+    input.requestLock()
+    expect(asks).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not throw when the browser refuses, by exception or by rejected promise', async () => {
+    for (const how of ['throws', 'rejects'] as const) {
+      const { input, asks } = world(how)
+      expect(() => input.requestLock()).not.toThrow()
+      expect(asks).toHaveBeenCalledTimes(1)
+      await Promise.resolve()
+      // Forgotten rather than retried in a loop: the next click asks again.
+      input.tick()
+      expect(asks).toHaveBeenCalledTimes(1)
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('asks for the lock inside the click itself when the click means play', () => {
+    // WebKit gives a lock only to a request made within the gesture, never to a
+    // frame callback that follows it.
+    const { input, asks } = world('no')
+    const box = { left: 0, top: 0, width: 640, height: 400 }
+    const canvas = (input as unknown as { canvas: { getBoundingClientRect: () => unknown } }).canvas
+    canvas.getBoundingClientRect = () => box
+    input.meansPlay = (click) => click !== null && click.x < 160
+    const click = (clientX: number) =>
+      window.dispatchEvent(Object.assign(new Event('mousedown'), { clientX, clientY: 100 }))
+    click(500)
+    expect(asks).not.toHaveBeenCalled()
+    click(100)
+    expect(asks).toHaveBeenCalledTimes(1)
+    expect(input.consumeClick()).toEqual({ x: 50, y: 50 })
+  })
+
+  it('asks for the lock inside the Enter press when Enter means play', () => {
+    const { input, asks } = world('no')
+    input.meansPlay = (click) => click === null
+    window.dispatchEvent(Object.assign(new Event('keydown'), { code: 'Enter', repeat: false }))
+    expect(asks).toHaveBeenCalledTimes(1)
   })
 })

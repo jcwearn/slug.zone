@@ -10,10 +10,13 @@
 
 import type { Tell } from '../enemies/enemy.ts'
 import { placedSink, type Placement } from './placement.ts'
+import { DEFAULT_EFFECTS_VOLUME, EFFECTS_MAX_GAIN } from '../save/settings.ts'
 
 let ctx: AudioContext | null = null
 let master: GainNode | null = null
 let noiseBuffer: AudioBuffer | null = null
+/** Set before the first click, when the master does not exist yet. */
+let masterGain = EFFECTS_MAX_GAIN * DEFAULT_EFFECTS_VOLUME
 
 export function unlockAudio(): void {
   if (ctx) {
@@ -28,7 +31,7 @@ export function unlockAudio(): void {
 
   ctx = new Ctor()
   master = ctx.createGain()
-  master.gain.value = 0.5
+  master.gain.value = masterGain
   master.connect(ctx.destination)
 
   // One second of white noise, reused by every noise-based effect. Generating
@@ -38,8 +41,10 @@ export function unlockAudio(): void {
   for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
 }
 
+/** 0..1 of the gain the effects have always had. */
 export function setSfxVolume(value: number): void {
-  if (master) master.gain.value = Math.max(0, Math.min(1, value))
+  masterGain = Math.max(0, Math.min(1, value)) * EFFECTS_MAX_GAIN
+  if (master) master.gain.value = masterGain
 }
 
 /** Where a sound is scheduled: a context, the node it ends in and the time it starts. */

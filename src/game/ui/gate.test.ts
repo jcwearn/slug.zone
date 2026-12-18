@@ -40,25 +40,10 @@ describe('the title and death screens', () => {
     expect(TITLE_KEYS.join(' ')).not.toMatch(/DEVELOPER|SCREENSHOT|TAB/)
   })
 
-  it('keeps every control the title listed', () => {
+  it('keeps two lines: moving, looking, firing, opening and Esc; the rest is on the pause keys', () => {
+    expect(TITLE_KEYS).toHaveLength(2)
     const all = TITLE_KEYS.join(' · ')
-    for (const control of [
-      'WASD MOVE',
-      'MOUSE LOOK',
-      'CLICK FIRE',
-      'E / SPACE OPEN DOORS',
-      'SHIFT RUN',
-      '1 SHAKER',
-      '2 GRINDER',
-      '3 SPRINKLER',
-      '4 ICE MELTER',
-      '5 SALT LICK',
-      'F SALT SAW',
-      'WHEEL SWAP',
-      'M MUSIC',
-      '[ ] VOLUME',
-      'ESC RELEASE',
-    ]) {
+    for (const control of ['MOVE', 'LOOK', 'FIRE', 'OPEN DOORS', 'ESC PAUSE']) {
       expect(all).toContain(control)
     }
   })

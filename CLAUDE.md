@@ -617,9 +617,27 @@ the next at level one with a fresh arsenal, full health and a new seed; finishin
 a level carries health, armour, weapons, ammo and perks forward
 (`campaign.ts`), and finishing the last one shows the win screen. `run.ts` holds
 the run number, the seed (`levelSeed` gives each level its own from it) and what
-the death and win screens say. Nothing about a run is saved; the only thing in
-storage is the volume and the developer mode switch (`save/settings.ts`), and a
-browser still holding the old best times ignores them.
+the death and win screens say. Nothing about a run is saved; what is in
+storage is the settings (`save/settings.ts`: music and effects volume, mouse speed,
+invert look, screen shake, developer mode), and a browser still holding the old best
+times ignores them. A record from before the pause screen holds only the music volume
+and developer mode and still loads, the rest at today's values.
+
+**Esc in a run is the pause screen, and the title is only the first visit.** `started`
+in main.ts is set by the first engage; after it a released mouse shows `pause`, not
+`title`. `ui/pausemenu.ts` holds the rows, the click hit-test and `driveMenu` (mouse, or
+arrows and Enter) and `gate.ts` paints them from the same constants, so a click and a
+plate cannot disagree. Chrome refuses a pointer lock for 1.25 s after Esc
+(`LOCK_REFUSED_MS` in `engine/input.ts`): `Input.requestLock` keeps an early click and
+makes it once a lock can work, and a refusal is caught. A click while the mouse is free
+is recorded (`consumeClick`) and also put to `Input.meansPlay` (main.ts sets it from
+`pausemenu.meansPlay`) inside the mousedown handler, as Enter is inside keydown: the lock
+is requested THERE, because WebKit refuses one requested from a frame callback. Only the
+wait out of Chrome's window is left to `Input.tick`. The music is ducked
+to a quarter while paused (`duckMusic`) and M and `[ ]` are read in `freeMouse`, because
+the play path below never runs with the mouse free. Mouse speed is a step in
+`MOUSE_FACTORS` with today's 0.0022 as the middle one; invert flips pitch only; the shake
+row zeroes recoil, shake and the hit kick together through `viewFeel` and nothing else.
 
 **The death and win screens answer a fresh click, not a held button.** `ui/endwait.ts` counts
 the seconds the screen has been up; a press counts only after `READ_TIME`, and main.ts drops the fire flag
