@@ -6,7 +6,7 @@ import { parseLevel, type Level } from '../world/level.ts'
 import { CELLAR } from '../world/cellar.fixture.ts'
 import { updateCreatures, type CreatureEvent, type CreatureWorld } from './creatures.ts'
 import { countsAsKill, hitEnemy, ROAR_SECONDS, spawnEnemy, type Enemy } from './enemy.ts'
-import { isAlive, isUnaware } from './fsm.ts'
+import { activeDef, isAlive, isUnaware } from './fsm.ts'
 import { Globs } from './projectiles.ts'
 import { hatch } from './spawner.ts'
 import { generateLevel } from '../rooms/generate.ts'
@@ -41,9 +41,9 @@ function matriarch(x: number, z: number): Enemy {
   return boss
 }
 
-/** Below two fifths of her health, where the shell has split. */
+/** Below half her health, where the shell has split. */
 function enrage(boss: Enemy): Enemy {
-  boss.mind.hp = boss.def.hp * 0.4 - 1
+  boss.mind.hp = boss.def.hp * boss.def.enrage!.below - 1
   // Already in the fight, so that the roar is not part of what is being watched.
   boss.roared = true
   return boss
@@ -167,7 +167,7 @@ describe('the Matriarch laying', () => {
 describe("the Matriarch's roar", () => {
   it('is over before she starts pawing', () => {
     const boss = matriarch(4.5, 4.5)
-    boss.mind.hp = boss.def.hp * 0.4 - 1
+    boss.mind.hp = boss.def.hp * boss.def.enrage!.below - 1
     const w = world(floor(), [boss], 10.5, 4.5)
     let pawed = 0
     run(w, 3, (_events, t) => {
@@ -202,7 +202,7 @@ describe("the Matriarch's roar", () => {
       other.facing = facing(other, other.x + 1, other.z)
     }
     const w = world(level, [boss, behindWall, farCorner, nextRoom], 2.5, 5.5)
-    boss.mind.hp = boss.def.hp * 0.4 + 5
+    boss.mind.hp = boss.def.hp * boss.def.enrage!.below + 5
     return { boss, behindWall, farCorner, nextRoom, w }
   }
 
@@ -261,7 +261,7 @@ describe("the Matriarch's roar", () => {
         .filter((e) => e.type !== 'pickup')
         .map((e) => spawnEnemy(e.type, e.x, e.z))
       const boss = enemies.find((e) => e.def.id === 'matriarch')!
-      boss.mind.hp = boss.def.hp * 0.4 - 1
+      boss.mind.hp = boss.def.hp * boss.def.enrage!.below - 1
       // From the start room, where only the roar can wake a creature of the nest.
       const from = plan.rooms[plan.start].cells[0]
       const player = { x: (from % level.width) + 0.5, z: Math.floor(from / level.width) + 0.5 }
@@ -331,5 +331,53 @@ describe('the Matriarch with her shell off', () => {
     run(w, 6, () => states.add(boss.mind.state))
     expect(states).not.toContain('paw')
     expect(states).toContain('attack')
+  })
+})
+
+describe('the Matriarch threatens a player who keeps moving', () => {
+  it('throws three globs in a fan, 1.6 cells apart where they reach the player', () => {
+    const boss = matriarch(9.5, 4.5)
+    const w = world(floor(), [boss], 16.5, 4.5)
+    let thrown: number[] = []
+    run(w, 6, (events) => {
+      if (thrown.length > 0 || !events.some((e) => e.kind === 'spit')) return
+      // Where each flight line crosses the player's column.
+      thrown = w.globs.items
+        .filter((g) => g.active)
+        .map((g) => boss.z + (g.vz / g.vx) * (w.player.x - boss.x))
+        .sort((a, b) => a - b)
+    })
+    expect(thrown).toHaveLength(3)
+    expect(thrown[1]).toBeCloseTo(4.5, 3)
+    expect(thrown[1] - thrown[0]).toBeCloseTo(1.6, 3)
+    expect(thrown[2] - thrown[1]).toBeCloseTo(1.6, 3)
+  })
+
+  it('takes half of what a shot does with her shell off, and all of it while dazed', () => {
+    const boss = enrage(matriarch(9.5, 4.5))
+    const before = boss.mind.hp
+    hitEnemy(boss, 10, 0, boss.x + 1, boss.z, () => 1)
+    expect(before - boss.mind.hp).toBe(5)
+
+    boss.mind.state = 'daze'
+    const dazed = boss.mind.hp
+    hitEnemy(boss, 10, 0, boss.x + 1, boss.z, () => 1)
+    expect(dazed - boss.mind.hp).toBe(10)
+  })
+
+  it('takes a hit in her first phase at the plating alone', () => {
+    const boss = matriarch(9.5, 4.5)
+    boss.facing = Math.PI / 2
+    const before = boss.mind.hp
+    hitEnemy(boss, 10, 0, boss.x + 1, boss.z, () => 1)
+    expect(before - boss.mind.hp).toBe(10)
+  })
+
+  it('loses her shell at half health', () => {
+    const boss = matriarch(9.5, 4.5)
+    boss.mind.hp = boss.def.hp * 0.5 + 1
+    expect(activeDef(boss.mind, boss.def)).toBe(boss.def)
+    boss.mind.hp = boss.def.hp * 0.5 - 1
+    expect(activeDef(boss.mind, boss.def).armour).toBeNull()
   })
 })

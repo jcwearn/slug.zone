@@ -171,20 +171,27 @@ export function updateCreatures(world: CreatureWorld, dt: number): CreatureEvent
         }
         // Launched from the creature's own height toward the player's chest, so
         // the arc is visible against the floor rather than skimming it.
-        const glob = globs.spawn(
-          enemy.x,
-          enemy.z,
-          def.height * level.wallHeight * 0.8,
-          aimX,
-          aimZ,
-          space.eyeY(EYE_HEIGHT) - 0.35,
-          def.projectile.speed,
-          def.damage,
-          enemy.def.id,
-        )
-        if (glob) {
-          glob.radius = def.projectile.radius
-          events.push({ kind: 'spit', enemy })
+        const dx = aimX - enemy.x
+        const dz = aimZ - enemy.z
+        const flat = Math.hypot(dx, dz) || 1
+        // The aimed glob first, then one to each side of it at the player.
+        const offsets = def.projectile.fan ? [0, -def.projectile.fan, def.projectile.fan] : [0]
+        for (const offset of offsets) {
+          const glob = globs.spawn(
+            enemy.x,
+            enemy.z,
+            def.height * level.wallHeight * 0.8,
+            aimX - (dz / flat) * offset,
+            aimZ + (dx / flat) * offset,
+            space.eyeY(EYE_HEIGHT) - 0.35,
+            def.projectile.speed,
+            def.damage,
+            enemy.def.id,
+          )
+          if (glob) {
+            glob.radius = def.projectile.radius
+            if (offset === 0) events.push({ kind: 'spit', enemy })
+          }
         }
       } else {
         hurt(def.damage, enemy)

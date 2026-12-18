@@ -143,14 +143,14 @@ describe('the salt saw: plating', () => {
     expect(mother.mind.hp).toBeCloseTo(ENEMIES.matriarch.hp - 7 * scale, 6)
   })
 
-  it('cuts her whole once the shell is off her', () => {
+  it('is not turned away by plating once the shell is off her, though she takes half', () => {
     const mother = stand('matriarch', 0.5)
     mother.mind.hp = ENEMIES.matriarch.hp * 0.3
     const scale = armourScale(mother, from.x, from.z)
     expect(scale).toBe(1)
     const before = mother.mind.hp
     bite(mother)
-    expect(mother.mind.hp).toBe(before - 7)
+    expect(mother.mind.hp).toBe(before - 7 * ENEMIES.matriarch.enrage!.def.resist!)
   })
 })
 
