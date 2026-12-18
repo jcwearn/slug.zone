@@ -5,6 +5,7 @@ import type { WeaponDef } from './types.ts'
 import { Crosshair } from '../ui/crosshair.ts'
 import { UNQUANTISED_LAYER } from '../engine/renderer.ts'
 import { skinTexture } from '../engine/textures.ts'
+import { bursts, BURSTS } from './shotlight.ts'
 import { buildHand, type Grip } from './hand.ts'
 import {
   buildGrinder,
@@ -137,14 +138,14 @@ export class Viewmodel {
     // The first version was a 0.12 opaque cream quad with depthTest off --
     // most of the weapon's own height -- so every shot painted a big pale
     // diamond straight over the gun instead of flashing at its muzzle.
-    // Additive blending is what makes it read as light rather than a card.
+    // Normal blending: the painted burst is three flat tones, and added to the
+    // picture they would wash to white instead of keeping the weapon's colour.
     // One unit across, so the weapon's flash size is the scale.
     this.flash = new THREE.Mesh(
       new THREE.PlaneGeometry(1, 1),
       new THREE.MeshBasicMaterial({
         transparent: true,
         opacity: 0.9,
-        blending: THREE.AdditiveBlending,
         depthWrite: false,
       }),
     )
@@ -166,12 +167,24 @@ export class Viewmodel {
     this.crosshair.mesh.visible = visible
   }
 
+  /** The painted bursts of each weapon, built the first time it fires. */
+  private readonly painted = new Map<string, THREE.DataTexture[]>()
+  private burst = 0
+  private readonly facing = new THREE.Quaternion()
+
   onFire(def: WeaponDef): void {
+    // The next of four bursts each shot, and the quad turned a step as well,
+    // so no two in a row match. Counted, not drawn at random.
+    this.burst++
+    let set = this.painted.get(def.id)
+    if (!set) this.painted.set(def.id, (set = bursts(def)))
+    const material = this.flash.material as THREE.MeshBasicMaterial
+    material.map = set[this.burst % BURSTS]
+    material.needsUpdate = true
     // A weapon with no flash throws something else off instead.
     this.flashTimer = def.flash.size > 0 ? FLASH_TIME : 0
     this.kick = def.recoil.kick
     this.recover = def.recoil.recover
-    ;(this.flash.material as THREE.MeshBasicMaterial).color.setHex(def.flash.colour)
   }
 
   update(arsenal: Arsenal, dt: number, bobPhase: number, moving: boolean, stride = 0): void {
@@ -225,9 +238,19 @@ export class Viewmodel {
       // the size so repeated fire is not one sprite pulsing.
       const t = this.flashTimer / FLASH_TIME
       const mat = this.flash.material as THREE.MeshBasicMaterial
-      mat.opacity = 0.9 * t
-      const size = definition(arsenal).flash.size
-      this.flash.scale.setScalar(size * (0.7 + (1 - t) * 0.6 + Math.random() * 0.25))
+      const def = definition(arsenal)
+      // Held at full for the first part of its life, then a step down: three flat tones
+      // should not fade through all the shades between them.
+      mat.opacity = t > 0.4 ? 1 : 0.6
+      this.flash.scale.setScalar(
+        def.flash.size * (def.automatic ? 2.6 : 3.1) * (0.8 + (1 - t) * 0.35),
+      )
+      // Face the camera whatever the weapon's pose, then turn by the burst's own step.
+      host.getWorldQuaternion(this.facing).invert()
+      this.flash.quaternion.copy(this.facing)
+      this.flash.rotateZ(this.burst * 1.1)
+      // In front of the muzzle, towards the middle of the view.
+      this.flash.position.y += def.flash.size * 0.35
     }
 
     // Exponential, so a heavy kick snaps back fast at first and then settles.
@@ -280,7 +303,7 @@ export class Viewmodel {
   }
 }
 
-const FLASH_TIME = 0.06
+const FLASH_TIME = 0.085
 /** Where the weapon is held: high enough that the hand stands on the status bar. */
 const ROOT_X = 0.165
 const ROOT_Y = -0.045

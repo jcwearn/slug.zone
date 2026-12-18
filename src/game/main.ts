@@ -141,6 +141,7 @@ import type { WeaponDef } from './weapons/types.ts'
 import { createFeel, kickFeel, shakeFeel, tickFeel, viewFeel } from './weapons/feel.ts'
 import { Viewmodel } from './weapons/viewmodel.ts'
 import { Tracers } from './weapons/tracers.ts'
+import { ShotLight } from './weapons/shotlight.ts'
 import {
   playAlert,
   playCall,
@@ -200,6 +201,7 @@ const view = new RetroRenderer(canvas)
 const rng = mulberry32(0xc0ffee)
 
 const lantern = lightWorld(view.scene)
+const shotLight = new ShotLight(view.scene)
 
 const tracers = new Tracers()
 const reveal = new Reveal()
@@ -1160,6 +1162,7 @@ function landLicks(dt: number): void {
     // Salt jump: the blast throws the player rather than hurting them.
     if (push) pushPlayer(player, push.x, push.z)
     blockRenderer.explode(at, radius * world.s * 0.4)
+    shotLight.blast(at, stillQuery.matches)
     // Debris in every direction, since there is no surface to scatter it off.
     tracers.emitImpact(at.x, at.y, at.z, 0, 0, rng, weapon.grain, 48)
     shakeFeel(feel, 1 - Math.hypot(x - player.x, z - player.z) / BLAST_FELT, stillQuery.matches)
@@ -1532,6 +1535,7 @@ new Loop({
         else if (result.def!.droplet) spray(result.def!, result.angles!)
         else resolveVolley(result.def!, result.angles!)
         viewmodel.onFire(result.def!)
+        shotLight.fired(result.def!, stillQuery.matches)
         kickFeel(feel, result.def!, stillQuery.matches)
         snarlTimer = 0.35
         if (result.def!.id === 'grinder') playGrinderBlast(rng())
@@ -1754,6 +1758,10 @@ new Loop({
     viewmodel.update(arsenal, dt, player.bobPhase, moving, strideShown())
     tickFeel(feel, dt)
     tickHurt(hurt, dt)
+    tracers.eye.copy(view.camera.position)
+    tracers.still = stillQuery.matches
+    globRenderer.eye.copy(view.camera.position)
+    shotLight.update(dt, view.camera, globs.items, world.s)
     tracers.update(dt)
     reveal.update(dt)
     globRenderer.sync(globs, world.s)
