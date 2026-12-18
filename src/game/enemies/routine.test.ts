@@ -79,16 +79,24 @@ describe.each(FLOORS.map((l) => [l.id, l] as const))('the routines of %s', (_id,
   beforeAll(() => {
     for (const seed of SEEDS) {
       const last = new Map<Enemy, { x: number; z: number }>()
+      const waited = new Map<Enemy, boolean>()
+      const pausedInDoorway = new Map<Enemy, boolean>()
       undisturbed(source, seed, (e, all) => {
         const at = `${e.def.id} at ${e.x.toFixed(1)},${e.z.toFixed(1)}, seed ${seed}`
         if (!inArea(level, e.area, e.postX, e.postZ, e.x, e.z)) strayed.push(at)
         const before = last.get(e)
         const standing = before !== undefined && Math.hypot(e.x - before.x, e.z - before.z) < 1e-4
         const away = Math.hypot(e.x - e.postX, e.z - e.postZ)
-        // A creature held up by another one's body is waiting for it to move, not stopping by choice.
-        const held = all.some(
-          (o) => o !== e && Math.hypot(o.x - e.x, o.z - e.z) < o.def.radius + e.def.radius + 0.05,
-        )
+        const wait = e.stroll?.wait ?? 0
+        if (wait > 0 && !(waited.get(e) ?? false))
+          pausedInDoorway.set(e, isDoorway(level, Math.floor(e.x), Math.floor(e.z)))
+        waited.set(e, wait > 0)
+        const touching = (o: Enemy) =>
+          o !== e && Math.hypot(o.x - e.x, o.z - e.z) < o.def.radius + e.def.radius + 0.05
+        // A pause is the routine's own choice and is excused only if it began on legal ground
+        // and a body beside it then squeezed the creature into the doorway. A creature that is
+        // not pausing is walking, and one touching another body is waiting for it to move.
+        const held = all.some(touching) && (wait > 0 ? pausedInDoorway.get(e) === false : true)
         if (standing && !held && away > 0.5 && isDoorway(level, Math.floor(e.x), Math.floor(e.z))) {
           inDoorways.push(at)
         }

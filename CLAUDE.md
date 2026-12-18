@@ -930,8 +930,8 @@ for the tests that stand on it; `world/floors.fixture.ts` is a floor of each lev
 for the tests that need one.
 
 **Each level has a headliner, and one room on the way is its showcase.** `Look.headliner`
-(Grubs, Slimebloats, Brutes, Shellbacks, Spitters, the same every run) carries by far the
-largest weight in that look's `kinds`; every other creature but Grubs is cut to about 0.6 of
+(Grubs, Slimebloats, Brutes, Shellbacks, Spitters, the same every run) carries the largest weight
+of any creature but Grubs in that look's `kinds` (Grubs themselves on level one); every other creature but Grubs is cut to about 0.6 of
 what it was, so most rooms hold the headliner. `Look.showcase` is what one fight room on the
 way holds before the budget fills the rest: the first such room in the layout's placement
 order, which is not necessarily the first one the player reaches, and never the clutch's or

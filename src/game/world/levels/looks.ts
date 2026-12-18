@@ -36,8 +36,8 @@ export interface Look {
   /** Places of floor the layout fills, which sets how many rooms there are. */
   slots: number
   /**
-   * The creature this level is about: it carries the largest weight in `kinds`, so
-   * most rooms hold it, and `showcase` is the room on the way built round it.
+   * The creature this level is about: no creature but Grubs carries more weight in `kinds`
+   * (Grubs themselves on level one), so most rooms hold it, and `showcase` is the room on the way built round it.
    */
   headliner: string
   /** What the one showcase room on the way holds before its budget fills the rest. */
