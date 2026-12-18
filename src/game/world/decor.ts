@@ -7,6 +7,16 @@ import { lightMaterial } from './lighting.ts'
 import { moodOf } from './mood.ts'
 import { fittingAt } from './themes.ts'
 import { FOUR_WAYS, placeSeed, type Lamp } from './lightgrid.ts'
+import {
+  ceilingParts,
+  ceilingSpans,
+  doorFrames,
+  FITTING_DEPTH,
+  FRAME_STUFF,
+  frameGeometries,
+  type Stuff,
+} from './fittings.ts'
+import { skinTexture } from '../engine/textures.ts'
 
 /**
  * Lamp cages, pipes, drains and brine drums.
@@ -145,17 +155,11 @@ export function drumPosition(
 }
 
 /**
- * How far below the ceiling a caged lamp fitting hangs, in world units. It clears every
- * creature's drawn height, the Matriarch's 0.92 of the room by 0.02 units, but her breath alone
- * takes her past it, which is why her nest has `FLUSH_DEPTH` instead.
- */
-export const FITTING_DEPTH = 0.3
-/**
  * How far below the ceiling a lamp in the Matriarch's nest comes. Breathing where she stands she
  * rises to 0.96 of the room, past the cage, and walking, winding up, roaring and rearing to call
  * take her through the ceiling itself. So over her ground a lamp is a panel against the ceiling:
  * she meets one only where she already passes the ceiling, and it is hidden where she is, as the
- * ceiling is.
+ * ceiling is. The ceiling beams and lintels of `fittings.ts` stay out of her room for the same reason.
  */
 export const FLUSH_DEPTH = 0.04
 
@@ -272,6 +276,35 @@ export function buildDecor(level: Level, every: readonly Lamp[]): DecorMeshes {
     scatter(flush.plate, steel, flat)
     scatter(flush.bulb, bulb, flat)
   }
+
+  const made = (stuff: Stuff) => {
+    const material =
+      'skin' in stuff
+        ? lightMaterial(new THREE.MeshLambertMaterial({ map: skinTexture(stuff.skin) }), 'body')
+        : lit(RAMPS[stuff.ramp][stuff.step])
+    disposables.push(material)
+    return material
+  }
+
+  // Beams, girders, pipes, icicles or strands across the ceiling, every one of them above the head
+  // of the tallest creature.
+  const spans = ceilingSpans(level, overhead, nest).map((p) => ({ x: p.x, y: h, z: p.z, yaw: 0 }))
+  for (const part of ceilingParts(level.id, s)) scatter(part.geometry, made(part.stuff), spans)
+
+  // The same frame round every doorway and the exit seal, so nothing says what a room pays.
+  const frame = doorFrames(level, nest)
+  const shapes = frameGeometries(s, h)
+  const framing = made(FRAME_STUFF[level.id] ?? { skin: 'iron' })
+  scatter(
+    shapes.post,
+    framing,
+    frame.posts.map((p) => ({ ...p, y: 0 })),
+  )
+  scatter(
+    shapes.head,
+    framing,
+    frame.heads.map((p) => ({ ...p, y: 0 })),
+  )
 
   const pipePlaces = decor.pipes.map((p) => onFace(p.x, p.z, p.dx, p.dz, 0.26, h * PIPE_Y))
   scatter(new THREE.CylinderGeometry(0.14, 0.14, s, 7).rotateZ(Math.PI / 2), pipe, pipePlaces)

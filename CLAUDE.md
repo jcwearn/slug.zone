@@ -738,6 +738,18 @@ surface is (`brick`); the theme names the texture it wears there. Geometry and
 door leaves both go through `textureFor` -- a door leaf that skips it stands
 out from the wall around it.
 
+No two levels share a floor or a ceiling (`themes.test.ts` holds it): boards, painted
+lanes (every fourth column of The Sorting Floor, `way` 1 of a floor), a wet tiled floor, rime and
+the nest's growth. A plain masonry wall shows one of three looks per FACE, by `wallWay` in
+`geometry.ts` (`brick~1` mended or broken, `brick~2` fitted), chosen by `placeSeed` of its
+position and never by a random draw. The faces beside the hidden wall are always plain, and a
+variant never moves a course, so neither can pass for the leaf's slip; the leaf itself wears the
+plain key, so `secretTell` and `textures.test.ts` are unchanged. `world/fittings.ts` holds what
+crosses each ceiling and the frame round every planned doorway and the seal, none at the hidden
+wall: every part of a ceiling fitting hangs no lower than `FITTING_DEPTH`, which is above the
+Matriarch's standing head and the eye (`fittings.test.ts`). Her room (`nestCells`) gets no beam, strand or lintel, because she rises past anything 0.3 down (`FLUSH_DEPTH` is her lamps' answer to it). Frames stand `FRAME_DEPTH` out of the
+wall, less than a body can reach. All of it is picture only.
+
 **Lamp light is baked and sampled by world position.** `lightgrid.ts` places the
 lamps and bakes the grid as plain data; `lighting.ts` teaches materials to read
 it through ONE shared set of uniforms, because creature materials are cached

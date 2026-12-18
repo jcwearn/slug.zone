@@ -126,3 +126,36 @@ describe('tanks and racks', () => {
     }
   })
 })
+
+/**
+ * SLZ-100, the places part: a mended, broken or fitted wall must not be mistaken for the hidden
+ * leaf, whose clue is courses a few rows out of line. A variant keeps its courses where its plain
+ * wall has them, and changes only a patch of it.
+ */
+describe('the other looks of a masonry wall', () => {
+  const SIZE = 64
+  const WALLS = ['brick', 'greybrick', 'tile', 'coldbrick', 'nest']
+
+  /** The share of texels that match the plain wall once it is moved `slip` rows down. */
+  const agreement = (plain: number[], seen: number[], slip: number) => {
+    let same = 0
+    for (let y = slip; y < SIZE; y++)
+      for (let x = 0; x < SIZE; x++) if (seen[y * SIZE + x] === plain[(y - slip) * SIZE + x]) same++
+    return same / (SIZE * (SIZE - slip))
+  }
+
+  it.each(WALLS.flatMap((key) => [1, 2].map((way) => `${key}~${way}`)))(
+    '%s keeps the courses of its plain wall in place and differs from it',
+    (key) => {
+      const plain = paint(key.split('~')[0])
+      const seen = paint(key)
+      expect(seen).not.toEqual(plain)
+      expect(agreement(plain, seen, 0)).toBeGreaterThan(0.5)
+      for (const slip of [1, 2, 3, 4]) {
+        expect(agreement(plain, seen, 0), `${key} against a slip of ${slip}`).toBeGreaterThan(
+          agreement(plain, seen, slip),
+        )
+      }
+    },
+  )
+})

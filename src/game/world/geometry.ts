@@ -3,6 +3,7 @@ import { cellAt, type Level } from './level.ts'
 import { TANK_FRAMES, texture } from '../engine/textures.ts'
 import { lightMaterial } from './lighting.ts'
 import { textureFor, type Surface } from './themes.ts'
+import { placeSeed } from './lightgrid.ts'
 
 /**
  * Build the level's meshes.
@@ -67,6 +68,22 @@ function opaque(level: Level, x: number, z: number): boolean {
   return Boolean(cell.wall ?? cell.void)
 }
 
+/** Of a plain wall's faces, the share that are mended or broken, and the share, counted from the same roll, up to which they are fitted. */
+const WAY_MENDED = 0.2
+const WAY_FITTED = 0.31
+
+/**
+ * Which look a wall face wears: 0 plain, 1 mended or broken, 2 fitted. Chosen by where the face is,
+ * so a floor looks the same every time. Beside the hidden wall every face is plain: a patch or a
+ * grille there would make its leaf's slipped courses easier or harder to see than they are meant to be.
+ */
+export function wallWay(level: Level, x: number, z: number, dir: number): 0 | 1 | 2 {
+  const secret = level.plan?.secret
+  if (secret && Math.abs(secret.x - x) + Math.abs(secret.z - z) <= 1) return 0
+  const r = (placeSeed(level.id, x, z, dir, 5) % 1000) / 1000
+  return r < WAY_MENDED ? 1 : r < WAY_FITTED ? 2 : 0
+}
+
 /**
  * Vertex data only -- no meshes, no materials, no textures.
  *
@@ -81,8 +98,8 @@ export function buildLevelBuffers(level: Level): Map<string, FaceBatch> {
 
   // Keyed by the texture the theme puts on that surface, so two surfaces that
   // end up wearing the same one share a draw call.
-  const batchFor = (surface: Surface, kind: string) => {
-    const key = textureFor(level.id, surface, kind)
+  const batchFor = (surface: Surface, kind: string, way = 0) => {
+    const key = textureFor(level.id, surface, kind, way)
     let b = batches.get(key)
     if (!b) {
       b = emptyBatch()
@@ -103,7 +120,8 @@ export function buildLevelBuffers(level: Level): Map<string, FaceBatch> {
       // leaf itself is built by `doorview.ts` as its own mesh, because a face
       // merged into one of these batches cannot move.
       if (cell.wall) {
-        const b = batchFor('wall', cell.wall)
+        const wall = cell.wall
+        const face = (dir: number) => batchFor('wall', wall, wallWay(level, x, z, dir))
         const x0 = x * s
         const x1 = (x + 1) * s
         const z0 = z * s
@@ -112,7 +130,7 @@ export function buildLevelBuffers(level: Level): Map<string, FaceBatch> {
         // A face is only drawn where this wall borders something see-through.
         if (!opaque(level, x, z - 1)) {
           quad(
-            b,
+            face(0),
             [
               [x1, 0, z0],
               [x0, 0, z0],
@@ -126,7 +144,7 @@ export function buildLevelBuffers(level: Level): Map<string, FaceBatch> {
         }
         if (!opaque(level, x, z + 1)) {
           quad(
-            b,
+            face(1),
             [
               [x0, 0, z1],
               [x1, 0, z1],
@@ -140,7 +158,7 @@ export function buildLevelBuffers(level: Level): Map<string, FaceBatch> {
         }
         if (!opaque(level, x - 1, z)) {
           quad(
-            b,
+            face(2),
             [
               [x0, 0, z0],
               [x0, 0, z1],
@@ -154,7 +172,7 @@ export function buildLevelBuffers(level: Level): Map<string, FaceBatch> {
         }
         if (!opaque(level, x + 1, z)) {
           quad(
-            b,
+            face(3),
             [
               [x1, 0, z1],
               [x1, 0, z0],
@@ -169,7 +187,7 @@ export function buildLevelBuffers(level: Level): Map<string, FaceBatch> {
       } else {
         // Floor and ceiling for every cell you could ever stand in --
         // floor, exit, and the door and secret cells whose leaves lift away.
-        const floor = batchFor('floor', cell.exit ? 'slime' : level.floorTex)
+        const floor = batchFor('floor', cell.exit ? 'slime' : level.floorTex, x % 4 === 2 ? 1 : 0)
         quad(
           floor,
           [
