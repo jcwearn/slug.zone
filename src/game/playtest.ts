@@ -1,6 +1,7 @@
 import { hasLineOfSight } from './engine/collision.ts'
-import type { Enemy } from './enemies/enemy.ts'
+import { CALL_POSE_SECONDS, ROAR_SECONDS, type Enemy } from './enemies/enemy.ts'
 import { isAlive, isUnaware } from './enemies/fsm.ts'
+import { OOZE } from './enemies/render.ts'
 import type { PlayerState } from './player/controller.ts'
 import type { PlayerHealth } from './player/health.ts'
 import type { Level } from './world/level.ts'
@@ -98,16 +99,94 @@ export function playtestState(game: LiveGame) {
 
 export type PlaytestState = ReturnType<typeof playtestState>
 
+/** The poses `pose` holds a creature in, each at its tallest. */
+export const HELD_POSES = ['stand', 'walk', 'windup', 'roar', 'call'] as const
+export type HeldPose = (typeof HELD_POSES)[number]
+
+/** The age at which an ooze of this rate is at the top of its stretch. */
+const crest = (rate: number) => Math.PI / (2 * rate)
+
+/**
+ * Set what `poseEnemy` reads so the creature shows `pose` at the height of it. Most of these last
+ * a fraction of a second in play and pass through their tallest in a frame or two, too quick to
+ * photograph against anything. `enraged` is the second look of a creature with a phase, which a
+ * roar always has.
+ */
+export function holdPose(enemy: Enemy, pose: HeldPose, enraged: boolean): void {
+  const { def, mind } = enemy
+  const rage = def.enrage
+  mind.hp = rage && (enraged || pose === 'roar') ? def.hp * rage.below * 0.5 : def.hp
+  mind.brine = 0
+  mind.timer = 0
+  Object.assign(enemy, {
+    shoveTime: 0,
+    hitAge: Infinity,
+    hop: null,
+    duck: null,
+    fleeing: false,
+    chatterTime: 0,
+    scrapeTime: 0,
+    callTime: 0,
+    layTime: 0,
+    roarTime: 0,
+    strolling: false,
+    doing: null,
+  })
+  if (pose === 'stand') {
+    mind.state = 'idle'
+    enemy.age = crest(OOZE.still.rate)
+    return
+  }
+  enemy.age = crest(OOZE.moving.rate)
+  mind.state = 'chase'
+  // A wind-up is drawn by what is left of `timer`, which is 0 as it lands.
+  if (pose === 'windup') mind.state = 'attack'
+  if (pose === 'roar') enemy.roarTime = ROAR_SECONDS / 2
+  if (pose === 'call') enemy.callTime = CALL_POSE_SECONDS / 2
+}
+
+/** What main.ts lends the playtest to stop the world for a picture. */
+export interface Stillness {
+  /** Stop or restart the world's tick. The picture goes on being drawn either way. */
+  hold(on: boolean): void
+  /** Pose every creature as it now stands, which a held tick no longer does. */
+  redraw(): void
+}
+
+/** Where to put a creature for `pose`, in cells and radians. */
+export interface PoseRequest {
+  x: number
+  z: number
+  facing: number
+  pose: HeldPose
+  enraged?: boolean
+}
+
 /**
  * `setHealth` is for the crates: a trade is offered only below full health, what it pays depends
- * on how far below, and the developer menu has no row that sets it.
+ * on how far below, and the developer menu has no row that sets it. `pose` and `place` are for a
+ * picture of a creature against the level: `pose` holds the world still first, so nothing moves
+ * either of them on, and `hold(false)` lets it go.
  */
-export function exposePlaytest(read: () => LiveGame): void {
+export function exposePlaytest(read: () => LiveGame, still: Stillness): void {
   Object.defineProperty(window, 'slugPlaytest', {
     value: Object.freeze({
       state: () => playtestState(read()),
       setHealth: (hp: number) => {
         read().health.hp = hp
+      },
+      hold: (on: boolean) => still.hold(on),
+      /** Creature `index` of `state().creatures`. */
+      pose: (index: number, at: PoseRequest) => {
+        still.hold(true)
+        const enemy = read().enemies[index]
+        Object.assign(enemy, { x: at.x, z: at.z, facing: at.facing })
+        holdPose(enemy, at.pose, at.enraged ?? false)
+        still.redraw()
+      },
+      /** The player's eye, at standing height whatever the walk had it at. */
+      place: (x: number, z: number, yaw: number, pitch: number) => {
+        Object.assign(read().player, { x, z, yaw, pitch, eyeOffset: 0 })
       },
     }),
   })

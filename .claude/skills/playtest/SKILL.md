@@ -82,6 +82,16 @@ The second goes to the nearest perk crate instead, taps E and picks a card.
 `frames/crate-*.png` show the crate shut, open, held and after, `live.md` says what
 came of it, and the command fails if the crate was not reached or not emptied.
 
+For a change to how the boss is drawn or what hangs over her, hold her still:
+
+```sh
+npm run playtest:live -- --level e1m5 --seed 7 --pose stand,walk,windup,windup:enraged,roar,call
+```
+
+Nothing is played. She is held under the ceiling lamp nearest her post in each
+pose at its tallest, slid sideways a quarter cell at a time, and photographed from
+3 and 1.5 cells, from the side and head on, with one frame of the lamp alone.
+
 ## 4. Put the report in the pull request
 
 Say what moved, naming the roll behind each worst number. Include two replays,

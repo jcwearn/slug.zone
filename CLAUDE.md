@@ -983,7 +983,10 @@ request that answers the skill's five questions.
 
 `src/game/sim/` is the game without a renderer, and `scripts/playtest*.mjs` are
 its command lines. `src/game/playtest.ts` lets the live check read the running
-game through `window.slugPlaytest`, and set health so a crate's trade is offered.
+game through `window.slugPlaytest`, set health so a crate's trade is offered, and
+stop the world to hold a creature in one pose (`holdPose`) for a picture:
+`npm run playtest:live -- --level e1m5 --seed 7 --pose windup,roar` holds the
+Matriarch under the ceiling lamp nearest her post and photographs each pose.
 main.ts reaches it only behind `import.meta.env.DEV`, with
 `?playtest&level=e1m2&seed=7`, so keep it that way: the production build must not
 carry it.

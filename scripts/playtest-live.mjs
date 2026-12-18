@@ -27,6 +27,10 @@ const HELP = `npm run playtest:live -- [options]
                        at full health
   --perks <ways>       how to take each perk choice that comes up: key, click or enter, comma separated.
                        With it, --chest walks to the nearest perk crate instead
+  --pose <poses>       on a level with a boss, hold her still under the ceiling lamp nearest her post in
+                       each pose given (stand, walk, windup, roar, call, comma separated), slid sideways
+                       across it a quarter of a cell at a time, and photograph her side on; nothing is
+                       played. Add :enraged to a pose for her second look (a roar always has it)
   --seconds <n>        how long to watch (default 12), or the longest to take with --chest (default 180)
   --every <n>          seconds between frames (default 2)
   --out <dir>          where to write; must be outside the repo
@@ -46,6 +50,7 @@ const { values, positionals } = parseArgs({
     secret: { type: 'boolean' },
     hp: { type: 'string', default: '40' },
     perks: { type: 'string', default: '' },
+    pose: { type: 'string' },
     seconds: { type: 'string' },
     every: { type: 'string', default: '2' },
     out: { type: 'string' },
@@ -115,6 +120,10 @@ const { levelFor } = await load('src/game/world/episode.ts')
 const { createRun } = await load('src/game/run.ts')
 const { CHEST_HOVER } = await load('src/game/pickups/render.ts')
 const { CRATE_REACH } = await load('src/game/rooms/rooms.ts')
+const { placeLamps } = await load('src/game/world/lightgrid.ts')
+const { hasLineOfSight } = await load('src/game/engine/collision.ts')
+const { movementDelta } = await load('src/game/player/controller.ts')
+const { HELD_POSES } = await load('src/game/playtest.ts')
 const levelAt = LEVELS.findIndex((l) => l.id === values.level)
 if (levelAt < 0) throw new Error(`no level ${values.level}`)
 // What the game plays: level one is the floor its run seed draws, the same one the page builds.
@@ -181,6 +190,23 @@ if (values.chest) {
   }
   steps.push({ walk, within: CRATE_REACH - 0.2, clear: true }, { crate: room })
 }
+/** What `--pose` asks for, as [pose, enraged] pairs, checked before anything starts. */
+const poses = (values.pose ?? '')
+  .split(',')
+  .filter(Boolean)
+  .map((asked) => {
+    const [pose, second] = asked.split(':')
+    if (!HELD_POSES.includes(pose) || (second !== undefined && second !== 'enraged')) {
+      throw new Error(
+        `--pose takes ${HELD_POSES.join(', ')}, each with :enraged or not, not ${asked}`,
+      )
+    }
+    return [pose, second === 'enraged']
+  })
+if (poses.length > 0 && !level.boss) throw new Error(`${values.level} has no boss to hold`)
+/** Where `--pose` stood, filled in as it goes. */
+let posed = null
+
 // How each choice is taken, in the order they come up; the game puts the cards up for 0.4 s first.
 const ways = values.perks === '' ? [] : values.perks.split(',')
 const taken = []
@@ -218,7 +244,8 @@ try {
   })
   await page.mouse.click(size.width / 2, size.height / 2)
   await page.waitForFunction(() => window.slugPlaytest.state().engaged, null, { timeout: 10_000 })
-  await drive()
+  if (poses.length > 0) await photograph()
+  else await drive()
 } finally {
   const video = join(out, 'play.webm')
   await context.close()
@@ -326,6 +353,94 @@ async function workCrate(room) {
   crate.after = (await state()).hp
   crate.left = await holds()
   crate.done = crate.left.length === 0 && (values.chest !== 'trade' || crate.after > crate.before)
+}
+
+/** Two drawn frames, so a picture taken after a change shows it. */
+function drawn() {
+  return page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  )
+}
+
+/**
+ * The boss held in each `--pose` under the ceiling lamp nearest her post. Each pose is taken from
+ * three cells off and from a cell and a half, side on and head on, with her middle under the lamp
+ * and then slid a quarter of a cell at a time towards the camera's right, so the fitting crosses
+ * her from the middle of her back to past her edge.
+ */
+async function photograph() {
+  const now = await state()
+  const index = now.creatures.findIndex((c) => c.type === level.boss)
+  const boss = now.creatures[index]
+  const cell = (x, z) => Math.floor(z) * level.width + Math.floor(x)
+  const room = level.plan.rooms.find((r) => r.cells.includes(cell(boss.post.x, boss.post.z)))
+  const lamp = placeLamps(level)
+    .filter((l) => l.overhead && room.cells.includes(cell(l.x, l.z)))
+    .sort(
+      (a, b) =>
+        Math.hypot(a.x - boss.post.x, a.z - boss.post.z) -
+        Math.hypot(b.x - boss.post.x, b.z - boss.post.z),
+    )[0]
+  if (!lamp) throw new Error(`no ceiling lamp hangs in ${level.boss}'s room`)
+  // The camera stands off the lamp on the first bearing with three cells of open floor.
+  const off = (bearing, d) => {
+    const step = movementDelta(bearing, 0, d)
+    return { x: lamp.x + step.x, z: lamp.z + step.z }
+  }
+  const open = (p) => {
+    const at = level.cells[cell(p.x, p.z)]
+    return at?.floor && !at.door && hasLineOfSight(level, p.x, p.z, lamp.x, lamp.z)
+  }
+  const bearing = Array.from({ length: 16 }, (_, k) => (k * Math.PI) / 8).find((b) =>
+    open(off(b, 3)),
+  )
+  if (bearing === undefined) throw new Error('no open floor three cells from the lamp')
+  posed = { lamp, cameras: [], shots: [] }
+  const shoot = async (name, at) => {
+    await page.evaluate(([i, request]) => window.slugPlaytest.pose(i, request), [index, at])
+    await drawn()
+    frames++
+    await page.screenshot({ path: join(out, 'frames', `${name}.png`) })
+    posed.shots.push({ name, ...at })
+  }
+  for (const d of [3, 1.5]) {
+    const camera = { ...off(bearing, d), d }
+    posed.cameras.push(camera)
+    const yaw = facing(camera.x, camera.z, lamp.x, lamp.z)
+    // Aimed a little under the fitting, so the crosshair is not drawn over it.
+    const aimY = level.wallHeight * (d > 2 ? 0.7 : 0.8)
+    const pitch = Math.atan2(aimY - eye, d * level.cellSize)
+    await page.evaluate(
+      ([x, z, y, p]) => window.slugPlaytest.place(x, z, y, p),
+      [camera.x, camera.z, yaw, pitch],
+    )
+    const right = movementDelta(yaw, 1, 0)
+    const back = movementDelta(yaw, 0, -2)
+    const from = `${d}cells`
+    // The lamp with nothing under it, and her out of sight behind the camera.
+    await shoot(`${from}-lamp-alone`, {
+      x: camera.x + back.x,
+      z: camera.z + back.z,
+      facing: yaw,
+      pose: 'stand',
+    })
+    for (const [pose, enraged] of poses) {
+      for (const [side, turn] of [
+        ['side', Math.PI / 2],
+        ['head', Math.PI],
+      ]) {
+        for (const slide of [0, 0.25, 0.5]) {
+          await shoot(`${from}-${side}-${pose}${enraged ? '-enraged' : ''}-${slide.toFixed(2)}`, {
+            x: lamp.x + right.x * slide,
+            z: lamp.z + right.z * slide,
+            facing: yaw + turn,
+            pose,
+            enraged,
+          })
+        }
+      }
+    }
+  }
 }
 
 async function drive() {
@@ -510,6 +625,18 @@ function crateLine() {
   return `${inside}; ${values.chest === 'take' ? 'taken' : 'traded'}, ${health}`
 }
 
+/** Where `--pose` put the lamp, the camera and the boss, for the report. */
+function poseLines() {
+  const at = (p) => `${p.x.toFixed(2)},${p.z.toFixed(2)}`
+  return [
+    `- ${level.boss} held under the ceiling lamp at ${at(posed.lamp)}, from ${posed.cameras.map(at).join(' and ')}`,
+    ...posed.shots.map(
+      (s) =>
+        `  - frames/${s.name}.png: ${s.pose}${s.enraged ? ' enraged' : ''} at ${at(s)}, facing ${s.facing.toFixed(2)}`,
+    ),
+  ]
+}
+
 function write(video) {
   const rows = samples.map((s) => {
     const hunting = s.creatures.filter((c) => c.hunting)
@@ -519,7 +646,7 @@ function write(video) {
   const lines = [
     '# Live playtest',
     '',
-    `- ${values.level}, seed ${values.seed}, player ${values.player}`,
+    `- ${values.level}, seed ${values.seed}, ${posed ? 'held for pictures' : `player ${values.player}`}`,
     `- drawn by: ${gpu}`,
     `- video: ${video}`,
     `- frames: ${frames}, in frames/`,
@@ -528,15 +655,20 @@ function write(video) {
     ...(died === null ? [] : [`- died at ${died.toFixed(1)}s, where the run ends`]),
     ...(stopped ? [`- script stopped: ${stopped}`] : []),
     ...(values.chest ? [`- crate: ${crateLine()}`] : []),
+    ...(posed ? poseLines() : []),
     '',
     ...taken.map(
       (t) =>
         `- perk taken by ${t.way}: offered ${t.offered.join(', ')}; held after: ${t.held.join(', ')}`,
     ),
     '',
-    '| seconds | health | hunting | on you | at |',
-    '| --- | --- | --- | --- | --- |',
-    ...rows,
+    ...(posed
+      ? []
+      : [
+          '| seconds | health | hunting | on you | at |',
+          '| --- | --- | --- | --- | --- |',
+          ...rows,
+        ]),
     '',
   ]
   writeFileSync(join(out, 'live.md'), lines.join('\n'))
