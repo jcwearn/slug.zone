@@ -1,6 +1,36 @@
 import * as THREE from 'three'
 import { WEAPONS } from './definitions.ts'
 import type { Grain as GrainStyle } from './types.ts'
+import { CAMERA_FOV, RT_HEIGHT } from '../engine/renderer.ts'
+
+/** A chip is never drawn wider than this many pixels of the 320x200 picture. */
+export const CHIP_MAX_PIXELS = 5
+/** Rows of the picture one world unit covers at distance 1, looking straight ahead. */
+const PIXELS_PER_UNIT = RT_HEIGHT / (2 * Math.tan((CAMERA_FOV / 2) * (Math.PI / 180)))
+/** The octahedron's radius, and how much taller than wide a chip is stretched. */
+const CHIP_RADIUS = 0.62
+const CHIP_TALL = 1.35
+
+/**
+ * The scale a chip is drawn at: the grain's own size, held under what would
+ * cover `CHIP_MAX_PIXELS` at its distance. A chip passing the eye shrinks to
+ * nothing instead of landing on the screen as a block.
+ */
+export function chipScale(size: number, distance: number): number {
+  const widest = 2 * CHIP_RADIUS * CHIP_TALL
+  return Math.min(size * 1.15, (CHIP_MAX_PIXELS * distance) / (PIXELS_PER_UNIT * widest))
+}
+
+/** A faceted chip, each face its own flat shade, so it catches the light as it turns. */
+function chip(): THREE.BufferGeometry {
+  const geometry = new THREE.OctahedronGeometry(CHIP_RADIUS, 0).toNonIndexed()
+  const shades = [1, 0.72, 0.5, 0.86, 0.6, 0.94, 0.42, 0.78]
+  const colours = new Float32Array(24 * 3)
+  for (let f = 0; f < 8; f++)
+    for (let v = 0; v < 3; v++) colours.fill(shades[f], (f * 3 + v) * 3, (f * 3 + v) * 3 + 3)
+  geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3))
+  return geometry
+}
 
 /**
  * Salt grains in flight and the puffs they leave on impact.
@@ -49,10 +79,14 @@ export class Tracers {
   private readonly dummy = new THREE.Object3D()
   private readonly tint = new THREE.Color()
   private next = 0
+  /** Where the picture is taken from, set each frame. */
+  readonly eye = new THREE.Vector3()
+  /** Reduced motion: chips fly but do not tumble. */
+  still = false
 
   constructor() {
-    const geo = new THREE.BoxGeometry(1, 1, 1)
-    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false })
+    const geo = chip()
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, vertexColors: true })
     this.mesh = new THREE.InstancedMesh(geo, mat, MAX_GRAINS)
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
     this.mesh.frustumCulled = false
@@ -287,7 +321,16 @@ export class Tracers {
       const grain = this.grains[i]
       if (grain.alive) {
         this.dummy.position.set(grain.x, grain.y, grain.z)
-        this.dummy.scale.setScalar(grain.scale)
+        const distance = Math.hypot(
+          grain.x - this.eye.x,
+          grain.y - this.eye.y,
+          grain.z - this.eye.z,
+        )
+        const size = chipScale(grain.scale, distance)
+        this.dummy.scale.set(size, size * CHIP_TALL, size)
+        // Turned by its age and its slot, so neighbours do not tumble in step.
+        if (this.still) this.dummy.rotation.set(i, i * 2, i)
+        else this.dummy.rotation.set(grain.age * 19 + i, grain.age * 13 + i * 2, i)
       } else {
         // Zero scale rather than moving it away: a degenerate instance is
         // cheaper to reject than one that still has to be transformed and

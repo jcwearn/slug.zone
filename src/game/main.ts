@@ -141,6 +141,7 @@ import type { WeaponDef } from './weapons/types.ts'
 import { createFeel, kickFeel, shakeFeel, tickFeel, viewFeel } from './weapons/feel.ts'
 import { Viewmodel } from './weapons/viewmodel.ts'
 import { Tracers } from './weapons/tracers.ts'
+import { ShotLight } from './weapons/shotlight.ts'
 import {
   playAlert,
   playCall,
@@ -200,6 +201,7 @@ const view = new RetroRenderer(canvas)
 const rng = mulberry32(0xc0ffee)
 
 const lantern = lightWorld(view.scene)
+const shotLight = new ShotLight(view.scene)
 
 const tracers = new Tracers()
 const reveal = new Reveal()
@@ -217,6 +219,10 @@ view.scene.add(blockRenderer.group)
 const puddles = new Puddles()
 const puddleViews = new PuddleViews()
 view.scene.add(puddleViews.group)
+
+/** How far ahead of the eye a shot's grains start, and the vector they are read into. */
+const BARREL_DEPTH = 0.6
+const BARREL = new THREE.Vector3()
 
 const globs = new Globs()
 const globRenderer = new GlobRenderer(globs.items.length)
@@ -947,6 +953,9 @@ function shootPellet(angleOffset: number): PelletHit | null {
   const muzzleZ = originZ + rightZ * 0.35 + dir.z * 0.5
   const muzzleY = eyeY - 0.22
 
+  // Grains leave the barrel the flash is drawn at, whatever the line of the shot.
+  const barrel = viewmodel.sight(arsenal, view.camera, BARREL_DEPTH, BARREL)
+
   const endX = originX + dir.x * end.distance
   const endY = eyeY + dir.y * end.distance
   const endZ = originZ + dir.z * end.distance
@@ -965,14 +974,14 @@ function shootPellet(angleOffset: number): PelletHit | null {
     const hx = muzzleX + dir.x * struck.distance
     const hy = muzzleY + dir.y * struck.distance
     const hz = muzzleZ + dir.z * struck.distance
-    tracers.emitShot(muzzleX, muzzleY, muzzleZ, hx, hy, hz, def.grain, rng)
+    tracers.emitShot(barrel.x, barrel.y, barrel.z, hx, hy, hz, def.grain, rng)
     tracers.emitImpact(hx, hy, hz, -dir.x, -dir.z, rng, def.grain)
 
     // Damage is NOT applied here. See `resolveVolley`.
     return { target: struck.target, damage: dealt, shield }
   }
 
-  tracers.emitShot(muzzleX, muzzleY, muzzleZ, endX, endY, endZ, def.grain, rng)
+  tracers.emitShot(barrel.x, barrel.y, barrel.z, endX, endY, endZ, def.grain, rng)
 
   if (def.mods.bounce && end.stoppedBy === 'wall' && wallHit) {
     const second = bounce(
@@ -1162,6 +1171,7 @@ function landLicks(dt: number): void {
     // Salt jump: the blast throws the player rather than hurting them.
     if (push) pushPlayer(player, push.x, push.z)
     blockRenderer.explode(at, radius * world.s * 0.4)
+    shotLight.blast(at, stillQuery.matches)
     // Debris in every direction, since there is no surface to scatter it off.
     tracers.emitImpact(at.x, at.y, at.z, 0, 0, rng, weapon.grain, 48)
     shakeFeel(feel, 1 - Math.hypot(x - player.x, z - player.z) / BLAST_FELT, stillQuery.matches)
@@ -1546,6 +1556,7 @@ new Loop({
         else if (result.def!.droplet) spray(result.def!, result.angles!)
         else resolveVolley(result.def!, result.angles!)
         viewmodel.onFire(result.def!)
+        shotLight.fired(result.def!, stillQuery.matches)
         kickFeel(feel, result.def!, stillQuery.matches)
         snarlTimer = 0.35
         if (result.def!.id === 'grinder') playGrinderBlast(rng())
@@ -1768,6 +1779,10 @@ new Loop({
     viewmodel.update(arsenal, dt, player.bobPhase, moving, strideShown())
     tickFeel(feel, dt)
     tickHurt(hurt, dt)
+    tracers.eye.copy(view.camera.position)
+    tracers.still = stillQuery.matches
+    globRenderer.eye.copy(view.camera.position)
+    shotLight.update(dt, view.camera, globs.items, world.s)
     tracers.update(dt)
     reveal.update(dt)
     globRenderer.sync(globs, world.s)
