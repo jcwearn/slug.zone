@@ -105,8 +105,8 @@ export function placeDecor(level: Level, lamps: readonly Lamp[]): Decor {
   }
 
   /** The corner of a cell a prop may stand in: two walls meet, and it is not a corridor, a doorway or an entity's cell. */
-  const cornerOf = (x: number, z: number): { dx: number; dz: number } | null => {
-    if (occupied.has(`${x},${z}`)) return null
+  const cornerOf = (x: number, z: number, crowded = false): { dx: number; dz: number } | null => {
+    if (!crowded && occupied.has(`${x},${z}`)) return null
     // A doorway is a passage, not a place to stack things.
     if (FOUR_WAYS.some(([dx, dz]) => isDoor(x + dx, z + dz))) return null
     for (const [dx, dz] of [
@@ -128,12 +128,17 @@ export function placeDecor(level: Level, lamps: readonly Lamp[]): Decor {
   for (const room of level.plan?.rooms ?? []) {
     if (room.role !== 'fight' && room.role !== 'exit') continue
     if (room.role === 'exit' && level.boss) continue
-    const corners = room.cells
-      .map((i) => ({ x: i % level.width, z: Math.floor(i / level.width) }))
-      .flatMap(({ x, z }) => {
-        const corner = cornerOf(x, z)
-        return corner ? [{ x, z, ...corner }] : []
-      })
+    const cornersWhere = (crowded: boolean) =>
+      room.cells
+        .map((i) => ({ x: i % level.width, z: Math.floor(i / level.width) }))
+        .flatMap(({ x, z }) => {
+          const corner = cornerOf(x, z, crowded)
+          return corner ? [{ x, z, ...corner }] : []
+        })
+    // A room whose only corners have a creature standing in them still has its drum: a drum is
+    // picture only, and a room without one reads as a different kind of room.
+    let corners = cornersWhere(false)
+    if (corners.length === 0) corners = cornersWhere(true)
     if (corners.length === 0) continue
     const pick = Math.floor(mulberry32(placeSeed(level.id, room.id, 5))() * corners.length)
     decor.drums.push(corners[pick])

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { reachableFromStart, unreachableWalkableCells, parseLevel } from '../world/level.ts'
 import { LEVELS } from '../world/levels/index.ts'
+import { CHAIN_REACH, GUARD_REACH } from './cards.ts'
 import { generateLevel, WAVE_FROM } from './generate.ts'
 import type { FloorPlan, RoomPlan } from '../world/types.ts'
 
@@ -87,6 +88,49 @@ export function describeGenerated(index: number): void {
           expect(room.reward, `seed ${seed} room ${room.id}`).not.toBeNull()
         }
       }
+    })
+
+    it("deals every side room one card of the level's deck, and fewer than a third hold a single creature", () => {
+      const cards = look.deck.map((c) => [...c.creatures].sort().join())
+      let rooms = 0
+      let single = 0
+      for (const { seed, plan } of floors) {
+        for (const room of sideRooms(plan.rooms)) {
+          const held = [...room.first.map((c) => c.type), ...room.second].sort().join()
+          expect(cards, `seed ${seed} room ${room.id}`).toContain(held)
+          rooms++
+          if (room.first.length + room.second.length === 1) single++
+        }
+      }
+      expect(single / rooms).toBeLessThan(1 / 3)
+    })
+
+    it("stands a chain's Slimebloats and a guard's Grubs within reach of each other", () => {
+      const near = (a: { x: number; z: number }, b: { x: number; z: number }) =>
+        Math.hypot(a.x - b.x, a.z - b.z)
+      let chains = 0
+      let guards = 0
+      for (const { seed, plan } of floors) {
+        for (const room of sideRooms(plan.rooms)) {
+          const bloats = room.first.filter((c) => c.type === 'slimebloat')
+          if (bloats.length > 1) {
+            chains++
+            for (const b of bloats.slice(1)) {
+              const closest = Math.min(...bloats.filter((o) => o !== b).map((o) => near(b, o)))
+              expect(closest, `seed ${seed} room ${room.id}`).toBeLessThanOrEqual(CHAIN_REACH)
+            }
+          }
+          const shell = room.first.find((c) => c.type === 'shellback')
+          if (shell) {
+            guards++
+            for (const g of room.first.filter((c) => c.type === 'grub'))
+              expect(near(shell, g), `seed ${seed} room ${room.id}`).toBeLessThanOrEqual(
+                GUARD_REACH,
+              )
+          }
+        }
+      }
+      expect(chains + guards).toBeGreaterThan(0)
     })
 
     it('holds no health in any crate: it is bought by giving an item up', () => {
