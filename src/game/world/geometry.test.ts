@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { buildLevelBuffers } from './geometry.ts'
+import { buildLevelBuffers, wallWay } from './geometry.ts'
+import { generateLevel } from '../rooms/generate.ts'
 import { parseLevel, type Level } from './level.ts'
 import type { LevelSource } from './types.ts'
 import e1m1 from './levels/e1m1.ts'
@@ -161,5 +162,54 @@ describe.each([
     // Nothing above the ceiling or below the floor, ever.
     for (const q of all) for (const c of q.corners) expect(c[1]).toBeGreaterThanOrEqual(0)
     for (const q of all) for (const c of q.corners) expect(c[1]).toBeLessThanOrEqual(h)
+  })
+})
+
+/**
+ * SLZ-100, the places part: plain walls show three looks chosen by position, so a seed always
+ * looks the same, and the faces beside a hidden wall are left plain so its clue stays as faint.
+ */
+describe('the looks of a wall face', () => {
+  const levels = [0, 1, 2, 3, 4].map((i) => parseLevel(generateLevel(i, 7).source))
+
+  it('are chosen by position alone: the same floor gives the same looks', () => {
+    for (const level of levels) {
+      const again = parseLevel(generateLevel(Number(level.id.slice(3)) - 1, 7).source)
+      for (let z = 0; z < level.height; z++)
+        for (let x = 0; x < level.width; x++)
+          for (const dir of [0, 1, 2, 3])
+            expect(wallWay(again, x, z, dir)).toBe(wallWay(level, x, z, dir))
+    }
+  })
+
+  it('use all three looks, the plain one most', () => {
+    for (const level of levels) {
+      const count = [0, 0, 0]
+      for (let z = 0; z < level.height; z++)
+        for (let x = 0; x < level.width; x++)
+          for (const dir of [0, 1, 2, 3]) count[wallWay(level, x, z, dir)]++
+      expect(Math.min(...count), level.id).toBeGreaterThan(0)
+      expect(count[0], level.id).toBeGreaterThan(count[1] + count[2])
+    }
+  })
+
+  it('leave every face beside the hidden wall plain', () => {
+    let seen = 0
+    for (let index = 0; index < 5; index++)
+      for (let seed = 1; seed <= 60; seed++) {
+        const level = parseLevel(generateLevel(index, seed).source)
+        const at = level.plan?.secret
+        if (!at) continue
+        seen++
+        for (const [dx, dz] of [
+          [0, 0],
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ])
+          for (const dir of [0, 1, 2, 3]) expect(wallWay(level, at.x + dx, at.z + dz, dir)).toBe(0)
+      }
+    expect(seen).toBeGreaterThan(100)
   })
 })

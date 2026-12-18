@@ -684,11 +684,266 @@ const racks: Painter = (put) => {
   })
 }
 
+/** What a painter named, texel by texel, so another can go over it. */
+function snapshot(base: Painter): [Ink, number][] {
+  const texels = new Array<[Ink, number]>(SIZE * SIZE).fill(['stone', 0])
+  base((x, y, ramp, step) => {
+    const at = (((y % SIZE) + SIZE) % SIZE) * SIZE + (((x % SIZE) + SIZE) % SIZE)
+    texels[at] = [ramp, Math.max(0, Math.min(7, Math.round(step)))]
+  })
+  return texels
+}
+
+/** A wall mended: a patch of its own masonry laid again in another tone. */
+const mended =
+  (base: Painter, ramp: Ink, seed: number): Painter =>
+  (put) => {
+    const under = snapshot(base)
+    const edge = makeNoise(seed, 8)
+    each((x, y) => {
+      const [r, s] = under[y * SIZE + x]
+      const bx = Math.floor((x + (Math.floor(y / 8) % 2 ? 8 : 0)) / 16)
+      const inPatch =
+        Math.hypot((bx * 16 - 24) / 26, (Math.floor(y / 8) * 8 - 26) / 22) +
+          (hash(bx, Math.floor(y / 8) + seed) - 0.5) * 0.5 <
+        0.9
+      if (inPatch && r !== 'stone' && r !== 'moss') put(x, y, ramp, s - 0.4)
+      else if (edge(x, y) > 0.78) put(x, y, r, s - 1.4)
+      else put(x, y, r, s)
+    })
+  }
+
+/** A wall with its face broken off, showing what is behind. */
+const broken =
+  (base: Painter, inside: Ink, seed: number): Painter =>
+  (put) => {
+    const under = snapshot(base)
+    const n = makeNoise(seed, 8)
+    const g = makeNoise(seed + 1, 32)
+    const d = (x: number, y: number) =>
+      Math.hypot((x - 34) / 20, (y - 30) / 15) + (n(x, y) - 0.5) * 0.9
+    each((x, y) => {
+      const [r, s] = under[y * SIZE + x]
+      const k = d(x, y)
+      if (k < 0.82) {
+        const rim = d(x, y - 2) >= 0.82 ? -1.4 : d(x, y + 2) >= 0.82 ? 1.6 : 0
+        put(x, y, inside, 1.4 + g(x, y) * 1.6 + rim)
+      } else put(x, y, r, k < 0.95 ? s + 1.1 : s)
+    })
+  }
+
+/** A wall with something fitted to it; `part` answers a texel inside it and null outside. */
+const fitted =
+  (
+    base: Painter,
+    part: (x: number, y: number, g: (x: number, y: number) => number) => [Ink, number] | null,
+  ): Painter =>
+  (put) => {
+    const under = snapshot(base)
+    const g = makeNoise(231, 16)
+    each((x, y) => put(x, y, ...(part(x, y, g) ?? under[y * SIZE + x])))
+  }
+
+const inBox = (x: number, y: number, x0: number, y0: number, x1: number, y1: number) =>
+  x >= x0 && x <= x1 && y >= y0 && y <= y1
+
+/** A steel frame three texels deep round the box, or null off it. */
+const frameOf = (
+  x: number,
+  y: number,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+): [Ink, number] | null => {
+  if (!inBox(x, y, x0, y0, x1, y1)) return null
+  const e = Math.min(x - x0, y - y0, x1 - x, y1 - y)
+  if (e > 2) return null
+  return ['steel', e === 0 ? (x === x0 || y === y0 ? 6 : 1.4) : e === 1 ? 4 : 1]
+}
+
+/** The cellar's wall: an iron air grille, rust running from its foot. */
+const grille = (x: number, y: number): [Ink, number] | null =>
+  frameOf(x, y, 16, 14, 47, 35) ??
+  (inBox(x, y, 16, 14, 47, 35)
+    ? y % 4 === 0
+      ? ['steel', 4.6]
+      : y % 4 === 1
+        ? ['steel', 2]
+        : ['murk', 0]
+    : y > 35 && y < 52 && (x === 20 || x === 41 || x === 42) && y < 38 + hash(x, 3) * 14
+      ? ['rust', 2.4]
+      : null)
+
+/** The sorting floor's wall: a worn bay sign with an arrow. */
+const bay = (x: number, y: number, g: (x: number, y: number) => number): [Ink, number] | null => {
+  if (!inBox(x, y, 15, 13, 48, 31)) return null
+  if (Math.min(x - 15, y - 13, 48 - x, 31 - y) === 0) return ['grey', 1]
+  if (g(x * 2, y * 2) > 0.82) return ['rust', 3]
+  const arrow =
+    y >= 19 &&
+    y <= 25 &&
+    ((x >= 20 && x <= 34 && y >= 21 && y <= 23) ||
+      (x >= 34 && x <= 34 + (3 - Math.abs(y - 22)) * 2 + 2))
+  return arrow ? ['grey', 1] : ['banana', 4.6 + (g(x, y) - 0.5)]
+}
+
+/** The brine vats' wall: a pressure gauge on its pipe. */
+const gauge = (x: number, y: number): [Ink, number] | null => {
+  const r = Math.hypot(x - 32, y - 24)
+  if (r < 11) {
+    if (r > 9) return ['steel', x + y < 54 ? 6.4 : 2.6]
+    if (Math.abs((x - 32) * 0.7 + (y - 24)) < 1.1 && x > 31) return ['card', RED]
+    const tick =
+      r > 6.4 && r < 8.4 && Math.abs(((Math.atan2(y - 24, x - 32) / Math.PI) * 6) % 1) < 0.18
+    return tick ? ['grey', 1] : ['salt', 5.6]
+  }
+  if (x >= 29 && x <= 35)
+    return ['steel', [1.6, 3.4, 5.4, 6, 4.6, 3, 1.4][x - 29] + (y % 22 < 3 ? 0.9 : 0)]
+  return null
+}
+
+/** The cold store's wall: a fan behind a frosted guard. */
+const fan = (x: number, y: number, g: (x: number, y: number) => number): [Ink, number] | null => {
+  if (!inBox(x, y, 15, 12, 48, 45)) return null
+  const f = frameOf(x, y, 15, 12, 48, 45)
+  if (f) return ['ice', f[1] + 1]
+  const r = Math.hypot(x - 31.5, y - 28.5)
+  if (r > 15) return ['ice', 2.4]
+  if (r < 3) return ['steel', 5.6]
+  if (Math.abs((r % 4) - 2) < 0.5) return ['ice', 5]
+  const blade = (((Math.atan2(y - 28.5, x - 31.5) + r * 0.05) / (Math.PI * 2)) * 5 + 5) % 1
+  return blade < 0.55 ? ['steel', 3.4 - blade * 2.6 + (g(x, y) > 0.7 ? 2 : 0)] : ['murk', 0]
+}
+
+/** The nest's wall: old steel ribs showing where the growth has split. */
+const ribs = (x: number, y: number, g: (x: number, y: number) => number): [Ink, number] | null => {
+  const k = Math.hypot((x - 32) / 15, (y - 28) / 17)
+  if (k + (g(x, y) - 0.5) * 0.3 > 1) return k < 1.2 ? ['flesh', 5.6 - (k - 1) * 8] : null
+  return y % 9 < 4 ? ['flesh', [6, 5, 3.6, 2][y % 9]] : ['flesh', 0.3 + g(x * 2, y) * 0.8]
+}
+
+const GREYBRICK = brickwork({ face: 'stone', mortar: 'grey', growth: 'rust', growthStep: 1.6 })
+const COLDBRICK = brickwork({ face: 'ice', mortar: 'steel', growth: 'salt', growthStep: 2 })
+const NEST = overgrown(BRICK)
+
+/**
+ * The two other looks of each masonry wall, `~1` mended or broken and `~2` with something fitted.
+ * Neither moves a course, so neither can be read as a hidden leaf's slip.
+ */
+const WALL_WAYS: Record<string, Painter> = {
+  'brick~1': mended(BRICK, 'rust', 211),
+  'brick~2': fitted(BRICK, grille),
+  'greybrick~1': broken(GREYBRICK, 'brick', 212),
+  'greybrick~2': fitted(GREYBRICK, bay),
+  'tile~1': broken(tile, 'stone', 213),
+  'tile~2': fitted(tile, gauge),
+  'coldbrick~1': broken(COLDBRICK, 'ice', 214),
+  'coldbrick~2': fitted(COLDBRICK, fan),
+  'nest~1': broken(NEST, 'flesh', 215),
+  'nest~2': fitted(NEST, ribs),
+}
+
+/** The cellar's ceiling: boards between joists. */
+const boards: Painter = (put) => {
+  const g = makeNoise(241, 16)
+  each((x, y) => {
+    const b = Math.floor(y / 11)
+    const j = y % 11
+    const end = (x + b * 23) % SIZE === 0
+    const grain = Math.sin(x * 0.12 + g(x * 0.5, y * 3) * 7) * 0.5
+    put(x, y, 'slug', j === 10 || end ? 0.1 : 1.1 + hash(b, 7) * 0.7 + grain + (j === 0 ? 0.6 : 0))
+    if (g(x, y * 2) > 0.86) put(x, y, 'moss', 1.4)
+  })
+}
+
+/** The sorting floor's lane: poured concrete with a painted edge worn through. */
+const lane: Painter = (put) => {
+  concrete(put)
+  const g = makeNoise(242, 16)
+  const worn = makeNoise(243, 8)
+  each((x, y) => {
+    if (x < 5 && worn(x, y) < 0.6) put(x, y, 'banana', 2.3 + (g(x, y) - 0.5) * 2)
+  })
+}
+
+/** The brine vats' floor: small wet tiles round a run-off channel. */
+const wetfloor: Painter = (put) => {
+  const g = makeNoise(244, 16)
+  const w = makeNoise(245, 4)
+  each((x, y) => {
+    const tx = x % 16
+    const ty = y % 16
+    if (x >= 28 && x < 36) {
+      const slat = y % 6 < 2
+      put(
+        x,
+        y,
+        x === 28 || x === 35 ? 'grey' : slat ? 'steel' : 'murk',
+        x === 28 ? 3.4 : x === 35 ? 1 : slat ? 3 : 1,
+      )
+      return
+    }
+    if (tx === 15 || ty === 15) return put(x, y, 'tile', 0)
+    let s = 0.75 + hash(Math.floor(x / 16), Math.floor(y / 16) + 60) * 0.5 + (g(x, y) - 0.5) * 0.5
+    if (tx === 0 || ty === 0) s += 0.5
+    if (w(x, y) > 0.62)
+      put(x, y, 'moss', hash(x * 31 + y, 9) < 0.015 ? 6 : 1 + (w(x, y) - 0.62) * 3)
+    else put(x, y, 'tile', s)
+  })
+}
+
+/** The cold store's ceiling: insulated panels furred with ice. */
+const rime: Painter = (put) => {
+  const g = makeNoise(246, 16)
+  const w = makeNoise(247, 4)
+  each((x, y) => {
+    const e = Math.min(x % 32, y % 64)
+    const s = e === 0 ? 0.4 : e === 1 ? 3.6 : 2 + (g(x, y * 2) - 0.5)
+    if (w(x, y) > 0.56) put(x, y, 'ice', 1.6 + (w(x, y) - 0.56) * 7 + (g(x, y) - 0.5))
+    else put(x, y, 'steel', s)
+  })
+}
+
+/** The nest's floor: flagstones sunk in growth. */
+const nestfloor: Painter = (put) => {
+  damp(put)
+  const m = makeNoise(248, 4)
+  const v = makeNoise(249, 8)
+  each((x, y) => {
+    const k = m(x, y) + (v(x, y) - 0.5) * 0.35
+    const vein = Math.abs(v(x, y) - 0.5) < 0.035
+    if (k > 0.74) put(x, y, 'flesh', 0.5 + (k - 0.74) * 5 + (vein ? 0.9 : 0))
+    else if (k > 0.71) put(x, y, 'flesh', 0.2)
+    else if (vein && k > 0.5) put(x, y, 'flesh', 0.8)
+  })
+}
+
+/** The nest's ceiling: tendons pulled across a dark membrane. */
+const nestceil: Painter = (put) => {
+  const g = makeNoise(251, 8)
+  const h = makeNoise(252, 4)
+  each((x, y) => {
+    const a = Math.abs(((x + Math.sin(y * 0.1) * 9 + g(x, y) * 10) % 21) - 10)
+    const b = Math.abs(((y + Math.sin(x * 0.1 + 2) * 8 + g(y, x) * 9) % 32) - 15)
+    const t = Math.min(a, b)
+    if (h(x, y) > 0.5 && t > 3) put(x, y, 'steel', 1 + (g(x * 2, y * 2) - 0.5))
+    else put(x, y, 'flesh', t < 1 ? 1.8 : t < 2 ? 1.2 : t < 3.4 ? 0.7 : 0.2 + h(x, y) * 0.6)
+  })
+}
+
 const FITTINGS: Record<string, Painter> = { racks }
 for (let f = 0; f < TANK_FRAMES; f++) FITTINGS[`tank${f}`] = tank(f)
 
 const PAINTERS: Record<string, Painter> = {
   ...FITTINGS,
+  ...WALL_WAYS,
+  boards,
+  lane,
+  wetfloor,
+  rime,
+  nestfloor,
+  nestceil,
   brick: BRICK,
   greybrick: brickwork({ face: 'stone', mortar: 'grey', growth: 'rust', growthStep: 1.6 }),
   coldbrick: brickwork({ face: 'ice', mortar: 'steel', growth: 'salt', growthStep: 2 }),

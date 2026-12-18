@@ -4,9 +4,10 @@ import { buildLevelBuffers, buildLevelMeshes, TANK_FRAME_MS } from './geometry.t
 import { parseLevel } from './level.ts'
 import { TEXTURE_KEYS } from '../engine/textures.ts'
 import { FLOORS } from './floors.fixture.ts'
-import { fittingAt } from './themes.ts'
+import { fittingAt, textureFor } from './themes.ts'
 import { createRun } from '../run.ts'
 import { levelFor } from './episode.ts'
+import { LOOKS } from './levels/looks.ts'
 
 // Named after the key asked for, which is all these tests read; the real one
 // needs a 2D canvas.
@@ -115,5 +116,40 @@ describe('brine in a tank', () => {
       [0, 1, 2, 3].map((n) => n * TANK_FRAME_MS),
     )
     expect(new Set(frames)).toEqual(new Set(['tank0']))
+  })
+})
+
+/** SLZ-100, the places part: no two levels share a floor or a ceiling. */
+describe('level floors and ceilings', () => {
+  // The exit's slime is the way out on every level, so it is not a floor of the level's own.
+  const floorsOf = (id: string, key: string) =>
+    [0, 1].map((way) => textureFor(id, 'floor', key, way))
+  const ceilingOf = (id: string, key: string) => textureFor(id, 'ceil', key)
+
+  it('share no floor key across levels', () => {
+    const owned = new Map<string, string>()
+    for (const look of LOOKS)
+      for (const key of floorsOf(look.id, look.floorTex)) {
+        expect(owned.get(key) ?? look.id, key).toBe(look.id)
+        owned.set(key, look.id)
+      }
+  })
+
+  it('share no ceiling key across levels', () => {
+    const keys = LOOKS.map((look) => ceilingOf(look.id, look.ceilingTex))
+    expect(new Set(keys).size, keys.join()).toBe(LOOKS.length)
+  })
+
+  it('name only painted textures', () => {
+    for (const look of LOOKS) {
+      for (const key of [...floorsOf(look.id, look.floorTex), ceilingOf(look.id, look.ceilingTex)])
+        expect(TEXTURE_KEYS, look.id).toContain(key)
+    }
+  })
+
+  it('give a masonry wall its mended and fitted looks, and a metal one none', () => {
+    expect(textureFor('e1m1', 'wall', 'brick', 1)).toBe('brick~1')
+    expect(textureFor('e1m3', 'wall', 'brick', 2)).toBe('tile~2')
+    expect(textureFor('e1m1', 'wall', 'metal', 1)).toBe('metal')
   })
 })
