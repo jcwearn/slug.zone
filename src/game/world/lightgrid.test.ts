@@ -107,7 +107,7 @@ describe.each([0, 1, 2, 3, 4])('ceiling lamps on level %i', (index) => {
 
   /** Floor squares and how many have no lamp light, with `lamps` hung. */
   function litShare(level: Level, lamps: Lamp[]): { floor: number; dark: number } {
-    const grid = bakeLight(level, lamps)
+    const grid = bakeLight(level, lamps, false)
     const m = moodOf(level.id).lamp
     const full = (Math.max((m >> 16) & 255, (m >> 8) & 255, m & 255) / 255) * 127
     let floor = 0
@@ -212,5 +212,41 @@ describe('lampLightAt', () => {
     expect(lampLightAt(grid.data, grid.width, -5, -5)).toEqual(
       lampLightAt(grid.data, grid.width, 0, 0),
     )
+  })
+})
+
+/**
+ * SLZ-100, the vats part: a tank of brine spills green on the floor in front of it, and neither a
+ * tank nor a rack carries a lamp.
+ */
+describe('tanks of brine', () => {
+  const source: LevelSource = {
+    ...twoRooms,
+    id: 'e1m3',
+    legend: { '#': { wall: 'brick' }, T: { wall: 'slime' }, '.': { floor: true } },
+    grid: ['#########', '#...T...#', '#...T...#', '#...T...#', '#########'],
+  }
+  const level = parseLevel(source)
+
+  it('spills green in front of the tank and nowhere behind it', () => {
+    const grid = bakeLight(level, [])
+    const at = (x: number, z: number) => {
+      const i = (Math.floor(z * TEXELS_PER_CELL) * grid.width + Math.floor(x * TEXELS_PER_CELL)) * 4
+      return [grid.data[i], grid.data[i + 1], grid.data[i + 2]]
+    }
+    const [r, g, b] = at(3.8, 2.5)
+    expect(g).toBeGreaterThan(20)
+    expect(g).toBeGreaterThan(r * 2)
+    expect(g).toBeGreaterThan(b * 10)
+    // Farther along the floor it fades, and the far side of the room is lit as much by it as by anything.
+    expect(at(1.5, 2.5)[1]).toBeLessThan(g / 4)
+  })
+
+  it('hangs no wall lamp on a tank, and leaves the other walls their lamps', () => {
+    const onTank = placeWallLamps(level).filter(
+      (l) => cellAt(level, l.cellX + l.dx, l.cellZ + l.dz)?.wall === 'slime',
+    )
+    expect(onTank).toEqual([])
+    expect(placeWallLamps(level).length).toBeGreaterThan(0)
   })
 })

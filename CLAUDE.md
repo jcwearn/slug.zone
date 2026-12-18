@@ -761,6 +761,15 @@ light's attenuation at `LANTERN_PACE` (the lantern, the exit drain's and the
 reveal's lights, and any shot light added later), and the held weapon's lights
 follow the baked light under the player (`Viewmodel.lightFrom`).
 
+**The second wall kind is a fitting, and `fittingAt` in `themes.ts` says which.** The generator's
+`second: 'slime'` wall is a glass tank of brine in The Brine Vats (`tank0` to `tank7`, stepped by
+`geometry.ts` every `TANK_FRAME_MS`, frame 0 only under reduced motion, lit by its own emissive map)
+and a rack of parcels on The Sorting Floor (`racks`). The grid is untouched, so collision, sight and
+every run are as before. Neither takes a wall lamp or a pipe, or a rack could be read as a crate with
+a lamp over it; a tank spills green on the floor in front through `tankSpills` in `lightgrid.ts`,
+which is baked into the light but is not a lamp, so `bakeLight(..., false)` leaves it out for the
+count of lit floor. A new wall kind that needs the same treatment goes through `fittingAt`.
+
 **Props are picture only.** `world/decor.ts` is not in the grid, so collision,
 line of sight and the bot never hear of it. A crate stays small enough to sit
 where a body stopped by two walls barely reaches.

@@ -592,7 +592,103 @@ const SKINS: Record<string, Painter> = {
   }),
 }
 
+/** Frames of brine bubbling in a tank. `world/geometry.ts` steps through them. */
+export const TANK_FRAMES = 8
+
+/** Every texel from `texel`, for the painters that draw a whole picture rather than a pattern. */
+const each = (texel: (x: number, y: number) => void) => {
+  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) texel(x, y)
+}
+
+/**
+ * A glass tank of brine in a steel frame; `f` is which of its frames of bubbling this is. The
+ * frames differ only inside the glass, and the bubbles climb exactly once round the set, so the
+ * last frame leads back into the first.
+ */
+const tank =
+  (f: number): Painter =>
+  (put) => {
+    const g = makeNoise(261, 8)
+    const rng = mulberry32(262)
+    each((x, y) => {
+      const post = x < 5 || x > 58
+      if (y < 7 || y > 53 || post) {
+        const e = post ? Math.min(x, 63 - x) : y < 7 ? Math.min(y, 6 - y) : Math.min(y - 54, 63 - y)
+        const rivet = (post && y % 16 === 10) || (!post && x % 12 === 8 && (y === 3 || y === 58))
+        return put(
+          x,
+          y,
+          'steel',
+          rivet ? 6.6 : e === 0 ? 1.6 : 3.4 + (x < 2 || y === 1 || y === 55 ? 1.6 : 0),
+        )
+      }
+      if (y < 13) return put(x, y, 'murk', y === 7 ? 0 : 1 + (x % 9 === 3 ? 1.4 : 0))
+      // Brighter at the surface and darker at the foot, with slow bands moving through it.
+      const sway = Math.sin(x * 0.2 + (f / TANK_FRAMES) * Math.PI * 2) * 1.2
+      if (y < 14 + sway) return put(x, y, 'lime', 5)
+      const s = 2.9 - ((y - 15) / 38) * 2.1 + (g(x, y + (f * SIZE) / TANK_FRAMES) - 0.5) * 1.2
+      const glare = (x + y) % 64 > 30 && (x + y) % 64 < 35 && x > 8 && x < 30
+      put(x, y, 'lime', s + (glare ? 1.3 : 0))
+    })
+    const travel = 38
+    for (let i = 0; i < 15; i++) {
+      const x = 8 + Math.floor(rng() * 47)
+      const r = rng() < 0.35 ? 2 : 1
+      const y = 52 - ((rng() * travel + (f / TANK_FRAMES) * travel) % travel)
+      const wob = Math.round(Math.sin(y * 0.5 + i))
+      for (let dy = -r; dy <= r; dy++)
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.hypot(dx, dy) > r + 0.3 || y + dy < 15 || y + dy > 53) continue
+          const step = r > 1 && Math.hypot(dx, dy) < 1 ? 2.6 : dx + dy < 0 ? 5 : 3.8
+          put(x + wob + dx, Math.round(y + dy), 'lime', step)
+        }
+    }
+  }
+
+/**
+ * Steel racking full of parcels. Three shelves from the floor to the ceiling and a post at each
+ * side, so it cannot be taken for a crate: nothing here is a lid, a lamp or a yellow band.
+ */
+const racks: Painter = (put) => {
+  const g = makeNoise(271, 16)
+  each((x, y) => put(x, y, 'murk', y % 21 < 3 ? 0 : 0.8 + g(x, y) * 0.6))
+  for (let shelf = 0; shelf < 3; shelf++) {
+    const foot = [19, 39, 59][shelf]
+    let x = 5
+    for (let i = 0; x < 58; i++) {
+      const k = hash(i + shelf * 11, 73)
+      const w = 8 + Math.floor(k * 11)
+      const h = 8 + Math.floor(hash(i + shelf * 11, 74) * 8)
+      const kind: Ink = k < 0.18 ? 'salt' : k < 0.8 ? 'slug' : 'rust'
+      const lift = k < 0.18 ? 1.6 : k < 0.8 ? 3 : 2.4
+      for (let y = foot - h; y < foot; y++)
+        for (let dx = 0; dx < w && x + dx < 59; dx++) {
+          const e = Math.min(dx, y - (foot - h), w - 1 - dx)
+          const tape = Math.abs(dx - (w >> 1)) < 1 && kind === 'slug'
+          const edge = dx === 0 || y === foot - h ? lift + 1.2 : lift - 1.8
+          put(
+            x + dx,
+            y,
+            kind,
+            e === 0 ? edge : tape ? lift + 1.6 : lift + (g(x + dx, y) - 0.5) * 1.2 - shelf * 0.3,
+          )
+        }
+      x += w + 1 + Math.floor(hash(i + shelf * 5, 75) * 3)
+    }
+    for (let sx = 0; sx < SIZE; sx++)
+      for (let k = 0; k < 3; k++) put(sx, foot + k, 'steel', [6, 4, 1.4][k])
+  }
+  each((x, y) => {
+    const e = Math.min(x, 63 - x)
+    if (e < 4) put(x, y, 'steel', e === 0 ? 2 : e === 1 ? 5.4 : e === 2 ? (y % 6 < 2 ? 0.6 : 4) : 2)
+  })
+}
+
+const FITTINGS: Record<string, Painter> = { racks }
+for (let f = 0; f < TANK_FRAMES; f++) FITTINGS[`tank${f}`] = tank(f)
+
 const PAINTERS: Record<string, Painter> = {
+  ...FITTINGS,
   brick: BRICK,
   greybrick: brickwork({ face: 'stone', mortar: 'grey', growth: 'rust', growthStep: 1.6 }),
   coldbrick: brickwork({ face: 'ice', mortar: 'steel', growth: 'salt', growthStep: 2 }),

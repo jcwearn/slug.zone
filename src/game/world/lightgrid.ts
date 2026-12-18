@@ -2,6 +2,8 @@ import { raycast } from '../engine/collision.ts'
 import { mulberry32 } from '../engine/math.ts'
 import { cellAt, type Level } from './level.ts'
 import { moodOf } from './mood.ts'
+import { fittingAt } from './themes.ts'
+import { RAMPS } from '../data/palette.ts'
 
 /**
  * Where the lamps hang and what light each level bakes from them.
@@ -60,6 +62,13 @@ export const LIT_MIN = 0.095
  */
 const SECRET_CLEAR = LAMP_REACH + 1.2
 
+/** The green a tank of brine spills, and how far and how strongly. */
+const SPILL_COLOUR = RAMPS.lime[4]
+const SPILL_REACH = 2.4
+const SPILL_STRENGTH = 0.5
+/** Two tanks side by side may not light the floor in front brighter than this. */
+const SPILL_MAX = 0.75
+
 /** What one lamp gives a point it can see, before its colour. */
 function lampLight(level: Level, lamp: Lamp, x: number, z: number, ceiling: number): number {
   const distance = Math.hypot(x - lamp.x, z - lamp.z)
@@ -83,7 +92,8 @@ export function placeWallLamps(level: Level): Lamp[] {
       FOUR_WAYS.forEach(([dx, dz], way) => {
         // A plain wall only: a lamp on a door or a secret panel would hang in
         // the air once the leaf rose.
-        if (!cellAt(level, x + dx, z + dz)?.wall) return
+        const wall = cellAt(level, x + dx, z + dz)?.wall
+        if (!wall || fittingAt(level.id, wall)) return
         if (mulberry32(placeSeed(level.id, x, z, way))() >= LAMP_CHANCE) return
         const lx = x + 0.5 + dx * LAMP_OFFSET
         const lz = z + 0.5 + dz * LAMP_OFFSET
@@ -288,7 +298,31 @@ export function hallwayLamps(level: Level): Lamp[] {
     .map((c) => ({ cellX: c.x, cellZ: c.z, dx: 0, dz: 0, x: c.x + 0.5, z: c.z + 0.5 }))
 }
 
-export function bakeLight(level: Level, lamps: readonly Lamp[]): LightGrid {
+/** The floor squares in front of each tank, where its brine spills. They are not lamps and take no part in counting lit floor. */
+export function tankSpills(level: Level): Lamp[] {
+  const out: Lamp[] = []
+  for (const c of level.cells) {
+    if (fittingAt(level.id, c.wall) !== 'tank') continue
+    for (const [dx, dz] of FOUR_WAYS) {
+      if (!cellAt(level, c.x + dx, c.z + dz)?.floor) continue
+      out.push({
+        cellX: c.x + dx,
+        cellZ: c.z + dz,
+        dx: -dx,
+        dz: -dz,
+        x: c.x + 0.5 + dx * 0.56,
+        z: c.z + 0.5 + dz * 0.56,
+      })
+    }
+  }
+  return out
+}
+
+/**
+ * `withSpill` is whether a tank's green is added; the lit-floor count leaves it out, since a floor
+ * that only a tank lights has no lamp.
+ */
+export function bakeLight(level: Level, lamps: readonly Lamp[], withSpill = true): LightGrid {
   const width = level.width * TEXELS_PER_CELL
   const height = level.height * TEXELS_PER_CELL
   const data = new Uint8Array(width * height * 4)
@@ -296,6 +330,8 @@ export function bakeLight(level: Level, lamps: readonly Lamp[]): LightGrid {
   const colour = mood.lamp
   const channels = [(colour >> 16) & 255, (colour >> 8) & 255, colour & 255]
   const lit = [...lamps, ...hallwayLamps(level)]
+  const spills = withSpill ? tankSpills(level) : []
+  const spillChannels = [(SPILL_COLOUR >> 16) & 255, (SPILL_COLOUR >> 8) & 255, SPILL_COLOUR & 255]
 
   for (let cz = 0; cz < level.height; cz++) {
     for (let cx = 0; cx < level.width; cx++) {
@@ -309,16 +345,37 @@ export function bakeLight(level: Level, lamps: readonly Lamp[]): LightGrid {
               Math.max(cz - l.z, 0, l.z - (cz + 1)) <= LAMP_REACH,
           )
         : []
+      const spilling = open
+        ? spills.filter(
+            (l) =>
+              Math.max(cx - l.x, 0, l.x - (cx + 1)) <= SPILL_REACH &&
+              Math.max(cz - l.z, 0, l.z - (cz + 1)) <= SPILL_REACH,
+          )
+        : []
       for (let j = cz * TEXELS_PER_CELL; j < (cz + 1) * TEXELS_PER_CELL; j++) {
         for (let i = cx * TEXELS_PER_CELL; i < (cx + 1) * TEXELS_PER_CELL; i++) {
           const x = (i + 0.5) / TEXELS_PER_CELL
           const z = (j + 0.5) / TEXELS_PER_CELL
           let light = 0
           for (const lamp of reaching) light += lampLight(level, lamp, x, z, mood.ceiling)
+          let brine = 0
+          for (const spill of spilling) {
+            // Only the room side of the tank's face: nothing beside or behind it is lit by it.
+            if ((x - spill.x) * -spill.dx + (z - spill.z) * -spill.dz < 0) continue
+            const d = Math.hypot(x - spill.x, z - spill.z)
+            // The floor square in front of the tank is open and convex, so its own texels need no ray.
+            const here = Math.floor(x) === spill.cellX && Math.floor(z) === spill.cellZ
+            if (d < SPILL_REACH && (here || sees(level, spill, x, z)))
+              brine += Math.pow(1 - d / SPILL_REACH, 1.5) * SPILL_STRENGTH
+          }
+          brine = Math.min(brine, SPILL_MAX)
           const at = (j * width + i) * 4
           // Half scale, so two overlapping pools still have headroom.
           for (let c = 0; c < 3; c++)
-            data[at + c] = Math.min(255, (channels[c] / 255) * light * 127)
+            data[at + c] = Math.min(
+              255,
+              ((channels[c] / 255) * light + (spillChannels[c] / 255) * brine) * 127,
+            )
           data[at + 3] = shade(level, x, z) * 255
         }
       }

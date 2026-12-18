@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { paint, SECRET, TEXTURE_KEYS } from './textures.ts'
-import { PALETTE, RAMPS } from '../data/palette.ts'
+import { paint, SECRET, TANK_FRAMES, TEXTURE_KEYS } from './textures.ts'
+import { KEY_COLOURS, PALETTE, RAMPS } from '../data/palette.ts'
 
 /**
  * SLZ-5, the approved art plan: the painters write only palette entries, at
@@ -73,6 +73,56 @@ describe('a hidden wall leaf', () => {
         expect(murk.has(leaf[y * SIZE + SIZE - 1]), `${key} right at row ${y}`).toBe(true)
         expect(murk.has(wall[y * SIZE]) && murk.has(wall[y * SIZE + SIZE - 1])).toBe(false)
       }
+    }
+  })
+})
+
+/**
+ * SLZ-100, the vats part: a tank of brine bubbles through its frames inside a fixed frame, and a
+ * rack of parcels can never be mistaken for a crate.
+ */
+describe('tanks and racks', () => {
+  const SIZE = 64
+  const key = (f: number) => `tank${f}`
+
+  it('paints the tank frames alike outside the glass and different inside it', () => {
+    const first = paint(key(0))
+    for (let f = 1; f < TANK_FRAMES; f++) {
+      const frame = paint(key(f))
+      let outside = 0
+      let inside = 0
+      frame.forEach((c, i) => {
+        if (c === first[i]) return
+        const x = i % SIZE
+        const y = Math.floor(i / SIZE)
+        if (x < 5 || x > 58 || y < 13 || y > 53) outside++
+        else inside++
+      })
+      // The top rows hold the glass's own surface, which sways with the brine.
+      expect(outside, `frame ${f}`).toBeLessThan(40)
+      expect(inside, `frame ${f}`).toBeGreaterThan(100)
+    }
+  })
+
+  it('paints a tank mostly in brine and a rack with no signal colour', () => {
+    const lime = new Set<number>(RAMPS.lime)
+    const tank = paint(key(0))
+    expect(tank.filter((c) => lime.has(c)).length).toBeGreaterThan(tank.length / 2)
+    const signals = new Set<number>(Object.values(KEY_COLOURS))
+    const lamp = new Set<number>(RAMPS.lamp)
+    const rack = paint('racks')
+    expect(rack.filter((c) => signals.has(c) || lamp.has(c))).toEqual([])
+    // A rack reaches from the floor to the ceiling: parcels on all three shelves, top to bottom.
+    const parcel = new Set<number>([...RAMPS.slug, ...RAMPS.rust, ...RAMPS.salt])
+    for (const [from, to] of [
+      [0, 21],
+      [21, 41],
+      [41, 64],
+    ]) {
+      let n = 0
+      for (let y = from; y < to; y++)
+        for (let x = 0; x < SIZE; x++) if (parcel.has(rack[y * SIZE + x])) n++
+      expect(n, `rows ${from} to ${to}`).toBeGreaterThan(200)
     }
   })
 })
