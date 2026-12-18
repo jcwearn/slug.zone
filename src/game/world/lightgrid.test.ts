@@ -91,7 +91,7 @@ describe.each(FLOORS)('lamps on $id', (source) => {
 /**
  * SLZ-100, the light part: ceiling lamps hang in each room so that at most 2% of the floor
  * squares of 40 floors of a level have no lamp light, without lighting the hidden wall's clue and
- * without costing level load more than a quarter more than main's 94 to 119 ms a floor.
+ * while level load stays under an absolute ceiling of 300 ms a floor.
  */
 describe.each([0, 1, 2, 3, 4])('ceiling lamps on level %i', (index) => {
   const floors = Array.from({ length: 40 }, (_, i) =>
@@ -100,7 +100,7 @@ describe.each([0, 1, 2, 3, 4])('ceiling lamps on level %i', (index) => {
 
   /**
    * A floor square has no lamp light when what reaches its middle is under this share of one lamp
-   * at full strength: the plan's measure, 12 of 127 in the grid, which gave main 29 to 34%.
+   * at full strength: the plan's measure, 12 of 127 in the grid, which the wall lamps alone leave at 29 to 34% of floor squares.
    */
   const UNLIT_BELOW = 0.095
   const WALL_ONLY_UNLIT_OVER = 0.25
@@ -180,7 +180,7 @@ describe.each([0, 1, 2, 3, 4])('ceiling lamps on level %i', (index) => {
     }
   }, 120_000)
 
-  it('are placed and baked within 300 ms a floor, where main took 94 to 119 ms', () => {
+  it('are placed and baked within 300 ms a floor', () => {
     // Best of three, so a pause in the runner does not read as the lamps' cost.
     const best = Math.min(
       ...[0, 1, 2].map(() => {

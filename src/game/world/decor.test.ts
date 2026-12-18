@@ -75,7 +75,7 @@ describe('drains on a generated floor', () => {
 /**
  * SLZ-100, the light part: ceiling hangings go above every creature, so a fitting never passes
  * through the Matriarch while she stands, who is drawn 0.92 of a room's height; her poses stretch
- * her past that, which the proof's pictures show rather than this test.
+ * her past that, which this test does not cover.
  */
 describe('ceiling lamp fittings', () => {
   const level = parseLevel(FLOORS[4])
