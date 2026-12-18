@@ -88,6 +88,13 @@ const PIECE_RISE_FROM = 0.3
 const PIECE_SPEED = 6.5
 const PIECE_LIFT = 2.4
 
+/** A block waiting on the floor, world units. */
+export interface Mine extends Point {
+  piece: boolean
+  /** Seconds it has been there. */
+  age: number
+}
+
 /** Twenty a second flying for under a second, with room to spare. */
 const MAX_DROPLETS = 48
 
@@ -106,6 +113,8 @@ export class Droplets {
     piece: false,
   }))
   private next = 0
+  /** Blocks that came down and are waiting for a creature. */
+  readonly mines: Mine[] = []
 
   /**
    * Launch one droplet of `def`, `angle` radians off the aim.
@@ -360,5 +369,6 @@ export class Droplets {
 
   clear(): void {
     for (const droplet of this.items) droplet.active = false
+    this.mines.length = 0
   }
 }

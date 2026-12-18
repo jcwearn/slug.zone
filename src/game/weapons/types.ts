@@ -109,37 +109,64 @@ export interface WeaponDef {
  * bot and the duels all give the same weapon the same behaviour.
  */
 export interface Mods {
-  /** A grain that misses and meets a wall bounces off it once. */
+  /** Seconds a grain is saved before it hits hard. 0 for never. */
+  packed: number
+  /** A grain that misses and meets a wall goes on off it to a creature, and hits harder. */
   bounce: boolean
-  /** Extra damage a creature takes when its knockback ends against a wall. 0 for none. */
+  /** A hit from behind a creature hits harder. */
+  tail: boolean
+  /** A shot goes on through everything on its line. */
+  pierce: boolean
+  /** Extra damage taken by a creature thrown into a wall, and by both when it is thrown into another. 0 for none. */
   slam: number
+  /** A kill makes the weapon ready at once and gives its ammo back. */
+  chain: boolean
+  /** Seconds a line of salt lies where the stream met the floor. 0 for none. */
+  line: number
+  /** Seconds held before the weapon also sprays all round the player. 0 for never. */
+  lawn: number
   /** Radians between the streams of a fan, which fires three flat streams. 0 for one cone. */
   fan: number
-  /** Rounds of its own ammo a kill gives back. */
-  refund: number
+  /** Share more that a brined creature takes from everything that is not brine. 0 for none. */
+  pickle: number
   /** Seconds a puddle of brine lies where a droplet landed on the floor. 0 for none. */
   puddle: number
   /** Cells round a dying brined creature in which it passes its brine on. 0 for none. */
   rot: number
+  /** Seconds a block that came down on the floor waits there for a creature. 0 goes off at once. */
+  mine: number
   /** Small blocks a block breaks into where it lands. 0 for none. */
   crumble: number
   /** The player's own blast throws them and does them no harm. */
   jump: boolean
+  /** Cells off from which the first pull drags the player to a creature. 0 for none. */
+  cord: number
+  /** Running, it throws spit back where it came from. */
+  guard: boolean
   /** A kill drops ammo for a gun the player holds. */
   spill: boolean
-  /** Seconds what is cut is left burning. 0 for none. */
+  /** Seconds what is cut is left burning, lighting whatever it touches. 0 for none. */
   chilli: number
 }
 
 export const NO_MODS: Readonly<Mods> = Object.freeze({
+  packed: 0,
   bounce: false,
+  tail: false,
+  pierce: false,
   slam: 0,
+  chain: false,
+  line: 0,
+  lawn: 0,
   fan: 0,
-  refund: 0,
+  pickle: 0,
   puddle: 0,
   rot: 0,
+  mine: 0,
   crumble: 0,
   jump: false,
+  cord: 0,
+  guard: false,
   spill: false,
   chilli: 0,
 })

@@ -33,170 +33,193 @@ export interface Perk {
   name: string
   /** What it does, in a few short lines for the choice screen. */
   text: string[]
-  /** One letter for the status bar's small place, unique among its weapon's perks. */
-  mark: string
   over: Over
-  /** Perks of the same weapon that cannot be held with it. */
-  excludes?: string[]
 }
 
 const mods = (m: Partial<Mods>): Over => ({ mods: m as Mods })
 
 export const PERKS: Perk[] = [
   {
-    id: 'threehole',
+    id: 'packed',
     weapon: 'saltshaker',
-    name: 'Three-hole lid',
-    text: ['THREE GRAINS A SHOT', 'FIRED SLOWER'],
-    mark: 'T',
-    over: { pellets: 3, damage: 9, spread: 0.06, cooldown: 0.4833 },
-    excludes: ['looselid'],
-  },
-  {
-    id: 'looselid',
-    weapon: 'saltshaker',
-    name: 'Loose lid',
-    text: ['HOLD TO POUR', 'WEAKER GRAINS FAST'],
-    mark: 'L',
-    over: { automatic: true, cooldown: 0.2, damage: 8, spread: 0.03 },
-    excludes: ['threehole'],
+    name: 'Packed grain',
+    text: ['SAVE IT THREE SECONDS', 'AND ONE GRAIN HITS', 'FIVE TIMES AS HARD'],
+    over: mods({ packed: 3 }),
   },
   {
     id: 'bounce',
     weapon: 'saltshaker',
-    name: 'Bouncing grain',
-    text: ['A MISS BOUNCES', 'ONCE OFF A WALL'],
-    mark: 'B',
+    name: 'Bank shot',
+    text: ['OFF A WALL IT FINDS', 'A SLUG AND HITS TWICE', 'AS HARD'],
     over: mods({ bounce: true }),
   },
-
   {
-    id: 'oiledcrank',
-    weapon: 'grinder',
-    name: 'Oiled crank',
-    text: ['FIRES HALF AGAIN AS FAST', 'WITH FIVE GRAINS IN A', 'WIDER SPRAY'],
-    mark: 'O',
-    // Before Rock salt, which is laid over it: held together they are one slug fired half again as fast.
-    over: { cooldown: 0.5333, pellets: 5, spread: 0.2 },
+    id: 'tail',
+    weapon: 'saltshaker',
+    name: 'Salted tail',
+    text: ['FROM BEHIND A GRAIN', 'HITS THREE TIMES', 'AS HARD'],
+    over: mods({ tail: true }),
   },
   {
     id: 'rocksalt',
     weapon: 'grinder',
     name: 'Rock salt',
-    text: ['ONE HEAVY SLUG', 'CARRIES ACROSS A ROOM'],
-    mark: 'R',
-    over: { pellets: 1, damage: 40, spread: 0.07, falloff: 0.8, range: 30 },
+    text: ['ONE HEAVY LUMP THAT', 'GOES THROUGH', 'THE WHOLE LINE'],
+    over: {
+      pellets: 1,
+      damage: 40,
+      spread: 0.07,
+      falloff: 0.8,
+      range: 30,
+      ...mods({ pierce: true }),
+    },
   },
   {
     id: 'wallslam',
     weapon: 'grinder',
     name: 'Wall slam',
-    text: ['THROWN INTO A WALL', 'IS HURT AGAIN'],
-    mark: 'W',
-    // Knockback is doubled with it, or a creature has to be at arm's length to reach a wall.
-    over: { knockback: 0.0036, ...mods({ slam: 25 }) },
-  },
-
-  {
-    id: 'finenozzle',
-    weapon: 'sprinkler',
-    name: 'Fine nozzle',
-    text: ['NO SPIN-UP', 'THE STREAM STAYS NARROW', 'EACH GRAIN HITS LIGHTER'],
-    mark: 'F',
-    over: { bloom: null, spinUp: 0, damage: 4 },
+    text: ['THROW ONE INTO A WALL', 'OR INTO ANOTHER AND', 'IT HURTS AGAIN'],
+    over: { knockback: 0.0036, ...mods({ slam: 18 }) },
   },
   {
-    id: 'topup',
+    id: 'freecrank',
+    weapon: 'grinder',
+    name: 'Free crank',
+    text: ['KILL WHAT IS BIGGER THAN', 'A GRUB AND THE NEXT SHOT', 'IS READY AND FREE'],
+    over: mods({ chain: true }),
+  },
+  {
+    id: 'saltline',
     weapon: 'sprinkler',
-    name: 'Top-up',
-    text: ['EACH KILL GIVES', 'FINE SALT BACK'],
-    mark: 'U',
-    over: mods({ refund: 6 }),
+    name: 'Salt line',
+    text: ['AIM AT THE FLOOR TO', 'POUR A LINE NO SLUG', 'WILL CROSS'],
+    over: mods({ line: 6 }),
+  },
+  {
+    id: 'lawn',
+    weapon: 'sprinkler',
+    name: 'Lawn sprinkler',
+    text: ['HOLD IT A SECOND AND', 'IT SPRAYS ALL', 'ROUND YOU'],
+    over: mods({ lawn: 0.8 }),
   },
   {
     id: 'fanspray',
     weapon: 'sprinkler',
     name: 'Fan spray',
     text: ['THREE FLAT STREAMS', 'INSTEAD OF ONE'],
-    mark: 'A',
     over: { pellets: 3, ammoPerShot: 3, damage: 3, ...mods({ fan: 0.1 }) },
   },
-
   {
-    id: 'longhose',
+    id: 'pickled',
     weapon: 'icemelter',
-    name: 'Long hose',
-    text: ['NINE CELLS', 'INSTEAD OF SIX'],
-    mark: 'H',
-    over: { range: 9, droplet: { speed: 42, gravity: 5 } },
+    name: 'Pickled',
+    text: ['BRINED SLUGS TAKE', 'HALF AGAIN FROM', 'ALL ELSE YOU HOLD'],
+    over: mods({ pickle: 0.5 }),
   },
   {
     id: 'puddles',
     weapon: 'icemelter',
     name: 'Puddles',
     text: ['BRINE STAYS ON THE', 'FLOOR AND BURNS'],
-    mark: 'P',
     over: mods({ puddle: 4 }),
   },
   {
     id: 'rot',
     weapon: 'icemelter',
     name: 'Spreading rot',
-    text: ['A DYING CREATURE', 'PASSES ITS BRINE ON'],
-    mark: 'S',
+    text: ['A DYING SLUG', 'PASSES ITS BRINE ON'],
     over: mods({ rot: 2.5 }),
   },
-
   {
-    id: 'wideblock',
+    id: 'saltmine',
     weapon: 'saltlick',
-    name: 'Wide block',
-    text: ['THE BLAST', 'REACHES FURTHER'],
-    mark: 'W',
-    over: { lob: { radius: 3.5 } },
+    name: 'Salt mine',
+    text: ['A BLOCK ON THE FLOOR', 'WAITS FOR A SLUG', 'TO COME NEAR'],
+    over: mods({ mine: 20 }),
   },
   {
     id: 'crumble',
     weapon: 'saltlick',
     name: 'Crumble',
-    text: ['THE BLOCK BREAKS', 'INTO THREE SMALL ONES'],
-    mark: 'C',
-    over: { damage: 80, ...mods({ crumble: 3 }) },
+    text: ['THE BLOCK BREAKS INTO', 'FOUR MORE AND THOSE', 'NEVER HURT YOU'],
+    over: mods({ crumble: 4 }),
   },
   {
     id: 'saltjump',
     weapon: 'saltlick',
     name: 'Salt jump',
     text: ['YOUR OWN BLAST', 'THROWS YOU UNHURT'],
-    mark: 'J',
     over: mods({ jump: true }),
   },
-
   {
-    id: 'longbar',
+    id: 'pullcord',
     weapon: 'saltsaw',
-    name: 'Long bar',
-    text: ['REACHES NEARLY', 'HALF A CELL MORE'],
-    mark: 'L',
-    over: { range: 1.4, melee: { reach: 1.4 } },
+    name: 'Pull cord',
+    text: ['THE FIRST PULL DRAGS', 'YOU IN AND STUNS WHAT', 'YOU LAND ON'],
+    over: mods({ cord: 5 }),
+  },
+  {
+    id: 'guard',
+    weapon: 'saltsaw',
+    name: 'Splash guard',
+    text: ['HELD RUNNING IT THROWS', 'SPIT BACK WHERE IT', 'CAME FROM'],
+    over: mods({ guard: true }),
   },
   {
     id: 'spill',
     weapon: 'saltsaw',
     name: 'Salt spill',
     text: ['A KILL DROPS AMMO', 'FOR A GUN YOU HOLD'],
-    mark: 'S',
     over: mods({ spill: true }),
   },
   {
     id: 'chilli',
     weapon: 'saltsaw',
     name: 'Chilli oil',
-    text: ['WHAT IT CUTS BURNS', 'TWO MORE SECONDS'],
-    mark: 'C',
+    text: ['WHAT IT CUTS BURNS AND', 'LIGHTS WHAT', 'IT TOUCHES'],
     over: mods({ chilli: 2 }),
   },
 ]
+
+/**
+ * Pairs that do something together neither does alone, and what. A card says
+ * so when the player holds the partner, and one card of three is drawn from
+ * these when it can be.
+ */
+export const PAIRS: readonly (readonly [string, string, string])[] = [
+  ['packed', 'bounce', 'BANK THE SAVED GRAIN'],
+  ['packed', 'tail', 'FOR A BACK'],
+  ['bounce', 'tail', 'BANK ONE INTO A BACK'],
+  ['rocksalt', 'freecrank', 'ONE LINE NO WAIT'],
+  ['rocksalt', 'wallslam', 'THROWS THE WHOLE LINE'],
+  ['wallslam', 'freecrank', 'A SLAM LOADS IT TOO'],
+  ['saltline', 'lawn', 'POURS A RING ROUND YOU'],
+  ['saltline', 'fanspray', 'POURS IT THREE WIDE'],
+  ['pickled', 'packed', 'BRINE THEN THE GRAIN'],
+  ['pickled', 'rocksalt', 'BRINE A LINE SHOOT IT'],
+  ['pickled', 'saltmine', 'BRINED THEN BLOWN UP'],
+  ['pickled', 'chilli', 'BRINE IT THEN CUT'],
+  ['puddles', 'rot', 'ONE POOL A WHOLE ROOM'],
+  ['puddles', 'wallslam', 'THROW THEM IN'],
+  ['pickled', 'puddles', 'FIGHT THEM IN THE POOL'],
+  ['saltmine', 'saltjump', 'STEP ON ONE TO LEAP'],
+  ['saltmine', 'crumble', 'EVERY PIECE WAITS TOO'],
+  ['pullcord', 'chilli', 'LEAP IN LIGHT THE PACK'],
+  ['pullcord', 'saltjump', 'OUT WITH ONE IN AGAIN'],
+  ['saltline', 'saltmine', 'HOLD THEM BY THE MINE'],
+]
+
+/** What `id` does with a perk already held, or null. */
+export function partnerLine(
+  perks: ReadonlySet<string>,
+  id: string,
+): { id: string; text: string } | null {
+  for (const [a, b, text] of PAIRS) {
+    if (a === id && perks.has(b)) return { id: b, text }
+    if (b === id && perks.has(a)) return { id: a, text }
+  }
+  return null
+}
 
 export const PERK_BY_ID: ReadonlyMap<string, Perk> = new Map(PERKS.map((p) => [p.id, p]))
 
@@ -244,9 +267,12 @@ export function available(owned: ReadonlySet<string>, perks: ReadonlySet<string>
     (p) =>
       owned.has(p.weapon) &&
       !perks.has(p.id) &&
-      !(p.excludes ?? []).some((other) => perks.has(other)),
+      PERKS.filter((q) => q.weapon === p.weapon && perks.has(q.id)).length < PLACES,
   )
 }
+
+/** Places for a weapon's marks on the status bar, and so the most one weapon can hold. */
+export const PLACES = 3
 
 /** How many a chest offers to choose from. */
 export const OFFERED = 3
@@ -262,8 +288,19 @@ export function offer(
 ): Perk[] {
   const pool = available(owned, perks)
   const chosen: Perk[] = []
+  const draw = (from: Perk[]) => {
+    const perk = from[Math.floor(rng() * from.length)]
+    pool.splice(pool.indexOf(perk), 1)
+    chosen.push(perk)
+  }
+  // One that works with something held, when there is one; never all three for one weapon
+  // when there is another to be had.
+  const partners = pool.filter((p) => partnerLine(perks, p.id))
+  if (partners.length > 0) draw(partners)
   while (chosen.length < OFFERED && pool.length > 0) {
-    chosen.push(pool.splice(Math.floor(rng() * pool.length), 1)[0])
+    const weapons = new Set(chosen.map((p) => p.weapon))
+    const other = pool.filter((p) => !weapons.has(p.weapon))
+    draw(chosen.length === OFFERED - 1 && weapons.size === 1 && other.length > 0 ? other : pool)
   }
   return chosen
 }

@@ -85,7 +85,7 @@ export const KEYS_PITCH = 10
 
 /** Where the run's lines start under the banner, how far apart they sit, and the prompt below them. */
 export const SUMMARY_Y = 104
-export const SUMMARY_PITCH = 9
+export const SUMMARY_PITCH = 8
 export const PROMPT_Y = 184
 
 /** Seconds the title's prompt stays lit, and then dark. */

@@ -75,4 +75,6 @@ export function carryInto(health: PlayerHealth, arsenal: Arsenal): void {
   arsenal.pulled = false
   arsenal.spin = 0
   arsenal.bloom = 0
+  arsenal.cordRest = 0
+  arsenal.fired.length = 0
 }

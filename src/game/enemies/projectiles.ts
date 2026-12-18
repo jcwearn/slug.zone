@@ -34,6 +34,8 @@ export interface Glob {
   age: number
   /** The creature type that threw it. */
   by: string
+  /** Thrown back by a saw, so it is for creatures and not the player. */
+  returned: boolean
 }
 
 export type GlobOutcome =
@@ -73,6 +75,7 @@ export class Globs {
         life: 0,
         age: 0,
         by: '',
+        returned: false,
       })
     }
   }
@@ -121,6 +124,7 @@ export class Globs {
     glob.by = by
     glob.life = Math.max(1.5, travel * 2.5)
     glob.age = 0
+    glob.returned = false
     return glob
   }
 
@@ -165,7 +169,7 @@ export class Globs {
       // still hits you, and -- worse -- makes the launch arc irrelevant, since
       // a shot that drops at your feet counts the same as one at your chest.
       const withinHeight = glob.worldY >= playerBottom && glob.worldY <= playerTop
-      if (withinHeight && dx * dx + dz * dz < reach * reach) {
+      if (!glob.returned && withinHeight && dx * dx + dz * dz < reach * reach) {
         glob.active = false
         outcomes.push({
           kind: 'hit',

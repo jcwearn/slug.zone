@@ -3,9 +3,10 @@ import { canvasQuad, type CanvasQuad } from './canvas.ts'
 import { drawBig, drawText, measureBig, measureText, bigHeight } from './font.ts'
 import { FaceSheet, FRAME_HEIGHT, FRAME_WIDTH, frameOffset, type Expression } from './face.ts'
 import { bevel, centred, css, fill, frame, rivet, sprite, type Rect } from './paint.ts'
+import { drawMark } from './marks.ts'
 import { RAMPS } from '../data/palette.ts'
 import { faceBucket, type PlayerHealth } from '../player/health.ts'
-import { definition, type Arsenal } from '../weapons/arsenal.ts'
+import { definition, type Arsenal, packedReady } from '../weapons/arsenal.ts'
 import { WEAPONS } from '../weapons/definitions.ts'
 import { heldPerks } from '../weapons/perks.ts'
 import type { AmmoKind } from '../weapons/types.ts'
@@ -106,14 +107,19 @@ const AMMO_ICONS: Record<AmmoKind | 'none' | 'saw', { rows: string[]; colour: nu
 export function perkMarks(arsenal: Arsenal): string[] {
   return heldPerks(arsenal.perks)
     .filter((p) => p.weapon === arsenal.current)
-    .map((p) => p.mark)
+    .map((p) => p.id)
 }
+
+/** Seconds a mark stays lit after its perk does something. */
+const MARK_LIT = 0.6
 
 export class Hud {
   readonly mesh: THREE.Mesh
   private readonly quad: CanvasQuad
   /** What was last drawn, so an unchanged HUD is not redrawn. */
   private signature = ''
+  /** Marks lit now, by perk, with the seconds each has left. */
+  private readonly lit = new Map<string, number>()
 
   constructor(private readonly faces: FaceSheet) {
     this.quad = canvasQuad(WIDTH, HUD_HEIGHT)
@@ -127,6 +133,23 @@ export class Hud {
     faces.onReady(() => {
       this.signature = ''
     })
+  }
+
+  /** A perk has just done something. */
+  lightMark(id: string): void {
+    this.lit.set(id, MARK_LIT)
+  }
+
+  tickMarks(dt: number): void {
+    for (const [id, left] of this.lit) {
+      if (left <= dt) this.lit.delete(id)
+      else this.lit.set(id, left - dt)
+    }
+  }
+
+  /** Whether a mark is bright: its perk has just worked, or is ready and waiting. */
+  private bright(arsenal: Arsenal, id: string): boolean {
+    return this.lit.has(id) || (id === 'packed' && packedReady(arsenal))
   }
 
   update(
@@ -146,7 +169,9 @@ export class Hud {
       [...arsenal.owned].sort().join(''),
       faceBucket(health),
       expression,
-      perkMarks(arsenal).join(''),
+      perkMarks(arsenal)
+        .map((id) => `${id}${this.bright(arsenal, id)}`)
+        .join(''),
       clutches,
       label,
     ].join('|')
@@ -179,7 +204,7 @@ export class Hud {
       armoured ? LIT : DIM,
     )
 
-    this.drawMarks(perkMarks(arsenal))
+    this.drawMarks(perkMarks(arsenal), (id) => this.bright(arsenal, id))
     this.drawFace(faceBucket(health), expression)
     this.drawArms(arsenal, clutches, label)
     this.drawAmmo(arsenal)
@@ -240,7 +265,7 @@ export class Hud {
   }
 
   /** Three slots, each showing a perk mark of the weapon in hand. */
-  private drawMarks(marks: string[]): void {
+  private drawMarks(marks: string[], bright: (id: string) => boolean): void {
     const ctx = this.quad.ctx
     for (let i = 0; i < 3; i++) {
       const slot = { x: SEGMENTS.perks.x + 2, y: 5 + i * 13, w: 12, h: 10 }
@@ -248,8 +273,13 @@ export class Hud {
       bevel(ctx, slot, css(RAMPS.steel[0]), css(RAMPS.steel[5]))
       const mark = marks[i]
       if (!mark) continue
-      fill(ctx, { x: slot.x + 1, y: slot.y + 1, w: 10, h: 8 }, css(RAMPS.lime[2]))
-      drawText(ctx, mark, slot.x + 4, slot.y + 2, LIT)
+      const on = bright(mark)
+      fill(
+        ctx,
+        { x: slot.x + 1, y: slot.y + 1, w: 10, h: 8 },
+        on ? css(RAMPS.lime[5]) : css(RAMPS.murk[1]),
+      )
+      drawMark(ctx, mark, slot.x + 1, slot.y + 1, on ? css(RAMPS.murk[1]) : css(RAMPS.lime[4]))
     }
   }
 

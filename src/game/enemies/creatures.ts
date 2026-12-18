@@ -4,6 +4,7 @@ import { worldSpace } from '../world/space.ts'
 import { EYE_HEIGHT, pushPlayer, type PlayerState } from '../player/controller.ts'
 import { damagePlayer, type PlayerHealth } from '../player/health.ts'
 import {
+  bowl,
   burstChain,
   burstDamage,
   LAY_SECONDS,
@@ -61,6 +62,8 @@ export type CreatureEvent =
   | { kind: 'perish'; enemy: Enemy }
   /** What cost the player health, and where from: the creature's own spot. */
   | { kind: 'hurt'; died: boolean; amount: number; x: number; z: number; by: string }
+  /** Thrown into a wall or another creature and hurt by it. */
+  | { kind: 'slam'; enemy: Enemy }
   /** A newcomer, for the caller to add to `enemies` before the next tick. */
   | { kind: 'spawn'; enemy: Enemy }
 
@@ -193,6 +196,14 @@ export function updateCreatures(world: CreatureWorld, dt: number): CreatureEvent
         }
       }
     }
+  }
+
+  // Before they are pushed apart, or one thrown into another never touches it.
+  bowl(enemies)
+  for (const enemy of enemies) {
+    if (!enemy.slammed) continue
+    enemy.slammed = false
+    events.push({ kind: 'slam', enemy })
   }
 
   // After everyone has moved, so the push resolves the positions they actually

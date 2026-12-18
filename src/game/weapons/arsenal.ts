@@ -38,6 +38,17 @@ export interface Arsenal {
   spin: number
   /** How far the cone has opened, 0 to 1. */
   bloom: number
+  /** Seconds since a grain was last spent by a weapon that can save one. */
+  saved: number
+  /** Seconds until the saw's cord can drag the player again. */
+  cordRest: number
+  /** Perks that have just done something, for the caller to show and empty. */
+  fired: string[]
+}
+
+/** Say that a perk has just done something. */
+export function perkFired(arsenal: Arsenal, id: string): void {
+  if (arsenal.perks.has(id) && !arsenal.fired.includes(id)) arsenal.fired.push(id)
 }
 
 export const LOWER_TIME = 0.14
@@ -58,6 +69,9 @@ export function createArsenal(): Arsenal {
     pulled: false,
     spin: 0,
     bloom: 0,
+    saved: 0,
+    cordRest: 0,
+    fired: [],
   }
 }
 
@@ -70,6 +84,12 @@ export const weaponOf = (arsenal: Arsenal, id: string): WeaponDef => weaponFor(a
 export function hasAmmoFor(arsenal: Arsenal, def: WeaponDef): boolean {
   if (def.ammo === null) return true
   return arsenal.ammo[def.ammo] >= def.ammoPerShot
+}
+
+/** Whether the Salt Shaker has a saved grain in it. */
+export function packedReady(arsenal: Arsenal): boolean {
+  const { packed } = weaponOf(arsenal, 'saltshaker').mods
+  return packed > 0 && arsenal.saved >= packed - EPSILON
 }
 
 /** Returns how much was actually taken, which is less than asked at the cap. */
@@ -88,8 +108,8 @@ export function giveWeapon(arsenal: Arsenal, id: string): boolean {
 
 /**
  * Take a perk, which lasts until the run ends. False and nothing taken when it
- * is not on offer: unknown, already held, for a weapon not held, or one that
- * excludes a perk already held.
+ * is not on offer: unknown, already held, for a weapon not held, or for a
+ * weapon whose `PLACES` are all taken.
  */
 export function givePerk(arsenal: Arsenal, id: string): boolean {
   const perk = PERK_BY_ID.get(id)
@@ -165,6 +185,9 @@ export function cycleWeapon(arsenal: Arsenal, direction: 1 | -1): boolean {
 
 /** Float error in a sum of fixed steps, which would otherwise cost a tick. */
 const EPSILON = 1e-9
+/** Arms of a lawn sprinkler, and the radians a second they turn. */
+export const ARMS = 4
+const ARM_RATE = 7
 
 const spunUp = (arsenal: Arsenal, def: WeaponDef) => arsenal.spin >= def.spinUp - EPSILON
 
@@ -195,6 +218,8 @@ function tickTrigger(arsenal: Arsenal, dt: number): void {
 export function tickArsenal(arsenal: Arsenal, dt: number): void {
   tickTrigger(arsenal, dt)
   arsenal.cooldown = Math.max(0, arsenal.cooldown - dt)
+  arsenal.saved += dt
+  arsenal.cordRest = Math.max(0, arsenal.cordRest - dt)
 
   if (arsenal.phase === 'ready') return
 
@@ -230,6 +255,10 @@ export interface FireResult {
   def?: WeaponDef
   /** Spread angles in radians, one per pellet, offset from the aim direction. */
   angles?: number[]
+  /** A grain that was saved, which hits harder. */
+  packed?: boolean
+  /** Headings off the aim that the arms of a lawn sprinkler throw along on this shot. */
+  round?: number[]
   ammoLeft?: number
 }
 
@@ -272,9 +301,25 @@ export function fire(arsenal: Arsenal, rng: () => number): FireResult {
     else angles.push((rng() * 2 - 1) * spread)
   }
 
+  if (def.mods.fan > 0) perkFired(arsenal, 'fanspray')
+  const packed = def.mods.packed > 0 && arsenal.saved >= def.mods.packed - EPSILON
+  if (def.mods.packed > 0) arsenal.saved = 0
+  if (packed) perkFired(arsenal, 'packed')
+
+  // The arms go round steadily, so which way each throws is the time held and no roll.
+  let round: number[] | undefined
+  if (def.mods.lawn > 0 && arsenal.spin >= def.mods.lawn) {
+    const turn = arsenal.spin * ARM_RATE
+    round = Array.from({ length: ARMS }, (_, i) => turn + (i / ARMS) * Math.PI * 2)
+    if (def.ammo) arsenal.ammo[def.ammo] = Math.max(0, arsenal.ammo[def.ammo] - 1)
+    perkFired(arsenal, 'lawn')
+  }
+
   return {
     fired: true,
     def,
+    packed,
+    round,
     angles,
     ammoLeft: def.ammo === null ? Infinity : arsenal.ammo[def.ammo],
   }

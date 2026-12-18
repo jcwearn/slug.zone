@@ -17,16 +17,19 @@ import {
   CARD_TOP,
   CARD_WIDTH,
   cardX,
+  BODY_Y,
   PERK_HINT,
   PERK_PROMPT,
   TEXT_PITCH,
+  withRows,
   wrap,
 } from './perkscreen.ts'
+import { MARK_HEIGHT, MARK_WIDTH, MARKS } from './marks.ts'
 import { glyphHeight, hasGlyph, measureText } from './font.ts'
 import { PROMPT_Y, SUMMARY_PITCH, SUMMARY_Y } from './gate.ts'
 import { perkMarks } from './hud.ts'
 import { createArsenal, givePerk } from '../weapons/arsenal.ts'
-import { PERKS } from '../weapons/perks.ts'
+import { PAIRS, PERKS, PLACES } from '../weapons/perks.ts'
 import { WEAPONS } from '../weapons/definitions.ts'
 import { summarise, summaryLines, createRun } from '../run.ts'
 import { createSession } from '../session.ts'
@@ -96,13 +99,12 @@ describe('the perk choice', () => {
   })
 })
 
-describe('the choice screen’s words', () => {
-  const words = (text: string) => [...text].every((ch) => hasGlyph(ch) || ch === ' ')
+const words = (text: string) => [...text].every((ch) => hasGlyph(ch) || ch === ' ')
 
+describe('the choice screen’s words', () => {
   it('are all in the font, for every perk', () => {
     for (const perk of PERKS) {
       expect(words(perk.name.toUpperCase()), perk.id).toBe(true)
-      expect(words(perk.mark.toUpperCase()), perk.id).toBe(true)
       for (const line of perk.text) expect(words(line), `${perk.id}: ${line}`).toBe(true)
     }
     for (const line of [PERK_HINT, PERK_PROMPT]) {
@@ -127,35 +129,91 @@ describe('the choice screen’s words', () => {
   })
 })
 
+describe('a perk’s picture and its card’s WITH line', () => {
+  it('has a picture ten by eight with something drawn in it, for every perk', () => {
+    for (const perk of PERKS) {
+      const rows = MARKS[perk.id]
+      expect(rows, perk.id).toBeDefined()
+      expect(rows, perk.id).toHaveLength(MARK_HEIGHT)
+      for (const row of rows) expect(row, perk.id).toHaveLength(MARK_WIDTH)
+      expect(rows.join('').includes('#'), perk.id).toBe(true)
+    }
+    expect(Object.keys(MARKS).sort()).toEqual(PERKS.map((p) => p.id).sort())
+  })
+
+  it('says what each pair does in the font, within a card, under the description, both ways round', () => {
+    const problems: string[] = []
+    for (const [a, b, text] of PAIRS) {
+      if (!words(text)) problems.push(`${text}: not in the font`)
+      for (const [mine, held] of [
+        [a, b],
+        [b, a],
+      ]) {
+        const perk = PERKS.find((p) => p.id === mine)!
+        const shown = withRows(new Set([held]), perk)
+        if (!shown) {
+          problems.push(`${mine} with ${held}: no line`)
+          continue
+        }
+        for (const line of shown.rows)
+          if (measureText(line) > CARD_WIDTH - 8)
+            problems.push(`${mine} with ${held}: ${line} too wide`)
+        const bodyEnd = CARD_TOP + BODY_Y + body(perk).length * TEXT_PITCH
+        if (shown.top < bodyEnd)
+          problems.push(`${mine} with ${held}: over the text by ${bodyEnd - shown.top}`)
+      }
+    }
+    expect(problems).toEqual([])
+  })
+
+  it('says nothing with no partner held', () => {
+    expect(withRows(new Set(), PERKS[0])).toBeNull()
+  })
+})
+
 describe('the bar and the end screens list perks', () => {
   it('shows the marks of the perks on the weapon in hand and no others', () => {
     const arsenal = createArsenal()
     arsenal.owned.add('grinder')
     givePerk(arsenal, 'bounce')
     givePerk(arsenal, 'rocksalt')
-    expect(perkMarks(arsenal)).toEqual([PERKS.find((p) => p.id === 'bounce')!.mark])
+    expect(perkMarks(arsenal)).toEqual(['bounce'])
     arsenal.current = 'grinder'
-    expect(perkMarks(arsenal)).toEqual([PERKS.find((p) => p.id === 'rocksalt')!.mark])
+    expect(perkMarks(arsenal)).toEqual(['rocksalt'])
     arsenal.current = 'saltsaw'
     expect(perkMarks(arsenal)).toEqual([])
   })
 
-  it('lists every perk held on the death and win screens, within the picture', () => {
-    const level = parseLevel(FLOORS[0])
-    const everything = new Set(PERKS.map((p) => p.id))
-    const lines = summaryLines(
-      summarise(
-        createRun(1, 1),
+  // From the second run on the screen adds a BEST THIS VISIT row, and a death adds its cause line.
+  it.each([
+    { run: 1, extra: {} },
+    { run: 2, extra: { cause: 'glob:matriarch', best: 5 } },
+    { run: 3, extra: { cause: 'shellback', best: 5 } },
+  ])(
+    'lists every perk held on the death and win screens within the picture, run $run',
+    ({ run, extra }) => {
+      const level = parseLevel(FLOORS[0])
+      // Three places a weapon, so the saw's fourth perk is the one left out: eighteen of nineteen.
+      const everything = new Set(PERKS.filter((p) => p.id !== 'spill').map((p) => p.id))
+      expect(everything.size).toBe(Object.keys(WEAPONS).length * PLACES)
+      const summary = summarise(
+        createRun(run, 1),
         createSession(level, 1, 0),
         { index: 0, count: 5, name: 'The Damp Cellar' },
         new Set(Object.keys(WEAPONS)),
         everything,
-      ),
-    )
-    const text = lines.join('\n')
-    for (const perk of PERKS) expect(text, perk.id).toContain(perk.name.toUpperCase())
-    for (const line of lines) expect(measureText(line)).toBeLessThanOrEqual(320 - 16)
-    // All eighteen and every weapon at once: the last row has to clear the prompt.
-    expect(SUMMARY_Y + (lines.length - 1) * SUMMARY_PITCH + glyphHeight()).toBeLessThan(PROMPT_Y)
-  })
+        extra,
+      )
+      const lines = summaryLines(summary)
+      if (run > 1) expect(lines.join('\n'), 'the best row is there').toContain('BEST THIS VISIT')
+      const text = lines.join('\n')
+      for (const id of everything) {
+        const perk = PERKS.find((p) => p.id === id)!
+        expect(text, perk.id).toContain(perk.name.toUpperCase())
+      }
+      for (const line of lines) expect(measureText(line)).toBeLessThanOrEqual(320 - 16)
+      // Every perk and weapon at once: the last row has to clear the prompt.
+      expect(SUMMARY_Y + (lines.length - 1) * SUMMARY_PITCH + glyphHeight()).toBeLessThan(PROMPT_Y)
+    },
+  )
 })

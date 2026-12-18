@@ -22,7 +22,8 @@ const BONE = '#e8e4d8'
 const MUTED = css(RAMPS.salt[3])
 const BAR = css(RAMPS.murk[3])
 
-export const ROW_PITCH = 9
+/** Nineteen perks run down the right column, so a row is as close as its lettering allows. */
+export const ROW_PITCH = 8
 const HEADING_Y = 20
 const FIRST_ROW_Y = 31
 const LEFT = { x: 8, w: 130 }

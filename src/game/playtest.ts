@@ -5,6 +5,7 @@ import { OOZE } from './enemies/render.ts'
 import type { PlayerState } from './player/controller.ts'
 import type { PlayerHealth } from './player/health.ts'
 import type { Level } from './world/level.ts'
+import type { LevelSource } from './world/types.ts'
 import { creaturesLeft, fightCells, type Rooms } from './rooms/rooms.ts'
 import { LEVELS } from './world/levels/index.ts'
 
@@ -168,7 +169,14 @@ export interface PoseRequest {
  * picture of a creature against the level: `pose` holds the world still first, so nothing moves
  * either of them on, and `hold(false)` lets it go.
  */
-export function exposePlaytest(read: () => LiveGame, still: Stillness): void {
+export function exposePlaytest(
+  read: () => LiveGame,
+  still: Stillness,
+  /** Scratch only: play a hand-made room with these in hand, to film one perk at a time. */
+  stage?: (source: LevelSource, kit: { weapons: string[]; hold: string; perks: string[] }) => void,
+  /** Scratch only: put up a choice between these. */
+  offer?: (ids: string[]) => void,
+): void {
   Object.defineProperty(window, 'slugPlaytest', {
     value: Object.freeze({
       state: () => playtestState(read()),
@@ -188,6 +196,8 @@ export function exposePlaytest(read: () => LiveGame, still: Stillness): void {
       place: (x: number, z: number, yaw: number, pitch: number) => {
         Object.assign(read().player, { x, z, yaw, pitch, eyeOffset: 0 })
       },
+      stage,
+      offer,
     }),
   })
 }

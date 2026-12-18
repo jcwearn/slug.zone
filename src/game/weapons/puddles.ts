@@ -27,12 +27,14 @@ export interface Puddle {
   life: number
   /** Seconds it started with, for fading. */
   span: number
+  /** What Pickled adds to whoever stands in it. */
+  pickle: number
 }
 
 export class Puddles {
   readonly items: Puddle[] = []
 
-  add(x: number, z: number, seconds: number): void {
+  add(x: number, z: number, seconds: number, pickle = 0): void {
     const near = this.items.find((p) => Math.hypot(p.x - x, p.z - z) < MERGE)
     if (near) {
       near.life = seconds
@@ -40,29 +42,33 @@ export class Puddles {
       return
     }
     if (this.items.length >= MAX_PUDDLES) this.items.shift()
-    this.items.push({ x, z, life: seconds, span: seconds })
+    this.items.push({ x, z, life: seconds, span: seconds, pickle })
   }
 
   /**
    * Dry them a tick, and brine whoever stands in one with a clear line to it: a hallway's door is
    * an eighth of a cell thick, less than a puddle reaches across.
    */
-  step(level: Level, dt: number, enemies: Iterable<Enemy>): void {
+  step(level: Level, dt: number, enemies: Iterable<Enemy>): Enemy[] {
+    const wet: Enemy[] = []
     for (const puddle of this.items) puddle.life -= dt
     for (let i = this.items.length - 1; i >= 0; i--) {
       if (this.items[i].life <= 0) this.items.splice(i, 1)
     }
-    if (this.items.length === 0) return
+    if (this.items.length === 0) return wet
     for (const enemy of targetable([...enemies])) {
       if (!isAlive(enemy.mind) || enemy.def.rooted) continue
       const reach = PUDDLE_RADIUS + enemy.def.radius * 0.5
       const near = (p: Puddle) =>
         Math.hypot(p.x - enemy.x, p.z - enemy.z) <= reach &&
         hasLineOfSight(level, p.x, p.z, enemy.x, enemy.z)
-      if (this.items.some(near)) {
-        soak(enemy.mind, BRINE.seconds)
+      const puddle = this.items.find(near)
+      if (puddle) {
+        if (enemy.mind.brine <= 0) wet.push(enemy)
+        soak(enemy.mind, BRINE.seconds, puddle.pickle)
       }
     }
+    return wet
   }
 
   clear(): void {

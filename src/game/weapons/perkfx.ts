@@ -1,10 +1,10 @@
-import { isAlive, shrivelled, soak, BRINE } from '../enemies/fsm.ts'
+import { ignite, isAlive, shrivelled, soak, BRINE } from '../enemies/fsm.ts'
 import type { Enemy } from '../enemies/enemy.ts'
 import { ITEMS } from '../pickups/definitions.ts'
 import type { Pickup } from '../pickups/pickups.ts'
 import type { PlayerHealth } from '../player/health.ts'
 import { ammoWanted } from '../rooms/rooms.ts'
-import { addAmmo, type Arsenal } from './arsenal.ts'
+import { addAmmo, perkFired, type Arsenal } from './arsenal.ts'
 import type { WeaponDef } from './types.ts'
 
 /**
@@ -13,13 +13,44 @@ import type { WeaponDef } from './types.ts'
  * what it dropped, and the caller shows the rest.
  */
 
+/** Health a creature starts with to count for Free crank: anything bigger than a Grub. */
+const BIG = 50
+
 /**
- * A creature `def` just killed: Top-up gives its own ammo back. Returns what
- * was given back, which is less than asked at the cap.
+ * A creature `def` just killed: Free crank makes the weapon ready at once and
+ * gives the shell back. Not for a Grub, or a pack of them would be the Grinder's and not the
+ * Sprinkler's.
  */
-export function refundFor(def: WeaponDef, arsenal: Arsenal): number {
-  if (def.mods.refund <= 0 || def.ammo === null) return 0
-  return addAmmo(arsenal, def.ammo, def.mods.refund)
+export function chainFor(def: WeaponDef, arsenal: Arsenal, dead: Enemy): boolean {
+  if (!def.mods.chain || def.ammo === null || dead.def.hp < BIG) return false
+  addAmmo(arsenal, def.ammo, def.ammoPerShot)
+  if (arsenal.current === def.id) arsenal.cooldown = 0
+  perkFired(arsenal, 'freecrank')
+  return true
+}
+
+/** Cells between two bodies at which a burning one lights the other. */
+const CATCH = 0.35
+
+/** Chilli oil: what is burning lights whatever it touches, once for each creature. */
+export function spreadFire(seconds: number, enemies: Enemy[]): Enemy[] {
+  const caught: Enemy[] = []
+  if (seconds <= 0) return caught
+  for (const lit of enemies) {
+    // A body that died burning keeps its burn, which the char look reads: it lights nothing.
+    if (lit.mind.burn <= 0 || !isAlive(lit.mind)) continue
+    for (const other of enemies) {
+      if (other === lit || !isAlive(other.mind) || other.mind.burn > 0 || other.mind.scorched)
+        continue
+      if (other.def.rooted) continue
+      const gap = Math.hypot(other.x - lit.x, other.z - lit.z) - other.def.radius - lit.def.radius
+      if (gap > CATCH) continue
+      other.mind.scorched = true
+      ignite(other.mind, seconds)
+      caught.push(other)
+    }
+  }
+  return caught
 }
 
 /**
@@ -51,7 +82,7 @@ export function spreadRot(reach: number, dying: Enemy, enemies: Iterable<Enemy>)
     if (other === dying || !isAlive(other.mind) || other.def.rooted) continue
     const gap = Math.hypot(other.x - dying.x, other.z - dying.z) - other.def.radius
     if (gap > reach) continue
-    soak(other.mind, BRINE.seconds)
+    soak(other.mind, BRINE.seconds, dying.mind.pickle)
     caught.push(other)
   }
   return caught
