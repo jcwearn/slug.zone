@@ -1,7 +1,7 @@
 import { PERKS } from '../weapons/perks.ts'
 import { isAlive, shrivelled } from '../enemies/fsm.ts'
 import { cellOf, pathsFor } from '../enemies/paths.ts'
-import { PLAYER_RADIUS, circleFits } from '../engine/collision.ts'
+import { NO_CRATES, PLAYER_RADIUS, circleFits } from '../engine/collision.ts'
 import { mulberry32 } from '../engine/math.ts'
 import type { Action } from '../engine/input.ts'
 import { arm, play } from '../sim/run.ts'
@@ -120,7 +120,8 @@ export function audit(who: PlayerName | 'mash', seed: number, seconds: number): 
     const besideHall = world.level.cells.some(
       (c) => c.hall && Math.abs(c.x + 0.5 - x) < 1.5 && Math.abs(c.z + 0.5 - z) < 1.5,
     )
-    if (besideHall && !circleFits(world.level, x, z, PLAYER_RADIUS - 0.005)) result.overlapped++
+    if (besideHall && !circleFits(world.level, x, z, PLAYER_RADIUS - 0.005, NO_CRATES))
+      result.overlapped++
     for (const c of world.level.cells) {
       const i = c.hall ? rooms.doorAt[c.z * world.level.width + c.x] : -1
       if (i < 0 || c.leafShut || c.gateShut) continue

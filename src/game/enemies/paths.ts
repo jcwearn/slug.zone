@@ -1,4 +1,4 @@
-import { hasLineOfSight } from '../engine/collision.ts'
+import { hasLineOfSight, type Disc } from '../engine/collision.ts'
 import { cellAt, edgeShut, isSolid, type Cell, type Level } from '../world/level.ts'
 
 /**
@@ -10,6 +10,9 @@ import { cellAt, edgeShut, isSolid, type Cell, type Level } from '../world/level
  *
  * A body wider than a cell cannot follow that map through a one-cell way, so
  * it has its own: the same flood over the corners where four open cells meet.
+ *
+ * A crate's cell is closed to the maps, and the straight walk goes round its
+ * crate: see `crateCells`, `inTheWay` and `passCrates`.
  */
 
 const NEIGHBOURS = [
@@ -42,6 +45,25 @@ const IN_LANE = 0.05
 
 export const cellOf = (level: Level, x: number, z: number) =>
   Math.floor(z) * level.width + Math.floor(x)
+
+/** How far short of a crate a creature walking at it starts to turn for its edge, in cells. */
+const PASS_AHEAD = 0.5
+
+const closedByCrates = new WeakMap<Level, Uint8Array>()
+/**
+ * 1 for each cell a crate stands in. No creature gets through one: a crate's
+ * span and the narrowest creature's radius together pass half a cell, so a body
+ * can at most clip the cell's corner going round.
+ */
+export function crateCells(level: Level): Uint8Array {
+  let closed = closedByCrates.get(level)
+  if (!closed) {
+    closed = new Uint8Array(level.width * level.height)
+    for (const crate of level.crates) closed[cellOf(level, crate.x, crate.z)] = 1
+    closedByCrates.set(level, closed)
+  }
+  return closed
+}
 
 /**
  * The cells of the room `from` is in: everything open that can be walked to
@@ -99,6 +121,7 @@ export interface Paths {
 
 function flood(level: Level, from: number[]): Int32Array {
   const steps = new Int32Array(level.width * level.height).fill(-1)
+  const crates = crateCells(level)
   for (const index of from) steps[index] = 0
   const queue = [...from]
   for (let head = 0; head < queue.length; head++) {
@@ -108,7 +131,7 @@ function flood(level: Level, from: number[]): Int32Array {
     for (const [dx, dz] of NEIGHBOURS) {
       if (isSolid(level, x + dx, z + dz) || edgeShut(level, x, z, dx, dz)) continue
       const next = (z + dz) * level.width + x + dx
-      if (steps[next] !== -1) continue
+      if (steps[next] !== -1 || crates[next]) continue
       steps[next] = steps[index] + 1
       queue.push(next)
     }
@@ -116,10 +139,15 @@ function flood(level: Level, from: number[]): Int32Array {
   return steps
 }
 
-/** One cell per corner of `level`, open where all four cells round it are. */
+/**
+ * One cell per corner of `level`, open where all four cells round it are. Its
+ * crates stand where they do, a body's `WIDE` wider, since a body on this grid
+ * is that much narrower.
+ */
 function corners(level: Level): Level {
   const width = level.width + 1
   const height = level.height + 1
+  const crates = crateCells(level)
   const cells = Array.from({ length: width * height }, (_, i): Cell => {
     const x = i % width
     const z = Math.floor(i / width)
@@ -128,10 +156,17 @@ function corners(level: Level): Level {
       [0, -1],
       [-1, 0],
       [0, 0],
-    ].every(([dx, dz]) => !isSolid(level, x + dx, z + dz))
+    ].every(
+      ([dx, dz]) => !isSolid(level, x + dx, z + dz) && !crates[(z + dz) * level.width + x + dx],
+    )
     return open ? { x, z, floor: true } : { x, z, void: true }
   })
-  return { ...level, width, height, cells }
+  const shifted: Disc[] = level.crates.map((c) => ({
+    x: c.x + 0.5,
+    z: c.z + 0.5,
+    radius: c.radius + WIDE,
+  }))
+  return { ...level, width, height, cells, crates: shifted }
 }
 
 /** The corners nearest, by the narrow map, to the cell a wide body is after. */
@@ -165,6 +200,7 @@ function nearestCorners(level: Level, grid: Level, steps: Int32Array): number[] 
  * smoothing lets the far end of a room pull it past the corner instead.
  */
 function invert(level: Level, steps: Int32Array): Float64Array {
+  const crates = crateCells(level)
   const safety = new Float64Array(steps.length).fill(Infinity)
   const open: number[] = []
   for (let i = 0; i < steps.length; i++) {
@@ -182,6 +218,7 @@ function invert(level: Level, steps: Int32Array): Float64Array {
       const z = Math.floor(index / level.width)
       for (const [dx, dz] of NEIGHBOURS) {
         if (isSolid(level, x + dx, z + dz) || edgeShut(level, x, z, dx, dz)) continue
+        if (crates[(z + dz) * level.width + x + dx]) continue
         const via = safety[(z + dz) * level.width + x + dx] + 1
         if (via < safety[index]) {
           safety[index] = via
@@ -258,7 +295,8 @@ export function pathsFor(level: Level): Paths {
 
 /**
  * Can a body of this radius walk the straight line? Tested at its centre and
- * at both shoulders, so a corner that the centre clears still counts.
+ * at both shoulders, so a corner that the centre clears still counts. A crate
+ * on the way is in the way; one it walks up to at the end, or away from, is not.
  */
 export function clearWalk(
   level: Level,
@@ -268,6 +306,7 @@ export function clearWalk(
   toZ: number,
   radius: number,
 ): boolean {
+  if (level.crates.some((crate) => inTheWay(crate, x, z, toX, toZ, radius))) return false
   if (!hasLineOfSight(level, x, z, toX, toZ)) return false
   const length = Math.hypot(toX - x, toZ - z)
   if (length === 0) return true
@@ -288,9 +327,71 @@ export function clearWalk(
   return true
 }
 
+/**
+ * Whether a body of this radius walking from (x, z) to (toX, toZ) would meet
+ * the crate before it got there: the line's nearest point to the crate lies
+ * between its ends, and is nearer than the two can be.
+ */
+function inTheWay(
+  crate: Disc,
+  x: number,
+  z: number,
+  toX: number,
+  toZ: number,
+  radius: number,
+): boolean {
+  const dx = toX - x
+  const dz = toZ - z
+  const length2 = dx * dx + dz * dz
+  if (length2 === 0) return false
+  const t = ((crate.x - x) * dx + (crate.z - z) * dz) / length2
+  if (t <= 0 || t >= 1) return false
+  return Math.hypot(x + dx * t - crate.x, z + dz * t - crate.z) < radius + crate.radius
+}
+
 export interface Heading {
   x: number
   z: number
+}
+
+/**
+ * A heading for (aimX, aimZ) that would run into a crate first, turned to pass
+ * its edge on the side nearer the aim; from against the crate, along its edge.
+ * The maps keep a walk off a crate's cell, so this is what is left: an aim
+ * beside a crate or in its cell, where a body walking straight at it would stop
+ * dead against the crate.
+ */
+function passCrates(
+  level: Level,
+  x: number,
+  z: number,
+  aimX: number,
+  aimZ: number,
+  heading: Heading,
+  radius: number,
+): Heading {
+  const aimed = Math.hypot(aimX - x, aimZ - z)
+  for (const crate of level.crates) {
+    const cx = crate.x - x
+    const cz = crate.z - z
+    const ahead = cx * heading.x + cz * heading.z
+    if (ahead <= 0) continue
+    const reach = radius + crate.radius
+    const across = Math.abs(heading.x * cz - heading.z * cx)
+    if (across >= reach) continue
+    // How far along the heading the body would first touch the crate.
+    const touch = ahead - Math.sqrt(reach * reach - across * across)
+    if (touch > PASS_AHEAD || touch >= aimed) continue
+    const distance = Math.hypot(cx, cz)
+    const toCrate = Math.atan2(cz, cx)
+    const off = distance > reach ? Math.asin(reach / distance) : Math.PI / 2
+    const toAim = Math.atan2(aimZ - z, aimX - x)
+    const from = (a: number) => Math.abs(Math.atan2(Math.sin(a - toAim), Math.cos(a - toAim)))
+    // Dead on, it goes round by the side a positive turn gives, every time.
+    const bearing = from(toCrate - off) < from(toCrate + off) ? toCrate - off : toCrate + off
+    return { x: Math.cos(bearing), z: Math.sin(bearing) }
+  }
+  return heading
 }
 
 function toPoint(x: number, z: number, toX: number, toZ: number): Heading | null {
@@ -328,7 +429,11 @@ export function headingTo(
   toZ: number,
   radius: number,
 ): Heading | null {
-  if (clearWalk(level, x, z, toX, toZ, radius)) return toPoint(x, z, toX, toZ)
+  const straight = () => {
+    const heading = toPoint(x, z, toX, toZ)
+    return heading && passCrates(level, x, z, toX, toZ, heading, radius)
+  }
+  if (clearWalk(level, x, z, toX, toZ, radius)) return straight()
 
   const paths = pathsFor(level)
   const goal = cellOf(level, toX, toZ)
@@ -336,12 +441,14 @@ export function headingTo(
     const { grid, steps } = paths.wide(goal)
     // Its own position and the target, as the corner grid numbers them.
     const next = downhill(grid, steps, x + 0.5, z + 0.5, toX + 0.5, toZ + 0.5)
-    if (next === null) return toPoint(x, z, toX, toZ)
+    if (next === null) return straight()
     return stepInto(grid, x + 0.5, z + 0.5, next, radius - WIDE)
   }
 
   const next = downhill(level, paths.toward(goal), x, z, toX, toZ)
-  return next === null ? toPoint(x, z, toX, toZ) : stepInto(level, x, z, next, radius)
+  // Only the goal's own cell can be a crate's on the map: for the target, round the crate.
+  if (next === null || crateCells(level)[next]) return straight()
+  return stepInto(level, x, z, next, radius)
 }
 
 /**
@@ -397,6 +504,7 @@ export function headingAway(
   const safety = paths.away(threat)
   const steps = paths.toward(threat)
   const here = cellOf(level, x, z)
+  const crates = crateCells(level)
 
   let next = -1
   let best = safety[here]
@@ -407,6 +515,7 @@ export function headingAway(
     )
       continue
     const cell = here + dz * level.width + dx
+    if (crates[cell]) continue
     if (steps[cell] > FLEE_KEEP_OUT && safety[cell] < best) {
       best = safety[cell]
       next = cell
