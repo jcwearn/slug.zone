@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { reachableFromStart, unreachableWalkableCells, parseLevel } from '../world/level.ts'
 import { LEVELS } from '../world/levels/index.ts'
-import { CHAIN_REACH, GUARD_REACH } from './cards.ts'
+import { ENEMIES } from '../enemies/definitions.ts'
+import { GUARD_REACH } from './cards.ts'
 import { generateLevel, WAVE_FROM } from './generate.ts'
 import type { FloorPlan, RoomPlan } from '../world/types.ts'
 
@@ -117,7 +118,9 @@ export function describeGenerated(index: number): void {
             chains++
             for (const b of bloats.slice(1)) {
               const closest = Math.min(...bloats.filter((o) => o !== b).map((o) => near(b, o)))
-              expect(closest, `seed ${seed} room ${room.id}`).toBeLessThanOrEqual(CHAIN_REACH)
+              expect(closest, `seed ${seed} room ${room.id}`).toBeLessThanOrEqual(
+                ENEMIES.slimebloat.deathBurst!.radius,
+              )
             }
           }
           const shell = room.first.find((c) => c.type === 'shellback')

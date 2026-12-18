@@ -104,7 +104,7 @@ export function placeDecor(level: Level, lamps: readonly Lamp[]): Decor {
     }
   }
 
-  /** The corner of a cell a prop may stand in: two walls meet, and it is not a corridor, a doorway or an entity's cell. */
+  /** The corner of a cell a prop may stand in: two walls meet, and it is not a corridor or a doorway, nor an entity's cell unless `crowded` allows one. */
   const cornerOf = (x: number, z: number, crowded = false): { dx: number; dz: number } | null => {
     if (!crowded && occupied.has(`${x},${z}`)) return null
     // A doorway is a passage, not a place to stack things.

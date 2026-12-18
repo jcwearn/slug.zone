@@ -7,19 +7,21 @@
  * dealt one; it is stocked from the level's budget.
  */
 
+import { ENEMIES } from '../enemies/definitions.ts'
+
 export type CardId = 'pack' | 'sleeper' | 'chain' | 'guard' | 'gallery'
 
 export interface Card {
   card: CardId
-  /** Who is in the room. The first of a `guard` is the Shellback; the rest stand behind it. */
+  /** Who is in the room. The first of a `guard` is the Shellback; the rest stand within `GUARD_REACH` of it. */
   creatures: readonly string[]
 }
 
-/** How far a Slimebloat may stand from the one beside it, in cells: inside a burst's radius of 2.6 with a body's width to spare. */
-export const CHAIN_REACH = 2.4
+/** How far a Slimebloat may stand from the one beside it, in cells: its burst's radius less 0.2, since the burst is measured from centre to centre and creatures stand on cell middles. */
+export const CHAIN_REACH = ENEMIES.slimebloat.deathBurst!.radius - 0.2
 /** How far the creatures a Shellback guards stand from it, in cells. */
 export const GUARD_REACH = 2.6
-/** The least a Spitter stands from another, when the room has the floor for it. */
+/** The least any creature of a gallery stands from another of it, when the room has the floor for it. */
 export const GALLERY_APART = 4
 
 /** A level's deck as a floor deals it: shuffled, and shuffled again when it runs out. */

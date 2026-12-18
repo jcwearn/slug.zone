@@ -63,8 +63,8 @@ export const WAVE_FROM = 5
 const FIRST_SHARE = 0.6
 /** A look's budget is scaled by this before the double extra. */
 const SCALE = 0.8
-/** What the side rooms after the perk's pay, in turn. */
-const SIDE_PAY: Reward[] = ['ammo']
+/** What the side rooms after the perk's pay. */
+const SIDE_PAY: Reward = 'ammo'
 /** Rooms on the way from the start to the exit, counting the exit, not the start. */
 const PATH = 3
 /** Where the way may run to if no room is that far from a way out: a door longer. */
@@ -754,8 +754,7 @@ function draw(
 
   const stocked = stock(level, rooms, links, seal, rng, look)
 
-  // What pays out. The farthest side room holds a perk, and so does the last room. Health goes
-  // to side rooms first.
+  // What pays out. The farthest side room holds a perk, and so does the last room.
   const fights = rooms.filter((q) => q.role !== 'start')
   const sides = shuffle(
     fights.filter((q) => !q.onPath),
@@ -776,9 +775,9 @@ function draw(
     const r = rest.shift()
     if (r) reward.set(room, r)
   }
-  // A side room's card costs health and it is optional, so what it pays is mostly armour, which a
-  // player can also trade for health.
-  sides.slice(1).forEach((room, i) => reward.set(room, SIDE_PAY[i % SIDE_PAY.length]))
+  // The rest of the side rooms pay ammo: armour in its place cost twenty points of explore
+  // finishes, because the last level runs short of ammo.
+  for (const room of sides.slice(1)) reward.set(room, SIDE_PAY)
 
   const plans: RoomPlan[] = rooms.map((room, id) => {
     const got = stocked.out.get(room)

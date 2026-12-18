@@ -1010,9 +1010,9 @@ newcomers and the chest's picture are the caller's. A room is `waiting`,
 
 **A side room is dealt a card, and the card is the room.** `rooms/cards.ts` holds the five
 shapes and `Look.deck` what each level's copy of them holds: a Grub pack, a Brute asleep (its
-routine is sleep, so alone it is a card), Slimebloats stood within `CHAIN_REACH` of the one
-before so one burst reaches the next, a Shellback with Grubs within `GUARD_REACH`, Spitters
-`GALLERY_APART` from each other where the room has floor. `stock` deals the deck shuffled by
+routine is sleep, so alone it is a card), Slimebloats stood within `CHAIN_REACH` (its burst radius less 0.2) of the one
+before so one burst reaches the next, a Shellback with Grubs within `GUARD_REACH`, a gallery's
+creatures `GALLERY_APART` from each other where the room has floor. `stock` deals the deck shuffled by
 the floor's stream, again when it runs out, one card to each side room, and a card ignores the
 room's budget; a room on the way is still stocked from the budget. A chain or guard that cannot take
 its shape in a room rejects the layout, as a creature with no place does. Side rooms are meant to cost health
