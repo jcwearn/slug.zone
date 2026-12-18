@@ -941,13 +941,15 @@ after Grubs over seeds 1 to 200 and stands in a third of the rooms or more, and 
 floor has its showcase; `node scripts/mix.mjs` prints what each level's rooms hold.
 
 Side rooms take no part in this: they are dealt a card from the level's deck, so the
-headliner's weight and the showcase shape the rooms on the way only. Only the last level's
-budget moved with the headliners (6.5 to 6.25), because a Spitter-heavy way ended a third of
-the runs that reach level five. A heavy headliner moves the bands: Shellbacks at weight 8 and
-budget 8.5 ended a third of the going-straight player's runs on level four, so that look keeps
-its weight at 6. The player who opens every hidden wall is the one to watch (explore with
-`--finds 1`, held to 55 to 75 as well). A sleeping Brute is left out of `doorway.test.ts`'s
-count of creatures that were busy before they noticed.
+headliner's weight and the showcase shape the rooms on the way only. No budget moved with the
+headliners. The last level is the one to watch: Spitters at weight 8, or three of them in the
+showcase, ended a third of the explorer's runs that reach level five, and the showcase's size
+swings the bot's finishes by ten points, so it holds two Spitters and three Grubs (five, which is
+what gives a way room its second wave, held by `generate.e1m5.test.ts`) and the weight is 5. A heavy headliner moves the bands: Shellbacks at weight 8 and budget 8.5 ended a
+third of the going-straight player's runs on level four, so that look keeps its weight at 6.
+The player who opens every hidden wall is the one to watch too (explore with `--finds 1`,
+held to 55 to 75 as well). A sleeping Brute is left out of `doorway.test.ts`'s count of
+creatures that were busy before they noticed.
 
 **Whole runs are held to bands.** `sim/difficulty.*.test.ts` plays seeds 1 to 200 of the
 episode with each scripted player and holds: `explore` finishes 55 to 75 in 100

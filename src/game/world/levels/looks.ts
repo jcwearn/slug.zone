@@ -154,7 +154,7 @@ export const LOOKS: readonly Look[] = [
     par: 270_000,
     second: 'metal',
     budget: 6.25,
-    kinds: { grub: 5, spitter: 8, slimebloat: 1.5, shellback: 1.2, brute: 0.72 },
+    kinds: { grub: 5, spitter: 5, slimebloat: 1.5, shellback: 1.2, brute: 0.72 },
     deck: [
       { card: 'pack', creatures: ['grub', 'grub', 'grub'] },
       { card: 'pack', creatures: ['grub', 'grub', 'grub'] },
@@ -164,7 +164,7 @@ export const LOOKS: readonly Look[] = [
       { card: 'gallery', creatures: ['spitter', 'grub'] },
     ],
     headliner: 'spitter',
-    showcase: ['spitter', 'spitter', 'spitter', 'grub', 'grub'],
+    showcase: ['spitter', 'spitter', 'grub', 'grub', 'grub'],
     slots: 9,
     boss: 'matriarch',
   },
