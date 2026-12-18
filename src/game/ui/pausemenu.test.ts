@@ -104,12 +104,15 @@ describe('the pause screen layout', () => {
       'E /',
       'SPACE',
       'SHIFT',
+      'ARROWS',
       'ESC',
       '1-5',
       'WHEEL',
       'F ',
       'M ',
       '[ ]',
+      'SALT SAW',
+      'RUN',
     ]) {
       expect(all, key).toContain(key)
     }

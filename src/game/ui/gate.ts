@@ -38,8 +38,9 @@ import { causeLine } from '../player/cause.ts'
 import { summaryLines, type RunSummary } from '../run.ts'
 
 /**
- * The screens that wait for a click: the title, which is also what shows
- * whenever the mouse is released, and the death and win screens, which end a run.
+ * The screens over the game: the title, which shows until the first click; the
+ * pause screen, which shows whenever the mouse is released in a run; the death
+ * and win screens, which end a run; and the loading word, which waits for no click.
  *
  * Painted into the 320x200 target like everything else on screen, so their
  * type has the world's pixels.
@@ -68,10 +69,7 @@ export const TITLE_WORDS = ['SALT', 'SHAKER']
 export const TITLE_PROMPT = 'CLICK TO PLAY'
 export const TITLE_KEYS = [
   'WASD MOVE · MOUSE LOOK · CLICK FIRE',
-  'E / SPACE OPEN DOORS · SHIFT RUN · ESC PAUSE',
-  '1 SHAKER · 2 GRINDER · 3 SPRINKLER',
-  '4 ICE MELTER · 5 SALT LICK · F SALT SAW',
-  'WHEEL SWAP · M MUSIC · [ ] VOLUME',
+  'E / SPACE OPEN DOORS · ESC PAUSE',
 ]
 /** Under the keys while developer mode is on, and nowhere while it is off. */
 export const DEVELOPER_KEYS = 'DEVELOPER MODE · TAB MENU · P SCREENSHOT'

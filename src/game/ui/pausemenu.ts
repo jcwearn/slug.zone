@@ -46,6 +46,7 @@ export const KEYS_RIGHT = [
   'F SALT SAW',
   'M MUSIC ON OR OFF',
   '[ ] MUSIC VOLUME',
+  'ARROWS WALK AND TURN',
 ]
 export const KEYS_HINT = 'ARROWS MOVE AND CHANGE · ENTER TAKES'
 
