@@ -231,7 +231,14 @@ export interface EnemyDef {
    * by a glob that has to travel and can be dodged -- which is what makes a
    * ranged enemy a different problem rather than a melee one with more reach.
    */
-  projectile: { speed: number; radius: number } | null
+  projectile: { speed: number; radius: number; fan?: number } | null
+
+  /**
+   * Fraction of every shot's damage it takes, except while dazed. A phase that
+   * is hard to hurt unless the player makes it run into a wall, so the answer
+   * is the Brute's: get it to charge past you.
+   */
+  resist?: number
 
   /** It has no brain to speak of: it never moves, attacks, calls or is pushed. */
   rooted?: true

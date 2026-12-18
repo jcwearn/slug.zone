@@ -328,6 +328,9 @@ export function damage(mind: EnemyMind, base: EnemyDef, amount: number, rng: () 
   // hand back the turn and the attack it has just given up.
   const locked = mind.state === 'tuck' || mind.state === 'daze' || committed(mind, def)
 
+  // After `def`, so the phase a hit is dealt into decides it. A daze opens her up.
+  if (def.resist !== undefined && mind.state !== 'daze') amount *= def.resist
+
   mind.hp -= amount
 
   if (mind.hp <= 0) {

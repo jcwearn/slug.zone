@@ -276,7 +276,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
    * her, and the front of her is mostly proof, so the fight is a long one fought
    * at distance, from behind the pillars, working round to a flank.
    *
-   * Under two fifths of her health the shell splits, and everything that made
+   * Under half her health the shell splits, and everything that made
    * that fight work stops being true. She roars the nest awake, stops giving
    * ground, stops throwing, stops laying, stops flinching, and comes at you at
    * nearly twice the speed, charging from across the room and lunging up close
@@ -327,15 +327,20 @@ export const ENEMIES: Record<string, EnemyDef> = {
     standoff: 6,
     charge: null,
     deathBurst: { damage: 18, radius: 4.5 },
-    projectile: { speed: 8.5, radius: 0.3 },
+    // Three in a fan, the aimed one and a side glob either way, `fan` cells
+    // apart where they reach the player. One glob was dodged by anyone who kept
+    // moving: a player circling at five cells lost 8 of 155 health and armour.
+    projectile: { speed: 8.5, radius: 0.3, fan: 1.6 },
     brood: { type: 'grub', every: 8, jitter: 0, cap: 4, reach: 9, count: 2 },
     enrage: {
-      below: 0.4,
+      below: 0.5,
       def: {
         roar: true,
         brood: undefined,
         habit: BULL,
         armour: null,
+        // Only a charge into a wall, which dazes her, opens her up.
+        resist: 0.5,
         standoff: 0,
         projectile: null,
         charge: 5.2,

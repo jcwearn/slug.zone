@@ -98,6 +98,17 @@ Tested two-sided: never engaging and engaging immediately both fail. The
 assertion that matters is on the INTENT rather than on the numbers -- a phase
 that reads differently and behaves the same is decoration.
 
+**Her phase one throws a fan and her phase two takes half.** `projectile.fan` is
+the lateral gap in cells, at the player, between the aimed glob and the one either
+side (`updateCreatures` spawns all three); one glob was dodged by anyone who kept
+moving, so a player circling at five cells lost 8 of 155 health and armour. The shell
+comes off at half health (`enrage.below` 0.5), and `EnemyDef.resist` (0.5 in her second
+phase) halves every shot in `damage()` except while she is in `daze`, which only a charge
+into a wall causes: making her charge past you into a wall is how to beat her. It is read
+through `activeDef` like the rest, from the def the hit is dealt into. Brine, burn and
+being thrown (`douse`, `wound`) skip it. The same fight, live and circling at five cells
+with the Salt Shaker, cost 117 of 155.
+
 **The Matriarch's habit is part of her phase.** With her shell off `activeDef`
 hands her the Brute's `bull` habit (`BULL` in `definitions.ts`), so read `habit`
 through it too: `enemy.def.habit` is null for her in both phases. The same def
