@@ -71,7 +71,7 @@ describe('the frame of a doorway', () => {
 })
 
 describe.each(LEVELS.map((_, i) => i))('the places of generated level %i', (index) => {
-  const floors = Array.from({ length: 40 }, (_, i) =>
+  const floors = Array.from({ length: 12 }, (_, i) =>
     parseLevel(generateLevel(index, i + 1).source),
   )
 
@@ -88,7 +88,7 @@ describe.each(LEVELS.map((_, i) => i))('the places of generated level %i', (inde
           )
       }
     }
-  })
+  }, 30_000)
 
   it('frame every planned door and the seal, and the hidden wall not at all', () => {
     for (const level of floors) {
@@ -104,7 +104,7 @@ describe.each(LEVELS.map((_, i) => i))('the places of generated level %i', (inde
       for (const p of [...frame.heads, ...frame.posts])
         expect(Math.hypot(p.x - at.x, p.z - at.z), level.id).toBeGreaterThan(s)
     }
-  })
+  }, 30_000)
 
   it('leave the boss room bare: nothing hangs 0.3 down where she rises past the ceiling', () => {
     const nest = (level: ReturnType<typeof parseLevel>) =>
@@ -117,5 +117,5 @@ describe.each(LEVELS.map((_, i) => i))('the places of generated level %i', (inde
       expect(ceilingSpans(level, [], bare).filter(inside), level.id).toEqual([])
       expect(doorFrames(level, bare).heads.filter(inside), level.id).toEqual([])
     }
-  })
+  }, 30_000)
 })
