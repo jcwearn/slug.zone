@@ -47,3 +47,37 @@ describe('the weapon in hand', () => {
     )
   })
 })
+
+// Intent (the captain's review of the shot polish): the grains of a shot leave
+// the barrel the flash is drawn at, not another spot on the screen.
+describe('where a shot leaves the barrel', () => {
+  it.each(Object.keys(WEAPONS).filter((id) => WEAPONS[id].flash.size > 0))(
+    "puts the %s's grains on the screen spot of its flash, from any eye and heading",
+    async (id) => {
+      const { Viewmodel } = await import('./viewmodel.ts')
+      const viewmodel = new Viewmodel()
+      const arsenal = createArsenal()
+      arsenal.current = id
+      viewmodel.update(arsenal, 0, 0, false)
+      viewmodel.onFire(WEAPONS[id])
+      viewmodel.update(arsenal, 0.001, 0, false)
+
+      const flash = (viewmodel as unknown as { flash: THREE.Object3D }).flash
+      viewmodel.scene.updateMatrixWorld()
+      const shown = flash.getWorldPosition(new THREE.Vector3()).project(viewmodel.camera)
+
+      // Set apart from the viewmodel's own 60 degrees, so a shared field of view cannot hide a bug.
+      const world = new THREE.PerspectiveCamera(75, 320 / 200, 0.1, 200)
+      world.position.set(31, 2.2, -8)
+      world.rotation.set(0.2, 2.1, 0.05, 'YXZ')
+      const start = viewmodel.sight(arsenal, world, 0.6, new THREE.Vector3())
+      world.updateMatrixWorld()
+      const at = start.clone().project(world)
+
+      // Within a pixel of the 320x200 picture.
+      expect(Math.abs(at.x - shown.x) * 160).toBeLessThan(1)
+      expect(Math.abs(at.y - shown.y) * 100).toBeLessThan(1)
+      expect(start.distanceTo(world.position)).toBeCloseTo(0.6, 6)
+    },
+  )
+})

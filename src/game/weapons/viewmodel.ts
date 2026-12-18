@@ -187,6 +187,42 @@ export class Viewmodel {
     this.recover = def.recoil.recover
   }
 
+  private muzzleOf(id: string): [THREE.Object3D, THREE.Vector3] {
+    return id === 'grinder'
+      ? [this.grinder, GRINDER_MUZZLE]
+      : id === 'sprinkler'
+        ? [this.sprinkler, SPRINKLER_MUZZLE]
+        : id === 'icemelter'
+          ? [this.melter, MELTER_MUZZLE]
+          : id === 'saltlick'
+            ? [this.lobber, LOBBER_MUZZLE]
+            : [this.shaker, SHAKER_MUZZLE]
+  }
+
+  private readonly sightPoint = new THREE.Vector3()
+
+  /**
+   * Where the muzzle of the weapon in hand is in the WORLD scene: the point
+   * `depth` ahead of `camera` that lies on the same screen spot. A shot's
+   * grains start here so they leave the barrel the flash is drawn at, rather
+   * than somewhere else on the screen. Picture only: the shot's own line, and
+   * what it hits, start where they always did.
+   */
+  sight(
+    arsenal: Arsenal,
+    camera: THREE.PerspectiveCamera,
+    depth: number,
+    out: THREE.Vector3,
+  ): THREE.Vector3 {
+    const [host, muzzle] = this.muzzleOf(arsenal.current)
+    host.updateWorldMatrix(true, false)
+    this.camera.updateMatrixWorld()
+    camera.updateMatrixWorld()
+    this.sightPoint.copy(muzzle).applyMatrix4(host.matrixWorld).project(this.camera)
+    out.set(this.sightPoint.x, this.sightPoint.y, 0.5).unproject(camera)
+    return out.sub(camera.position).setLength(depth).add(camera.position)
+  }
+
   update(arsenal: Arsenal, dt: number, bobPhase: number, moving: boolean, stride = 0): void {
     this.shaker.visible = arsenal.current === 'saltshaker'
     this.grinder.visible = arsenal.current === 'grinder'
@@ -221,16 +257,7 @@ export class Viewmodel {
     this.flash.visible = this.flashTimer > 0
     if (this.flash.visible) {
       // Follow whichever weapon is up, to that weapon's own muzzle.
-      const [host, muzzle] =
-        arsenal.current === 'grinder'
-          ? [this.grinder, GRINDER_MUZZLE]
-          : arsenal.current === 'sprinkler'
-            ? [this.sprinkler, SPRINKLER_MUZZLE]
-            : arsenal.current === 'icemelter'
-              ? [this.melter, MELTER_MUZZLE]
-              : arsenal.current === 'saltlick'
-                ? [this.lobber, LOBBER_MUZZLE]
-                : [this.shaker, SHAKER_MUZZLE]
+      const [host, muzzle] = this.muzzleOf(arsenal.current)
       if (this.flash.parent !== host) host.add(this.flash)
       this.flash.position.copy(muzzle)
 
@@ -249,8 +276,6 @@ export class Viewmodel {
       host.getWorldQuaternion(this.facing).invert()
       this.flash.quaternion.copy(this.facing)
       this.flash.rotateZ(this.burst * 1.1)
-      // In front of the muzzle, towards the middle of the view.
-      this.flash.position.y += def.flash.size * 0.35
     }
 
     // Exponential, so a heavy kick snaps back fast at first and then settles.

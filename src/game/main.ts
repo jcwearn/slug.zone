@@ -220,6 +220,10 @@ const puddles = new Puddles()
 const puddleViews = new PuddleViews()
 view.scene.add(puddleViews.group)
 
+/** How far ahead of the eye a shot's grains start, and the vector they are read into. */
+const BARREL_DEPTH = 0.6
+const BARREL = new THREE.Vector3()
+
 const globs = new Globs()
 const globRenderer = new GlobRenderer(globs.items.length)
 view.scene.add(globRenderer.mesh)
@@ -947,6 +951,9 @@ function shootPellet(angleOffset: number): PelletHit | null {
   const muzzleZ = originZ + rightZ * 0.35 + dir.z * 0.5
   const muzzleY = eyeY - 0.22
 
+  // Grains leave the barrel the flash is drawn at, whatever the line of the shot.
+  const barrel = viewmodel.sight(arsenal, view.camera, BARREL_DEPTH, BARREL)
+
   const endX = originX + dir.x * end.distance
   const endY = eyeY + dir.y * end.distance
   const endZ = originZ + dir.z * end.distance
@@ -965,14 +972,14 @@ function shootPellet(angleOffset: number): PelletHit | null {
     const hx = muzzleX + dir.x * struck.distance
     const hy = muzzleY + dir.y * struck.distance
     const hz = muzzleZ + dir.z * struck.distance
-    tracers.emitShot(muzzleX, muzzleY, muzzleZ, hx, hy, hz, def.grain, rng)
+    tracers.emitShot(barrel.x, barrel.y, barrel.z, hx, hy, hz, def.grain, rng)
     tracers.emitImpact(hx, hy, hz, -dir.x, -dir.z, rng, def.grain)
 
     // Damage is NOT applied here. See `resolveVolley`.
     return { target: struck.target, damage: dealt, shield }
   }
 
-  tracers.emitShot(muzzleX, muzzleY, muzzleZ, endX, endY, endZ, def.grain, rng)
+  tracers.emitShot(barrel.x, barrel.y, barrel.z, endX, endY, endZ, def.grain, rng)
 
   if (def.mods.bounce && end.stoppedBy === 'wall' && wallHit) {
     const second = bounce(
