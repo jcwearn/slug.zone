@@ -1,13 +1,12 @@
 import * as THREE from 'three'
 import { RAMPS } from '../data/palette.ts'
 import { mulberry32 } from '../engine/math.ts'
-import { texture } from '../engine/textures.ts'
 import { cellAt, type Level } from './level.ts'
 import { lightMaterial } from './lighting.ts'
 import { FOUR_WAYS, placeSeed, type Lamp } from './lightgrid.ts'
 
 /**
- * Lamp cages, pipes, drains and crates.
+ * Lamp cages, pipes, drains and brine drums.
  *
  * All of it is picture: nothing here is in the grid, so collision, line of
  * sight and the bot never hear of it. Placement is seeded from the level, so
@@ -18,12 +17,22 @@ import { FOUR_WAYS, placeSeed, type Lamp } from './lightgrid.ts'
 const LAMP_Y = 0.78
 const PIPE_Y = 0.92
 /**
- * A crate's side in world units. No bigger than the player's radius, so a
+ * A drum's width in world units. No bigger than the player's radius, so a
  * body stopped by the two walls of a corner has hardly begun to overlap it.
  */
-export const CRATE_SIZE = 1
-/** Gap between a crate and the walls it sits against. */
-export const CRATE_GAP = 0.06
+export const DRUM_SIZE = 0.85
+export const DRUM_HEIGHT = 1.15
+/** Gap between a drum and the walls it sits against. */
+export const DRUM_GAP = 0.06
+
+/** Every colour a drum is drawn in, all palette entries. */
+export const DRUM_COLOURS = {
+  body: RAMPS.ice[4],
+  band: RAMPS.ice[7],
+  rim: RAMPS.steel[2],
+  lid: RAMPS.steel[5],
+  wet: RAMPS.ice[5],
+} as const
 
 /** A face of a wall, seen from the floor cell in front of it. */
 interface Face {
@@ -36,12 +45,12 @@ interface Face {
 export interface Decor {
   pipes: Face[]
   drains: { x: number; z: number }[]
-  /** Which corner of its cell each crate is pushed into. */
-  crates: { x: number; z: number; dx: number; dz: number }[]
+  /** Which corner of its cell each drum is pushed into; one in each fight or exit room. */
+  drums: { x: number; z: number; dx: number; dz: number }[]
 }
 
 export function placeDecor(level: Level, lamps: readonly Lamp[]): Decor {
-  const decor: Decor = { pipes: [], drains: [], crates: [] }
+  const decor: Decor = { pipes: [], drains: [], drums: [] }
   const occupied = new Set(
     [...level.entities, level.playerStart].map((e) => `${Math.floor(e.x)},${Math.floor(e.z)}`),
   )
@@ -77,37 +86,56 @@ export function placeDecor(level: Level, lamps: readonly Lamp[]): Decor {
 
       // A generated floor's drains are the planned ones, which only a second wave uses; none are scattered.
       if (!level.plan && chance(0.04, x, z, 2)) decor.drains.push({ x, z })
-
-      if (occupied.has(`${x},${z}`)) continue
-      // A doorway is a passage, not a place to stack things.
-      if (FOUR_WAYS.some(([dx, dz]) => isDoor(x + dx, z + dz))) continue
-      for (const [dx, dz] of [
-        [-1, -1],
-        [1, -1],
-        [1, 1],
-        [-1, 1],
-      ]) {
-        if (!isWall(x + dx, z) || !isWall(x, z + dz)) continue
-        // One cell wide is a corridor, and a crate in it looks like a block.
-        if (isWall(x - dx, z) || isWall(x, z - dz)) continue
-        if (chance(0.5, x, z, 3)) decor.crates.push({ x, z, dx, dz })
-        break
-      }
     }
+  }
+
+  /** The corner of a cell a prop may stand in: two walls meet, and it is not a corridor, a doorway or an entity's cell. */
+  const cornerOf = (x: number, z: number): { dx: number; dz: number } | null => {
+    if (occupied.has(`${x},${z}`)) return null
+    // A doorway is a passage, not a place to stack things.
+    if (FOUR_WAYS.some(([dx, dz]) => isDoor(x + dx, z + dz))) return null
+    for (const [dx, dz] of [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ]) {
+      if (!isWall(x + dx, z) || !isWall(x, z + dz)) continue
+      // One cell wide is a corridor, and a drum in it looks like a block.
+      if (isWall(x - dx, z) || isWall(x, z - dz)) continue
+      return { dx, dz }
+    }
+    return null
+  }
+
+  // The start, the hidden room and the Matriarch's nest stay bare. The pick
+  // is by placeSeed, so no random stream moves.
+  for (const room of level.plan?.rooms ?? []) {
+    if (room.role !== 'fight' && room.role !== 'exit') continue
+    if (room.role === 'exit' && level.boss) continue
+    const corners = room.cells
+      .map((i) => ({ x: i % level.width, z: Math.floor(i / level.width) }))
+      .flatMap(({ x, z }) => {
+        const corner = cornerOf(x, z)
+        return corner ? [{ x, z, ...corner }] : []
+      })
+    if (corners.length === 0) continue
+    const pick = Math.floor(mulberry32(placeSeed(level.id, room.id, 5))() * corners.length)
+    decor.drums.push(corners[pick])
   }
   for (const room of level.plan?.rooms ?? []) decor.drains.push(...room.drains)
   return decor
 }
 
-/** Where a crate's middle is, in world units. */
-export function cratePosition(
-  crate: Decor['crates'][number],
+/** Where a drum's middle is, in world units. */
+export function drumPosition(
+  drum: Decor['drums'][number],
   cellSize: number,
 ): { x: number; z: number } {
-  const inset = cellSize / 2 - CRATE_SIZE / 2 - CRATE_GAP
+  const inset = cellSize / 2 - DRUM_SIZE / 2 - DRUM_GAP
   return {
-    x: (crate.x + 0.5) * cellSize + crate.dx * inset,
-    z: (crate.z + 0.5) * cellSize + crate.dz * inset,
+    x: (drum.x + 0.5) * cellSize + drum.dx * inset,
+    z: (drum.z + 0.5) * cellSize + drum.dz * inset,
   }
 }
 
@@ -127,10 +155,9 @@ export function buildDecor(level: Level, lamps: readonly Lamp[]): DecorMeshes {
   const steel = lit(RAMPS.steel[4])
   const darkSteel = lit(RAMPS.steel[1])
   const pipe = lit(RAMPS.rust[3])
-  const wood = lightMaterial(new THREE.MeshLambertMaterial({ map: texture('crate') }), 'body')
   // Basic, so a lamp is the brightest thing on its wall whatever the light does.
   const bulb = new THREE.MeshBasicMaterial({ color: RAMPS.lamp[6] })
-  disposables.push(steel, darkSteel, pipe, wood, bulb)
+  disposables.push(steel, darkSteel, pipe, bulb)
 
   const dummy = new THREE.Object3D()
   /** One instanced mesh for every copy of a part. */
@@ -194,10 +221,27 @@ export function buildDecor(level: Level, lamps: readonly Lamp[]): DecorMeshes {
     )
   }
 
+  const at = (y: number) => decor.drums.map((d) => ({ ...drumPosition(d, s), y, yaw: 0 }))
+  const body = lit(DRUM_COLOURS.body)
+  const band = lit(DRUM_COLOURS.band)
+  const rim = lit(DRUM_COLOURS.rim)
+  const lid = lit(DRUM_COLOURS.lid)
+  // Basic, so the puddle reads as wet whatever the lamps do.
+  const wet = new THREE.MeshBasicMaterial({ color: DRUM_COLOURS.wet })
+  disposables.push(body, band, rim, lid, wet)
+  const H = DRUM_HEIGHT
+  const R = DRUM_SIZE / 2
+  scatter(new THREE.CylinderGeometry(R, R, H, 12), body, at(H / 2))
+  for (const y of [0.12, H - 0.12]) {
+    scatter(new THREE.CylinderGeometry(R + 0.025, R + 0.025, 0.07, 12), rim, at(y))
+  }
+  scatter(new THREE.CylinderGeometry(R + 0.01, R + 0.01, 0.26, 12), band, at(H * 0.55))
+  scatter(new THREE.CylinderGeometry(R - 0.02, R - 0.02, 0.03, 12), lid, at(H + 0.01))
+  scatter(new THREE.CylinderGeometry(0.07, 0.07, 0.08, 6).translate(0.2, 0, 0.1), rim, at(H + 0.04))
   scatter(
-    new THREE.BoxGeometry(CRATE_SIZE, CRATE_SIZE, CRATE_SIZE),
-    wood,
-    decor.crates.map((c) => ({ ...cratePosition(c, s), y: CRATE_SIZE / 2, yaw: 0 })),
+    new THREE.CircleGeometry(0.3, 8).rotateX(-Math.PI / 2).translate(-0.35, 0, -0.45),
+    wet,
+    at(0.012),
   )
 
   return {

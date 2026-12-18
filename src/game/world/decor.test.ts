@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { CRATE_SIZE, cratePosition, placeDecor } from './decor.ts'
+import { DRUM_COLOURS, DRUM_SIZE, drumPosition, placeDecor } from './decor.ts'
+import { PALETTE } from '../data/palette.ts'
+import { LEVELS } from './levels/index.ts'
 import { placeLamps } from './lightgrid.ts'
 import { parseLevel, cellAt } from './level.ts'
 import { PLAYER_RADIUS } from '../engine/collision.ts'
@@ -7,26 +9,53 @@ import { generateLevel } from '../rooms/generate.ts'
 import { FLOORS } from './floors.fixture.ts'
 
 /**
- * SLZ-5, the approved art plan: nothing collides with a prop. A crate the
+ * SLZ-5, the approved art plan: nothing collides with a prop. A drum the
  * player could stand in the middle of would show that up, so each one stays
  * tucked into a corner that a body cannot get further into.
  */
-describe.each(FLOORS)('crates on $id', (source) => {
+describe.each(FLOORS)('drums on $id', (source) => {
   const level = parseLevel(source)
-  const { crates } = placeDecor(level, placeLamps(level))
+  const { drums } = placeDecor(level, placeLamps(level))
   const s = level.cellSize
 
   it('sit in a corner, inside the reach of a body stopped by both walls', () => {
-    for (const crate of crates) {
-      expect(cellAt(level, crate.x + crate.dx, crate.z)?.wall).toBeDefined()
-      expect(cellAt(level, crate.x, crate.z + crate.dz)?.wall).toBeDefined()
-      const at = cratePosition(crate, s)
-      const wallX = (crate.x + (crate.dx > 0 ? 1 : 0)) * s
-      const wallZ = (crate.z + (crate.dz > 0 ? 1 : 0)) * s
-      // The crate's far edge from each wall, against how close a body's middle
-      // can come to it.
-      expect(Math.abs(at.x - wallX) + CRATE_SIZE / 2).toBeLessThanOrEqual(PLAYER_RADIUS * s)
-      expect(Math.abs(at.z - wallZ) + CRATE_SIZE / 2).toBeLessThanOrEqual(PLAYER_RADIUS * s)
+    for (const drum of drums) {
+      expect(cellAt(level, drum.x + drum.dx, drum.z)?.wall).toBeDefined()
+      expect(cellAt(level, drum.x, drum.z + drum.dz)?.wall).toBeDefined()
+      const at = drumPosition(drum, s)
+      const wallX = (drum.x + (drum.dx > 0 ? 1 : 0)) * s
+      const wallZ = (drum.z + (drum.dz > 0 ? 1 : 0)) * s
+      expect(Math.abs(at.x - wallX) + DRUM_SIZE / 2).toBeLessThanOrEqual(PLAYER_RADIUS * s)
+      expect(Math.abs(at.z - wallZ) + DRUM_SIZE / 2).toBeLessThanOrEqual(PLAYER_RADIUS * s)
+    }
+  })
+})
+
+/** The plan for the swap: a drum in every fight or exit room, and none in the start, hidden or nest room. */
+describe.each(LEVELS.map((_, i) => i))('drums on generated level %i', (index) => {
+  it('stand in every fight room and no start, hidden or nest room, over 1000 floors', () => {
+    for (let seed = 1; seed <= 1000; seed++) {
+      const level = parseLevel(generateLevel(index, seed).source)
+      const { drums } = placeDecor(level, placeLamps(level))
+      for (const room of level.plan!.rooms) {
+        const cells = new Set(room.cells)
+        const inRoom = drums.filter((d) => cells.has(d.z * level.width + d.x))
+        const nest = room.role === 'exit' && level.boss !== null
+        const label = `seed ${seed} room ${room.id} ${room.role}`
+        if (room.role === 'fight') expect(inRoom.length, label).toBe(1)
+        // A small exit room can have no corner clear of its doors and creatures.
+        else if (room.role === 'exit' && !nest) expect(inRoom.length, label).toBeLessThanOrEqual(1)
+        else expect(inRoom.length, label).toBe(0)
+      }
+    }
+  }, 60_000)
+})
+
+describe('a drum is painted in palette colours', () => {
+  it('uses only palette entries', () => {
+    const inPalette = new Set(PALETTE)
+    for (const [part, colour] of Object.entries(DRUM_COLOURS)) {
+      expect(inPalette.has(colour), part).toBe(true)
     }
   })
 })
