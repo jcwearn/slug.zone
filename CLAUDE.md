@@ -889,7 +889,8 @@ level.
 **A drum is a `crossOnly` candidate in the aim, and a creature on the heading beats it.**
 `aimTarget` snaps vertical aim to a drum only when the heading already crosses its cylinder,
 and not at all when it crosses a creature's: otherwise a shot at a Grub beyond a drum would be
-pulled down onto the drum. `drums.test.ts` holds both, and that a grain meant for a creature
+pulled down onto the drum. A creature behind a wall (`hidden`) does not count here, or one in the
+next room, lined up past a drum, would level the shot over it. `drums.test.ts` holds both, and that a grain meant for a creature
 past a drum leaves the drum whole.
 
 The explore player pops a drum with the Salt Shaker when two or more creatures stand within its

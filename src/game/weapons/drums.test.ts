@@ -207,6 +207,19 @@ describe('a drum is hit by', () => {
     }
   })
 
+  it('a grain aimed at it while a creature stands behind a wall on the same line', () => {
+    // The pillar cell at (11, 5) hides the grub from the player.
+    for (const pitch of [0, null]) {
+      const world = sim([grubAt(11.5, 3.5)])
+      world.drums.items.splice(0, 1, drumAt(11.5, 8.5))
+      world.player.x = 11.5
+      if (pitch === null) aimAtDrum(world)
+      else world.player.pitch = pitch
+      shoot(world, { autoAim: true })
+      expect(world.drums.items[0].split).toBe(true)
+    }
+  })
+
   it('a grain meant for a creature past it leaves the drum whole', () => {
     const grub = grubAt(5.5, 4.5)
     const world = sim([grub])

@@ -1,4 +1,4 @@
-import { PLAYER_RADIUS, raycast, type Disc } from '../engine/collision.ts'
+import { hasLineOfSight, PLAYER_RADIUS, raycast, type Disc } from '../engine/collision.ts'
 import type { Action } from '../engine/input.ts'
 import { mulberry32 } from '../engine/math.ts'
 import type { Level } from '../world/level.ts'
@@ -219,6 +219,7 @@ const candidates = (world: SimWorld, enemies: Enemy[]) =>
   enemies.map((enemy) => ({
     target: enemy,
     cylinder: enemyCylinder(enemy, world.level.cellSize, world.level.wallHeight),
+    hidden: () => !hasLineOfSight(world.level, world.player.x, world.player.z, enemy.x, enemy.z),
   }))
 
 /** What a burst reads of the world. */

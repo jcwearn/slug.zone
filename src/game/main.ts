@@ -4,7 +4,7 @@ import { Loop } from './engine/loop.ts'
 import { Input } from './engine/input.ts'
 import { saveScreenshot } from './engine/screenshot.ts'
 import { mulberry32 } from './engine/math.ts'
-import { PLAYER_RADIUS, raycast, type Disc } from './engine/collision.ts'
+import { hasLineOfSight, PLAYER_RADIUS, raycast, type Disc } from './engine/collision.ts'
 import { parseLevel } from './world/level.ts'
 import { addCreature, loadWorld, syncPickupViews, unloadWorld } from './world/scene.ts'
 import { levelFor } from './world/episode.ts'
@@ -1130,6 +1130,7 @@ function liveTargets(): HitCandidate<Enemy>[] {
   return targetable(world.live.map((l) => l.enemy)).map((enemy) => ({
     target: enemy,
     cylinder: enemyCylinder(enemy, world.s, world.level.wallHeight),
+    hidden: () => !hasLineOfSight(world.level, player.x, player.z, enemy.x, enemy.z),
   }))
 }
 

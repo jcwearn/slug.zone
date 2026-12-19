@@ -95,6 +95,11 @@ export interface HitCandidate<T> {
    * something beyond it.
    */
   crossOnly?: boolean
+  /**
+   * A wall stands between the shooter and it. Read only against a `crossOnly`
+   * target: what cannot be seen is not what a shot at a drum was meant for.
+   */
+  hidden?: () => boolean
 }
 
 /** How far above level an aim can be and still be brought down onto a drum, radians. */
@@ -194,7 +199,7 @@ function inTheWay(
  * The nearest creature inside the aim cone or in the way of the aim, as its flat
  * distance and the height of its middle above the origin. With none, the nearest
  * `crossOnly` target the heading crosses, unless it crosses a creature too.
- * Otherwise null.
+ * A creature that is `hidden` gives way to such a target. Otherwise null.
  */
 export function aimTarget<T>(
   originX: number,
@@ -209,10 +214,11 @@ export function aimTarget<T>(
 ): { flat: number; rise: number } | null {
   let best: { flat: number; rise: number } | null = null
   let drum: { flat: number; rise: number } | null = null
-  /** A creature on the heading, wherever it is in height: the shot is its, not a drum's. */
+  let bestHidden: (() => boolean) | undefined
+  /** A creature in sight on the heading, at whatever height: the shot is its, not a drum's. */
   let creatureAhead = false
 
-  for (const { cylinder, crossOnly } of candidates) {
+  for (const { cylinder, crossOnly, hidden } of candidates) {
     const dx = cylinder.x - originX
     const dz = cylinder.z - originZ
     const midY = (cylinder.yMin + cylinder.yMax) / 2
@@ -231,16 +237,20 @@ export function aimTarget<T>(
       if (!drum || flat < drum.flat) drum = { flat, rise: dy }
       continue
     }
-    if (crossed(dirX, dirZ, dx, dz, cylinder.radius)) creatureAhead = true
+    if (crossed(dirX, dirZ, dx, dz, cylinder.radius) && !hidden?.()) creatureAhead = true
 
     // Angle between the player's aim and the direction to this target.
     const dot = (dirX * dx + dirY * dy + dirZ * dz) / full
     if (dot < Math.cos(cone) && !inTheWay(dirX, dirY, dirZ, dx, dz, originY, cylinder)) continue
 
-    if (!best || flat < best.flat) best = { flat, rise: dy }
+    if (!best || flat < best.flat) {
+      best = { flat, rise: dy }
+      bestHidden = hidden
+    }
   }
 
-  return best ?? (creatureAhead ? null : drum)
+  if (drum && !creatureAhead && (!best || bestHidden?.())) return drum
+  return best
 }
 
 /**
