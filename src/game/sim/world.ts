@@ -325,7 +325,7 @@ function volley(
         ? verticalAutoAim(x, eyeY, z, raw.x, raw.y, raw.z, aimTargets, range, AUTOAIM_CONE)
         : raw
     const dir = weapon.mods.bounce
-      ? bankAim({ x, y: eyeY, z }, raw, assisted, targets, range)
+      ? bankAim({ x, y: eyeY, z }, raw, assisted, aimTargets, range)
       : assisted
     // A grain is stopped by the first wall or shut door on its line, as in main.ts, so a shot
     // never reaches the next room.

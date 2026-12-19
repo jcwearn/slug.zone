@@ -28,8 +28,8 @@ const LEVEL = 0.35
  *
  * The aim assist dips a shot towards any creature near the crosshair, so one
  * aimed at the wall beside a slug went into the floor and never banked. A
- * heading that crosses a creature keeps the assist; one that passes them all by
- * goes level, to the wall.
+ * heading that crosses a creature or a drum keeps the assist; one that passes
+ * them all by goes level, to the wall.
  */
 export function bankAim<T>(
   origin: Vec3,

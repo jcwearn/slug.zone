@@ -124,17 +124,6 @@ export function burst(world: BurstWorld, drum: Drum): Burst | null {
   return { drum, brined }
 }
 
-/** Split every drum satisfying `touched`, nearest the origin first, and say what each did. */
-function burstWhere(world: BurstWorld, drums: Drums, touched: (drum: Drum) => boolean): Burst[] {
-  const out: Burst[] = []
-  for (const drum of drums.items) {
-    if (drum.split || !touched(drum)) continue
-    const result = burst(world, drum)
-    if (result) out.push(result)
-  }
-  return out
-}
-
 /** The first drum a shot meets within `distance` world units, and how far along. */
 export function shotDrum(
   drums: Drums,
@@ -161,13 +150,15 @@ export function blastDrums(
   z: number,
   radius: number,
 ): Burst[] {
-  return burstWhere(
-    world,
-    drums,
-    (drum) =>
-      Math.hypot(drum.x - x, drum.z - z) - drum.radius <= radius &&
-      hasLineOfSight(world.level, x, z, drum.x, drum.z),
-  )
+  const out: Burst[] = []
+  for (const drum of drums.items) {
+    if (drum.split) continue
+    if (Math.hypot(drum.x - x, drum.z - z) - drum.radius > radius) continue
+    if (!hasLineOfSight(world.level, x, z, drum.x, drum.z)) continue
+    const result = burst(world, drum)
+    if (result) out.push(result)
+  }
+  return out
 }
 
 /** The drums a creature's burst splits when it dies, where it burst. */

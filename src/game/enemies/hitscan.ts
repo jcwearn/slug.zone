@@ -191,8 +191,10 @@ function inTheWay(
 }
 
 /**
- * The nearest target inside the aim cone or in the way of the aim, as its flat
- * distance and the height of its middle above the origin, or null.
+ * The nearest creature inside the aim cone or in the way of the aim, as its flat
+ * distance and the height of its middle above the origin. With none, the nearest
+ * `crossOnly` target the heading crosses, unless it crosses a creature too.
+ * Otherwise null.
  */
 export function aimTarget<T>(
   originX: number,

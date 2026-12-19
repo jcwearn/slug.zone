@@ -64,8 +64,8 @@ export function placeDrums(level: Level): DrumSite[] {
           const corner = cornerOf(x, z, crowded)
           return corner ? [{ x, z, ...corner }] : []
         })
-    // A room whose only corners have a creature standing in them still has its drum: a drum is
-    // picture only, and a room without one reads as a different kind of room.
+    // A room whose only corners have a creature standing in them still has its drum: nothing
+    // collides with one, and a room without one reads as a different kind of room.
     let corners = cornersWhere(false)
     if (corners.length === 0) corners = cornersWhere(true)
     if (corners.length === 0) continue

@@ -9,9 +9,9 @@ import {
   shotDrum,
   type Drum,
 } from './drums.ts'
-import { Puddles, PUDDLE_RADIUS } from './puddles.ts'
+import { Puddles } from './puddles.ts'
 import { WEAPONS } from './definitions.ts'
-import { createArsenal } from './arsenal.ts'
+import { createArsenal, givePerk } from './arsenal.ts'
 import { spawnEnemy, hitEnemy, type Enemy } from '../enemies/enemy.ts'
 import {
   AUTOAIM_CONE,
@@ -83,9 +83,32 @@ describe('what a burst brines', () => {
     expect(behind.mind.brine).toBe(0)
   })
 
-  it('brines for 3 seconds at 12 a second, 36 damage in all, and slows the creature', () => {
-    expect(BRINE.seconds * BRINE.dps).toBe(36)
-    expect(BRINE.speed).toBe(0.6)
+  it('costs a brined creature 36 health over 3 seconds and slows it', () => {
+    /** Three seconds of a brute coming for a player, after `before` has been done to it. */
+    function chase(before: (brute: Enemy) => void) {
+      const brute = spawnEnemy('brute', 5.5, 2.5)
+      const world = buildSim(hall, mulberry32(5), [brute])
+      world.player.x = 5.5
+      world.player.z = 18.5
+      brute.facing = Math.PI
+      before(brute)
+      const hp = brute.mind.hp
+      for (let t = 0; t < 180; t++) advance(world, new Set())
+      return { lost: hp - brute.mind.hp, walked: brute.z - 2.5 }
+    }
+    const woken = (brute: Enemy) => {
+      brute.mind.asleep = false
+      brute.mind.noticed = true
+      brute.mind.state = 'chase'
+    }
+    const dry = chase(woken)
+    const wet = chase((brute) => {
+      woken(brute)
+      bursting(drumAt(5.5, 3.5), [brute])
+    })
+    expect(dry.lost).toBe(0)
+    expect(wet.lost).toBeCloseTo(36, 6)
+    expect(wet.walked / dry.walked).toBeCloseTo(0.6, 1)
   })
 
   it('ignores plating, from the front of a Shellback as from behind', () => {
@@ -105,11 +128,10 @@ describe('what a burst brines', () => {
     expect(dead.mind.brine).toBe(0)
   })
 
-  it('lays one puddle of 0.7 cells that dries in 6 seconds', () => {
+  it('lays one puddle where the drum stood that dries in 6 seconds', () => {
     const puddles = bursting(drumAt(5.5, 8.5), [])
     expect(puddles.items).toHaveLength(1)
     expect(puddles.items[0]).toMatchObject({ x: 5.5, z: 8.5, life: 6, span: 6 })
-    expect(PUDDLE_RADIUS).toBe(0.7)
   })
 
   it('splits once: a second burst brines and lays nothing', () => {
@@ -125,7 +147,9 @@ describe('what a burst brines', () => {
     const near = grubAt(6.0, 8.5)
     const heard = grubAt(5.5, 16.5)
     bursting(drumAt(5.5, 8.5), [near, heard])
+    expect(near.mind).toMatchObject({ noticed: true, state: 'chase' })
     expect(near.goalX).toBeCloseTo(5.5)
+    expect(heard.mind.noticed).toBe(false)
     expect(heard.goalZ).toBeCloseTo(8.5)
   })
 })
@@ -169,6 +193,18 @@ describe('a drum is hit by', () => {
     world.player.pitch = 0
     shoot(world, { autoAim: true })
     expect(world.drums.items[0].split).toBe(true)
+  })
+
+  it('a grain with Bank shot from seven cells off, level and aimed at it', () => {
+    for (const autoAim of [true, false]) {
+      const world = sim()
+      expect(givePerk(world.arsenal, 'bounce')).toBe(true)
+      world.player.z = 15.5
+      world.player.pitch = 0
+      if (!autoAim) aimAtDrum(world)
+      shoot(world, { autoAim })
+      expect(world.drums.items[0].split).toBe(true)
+    }
   })
 
   it('a grain meant for a creature past it leaves the drum whole', () => {
@@ -224,6 +260,15 @@ describe('a drum is hit by', () => {
     expect(blastDrums(ctx, world.drums, 5.5, 8.5 + edge + 2.4, 2.5)).toHaveLength(1)
   })
 
+  it('no blast through a wall, though its edge is in reach', () => {
+    const world = sim()
+    const ctx = { level: hall, enemies: [], puddles: world.puddles }
+    // The pillar cell at (11, 5) stands between the drum and the blast.
+    world.drums.items.splice(0, 1, drumAt(10.5, 5.5))
+    expect(blastDrums(ctx, world.drums, 12.5, 5.5, 2.5)).toEqual([])
+    expect(blastDrums(ctx, world.drums, 8.5, 5.5, 2.5)).toHaveLength(1)
+  })
+
   it('a Slimebloat bursting where it stands', () => {
     const bloat = spawnEnemy('slimebloat', 6.2, 8.5)
     const world = sim([bloat])
@@ -260,10 +305,12 @@ describe('a drum is hit by', () => {
 
   it('is no longer a target once split', () => {
     const world = sim()
+    const eye = { x: 22, y: 2.2, z: 46 }
+    const down = { x: 0, y: -0.1, z: -1 }
+    expect(shotDrum(world.drums, eye, down, 80)).not.toBeNull()
     burst({ level: hall, enemies: [], puddles: world.puddles }, world.drums.items[0])
     expect(world.drums.candidates()).toEqual([])
-    const eye = { x: 22, y: 2.2, z: 46 }
-    expect(shotDrum(world.drums, eye, { x: 0, y: -0.07, z: -1 }, 80)).toBeNull()
+    expect(shotDrum(world.drums, eye, down, 80)).toBeNull()
   })
 })
 

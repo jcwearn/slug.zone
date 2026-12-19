@@ -369,7 +369,7 @@ call, so the game, the scripted players and the duels cannot differ:
   `bounce.ts`: Packed grain (`arsenal.saved`: 3 s without a shot and the next grain
   does x5), Bank shot (a grain that reaches a wall turns to a creature within 1.2 rad
   of its reflection and does x2, plating judged from the wall; `bankAim` keeps a shot
-  that passes every creature level, or the aim assist would put it in the floor) and
+  that passes every creature and drum level, or the aim assist would put it in the floor) and
   Salted tail (a grain 1.9 rad or more round from a creature's facing does x3).
   Multipliers ADD, so all three is x8.
 - Grinder: Rock salt (one 40-damage lump that `pierced` carries through everything
@@ -870,10 +870,12 @@ count of lit floor. A new wall kind that needs the same treatment goes through `
 collision and line of sight never hear of a prop. A drum is the one with rules, and they live
 in `weapons/drums.ts`, which `main.ts` and `sim/world.ts` both call. Where drums stand is
 `placeDrums` in `world/drumsites.ts` (one corner of each fight room and non-boss exit room;
-a small exit room can lack a free corner, so only fight rooms are guaranteed one), kept apart
+a small exit room, and now and then a fight room holding several creatures, has no free corner
+and goes without), kept apart
 from `decor.ts` so the sim places them without three.js. `World.drums` and `SimWorld.drums`
 list them in the same order as `decor.drums`, which is how `decor.splitDrum(index)` knows which
-to draw split.
+to draw split. A drum stays small enough to sit where a body stopped by two walls barely
+reaches.
 
 A drum is a hit cylinder with a top, so hitscan, droplets and the saw (`cutDrums`) split it, and
 so does a Salt Lick blast (`blastDrums`, walls stop it) or a Slimebloat's burst (the `burst` on a
@@ -897,8 +899,6 @@ against 30.5, because explore meets two creatures in reach of a drum rarely (abo
 drums split in 60 seeds). No dose, reach or budget was tuned. `npm run playtest:live -- --level
 e1m3 --seed 7 --drum` shoots one beside two creatures in the real game and fails unless it
 splits, brines both, lays a puddle and costs the player nothing.
-
-A crate stays small enough to sit where a body stopped by two walls barely reaches.
 
 **Slime trails are a map the floor shader reads, and nothing else does.** `world/slime.ts`
 holds `World.slime`, a `Float32Array` of 32 texels a cell giving the clock time each point

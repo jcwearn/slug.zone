@@ -926,6 +926,7 @@ function shootPellet(angleOffset: number, packed = false): GrainHit[] {
   const raw = aimDirection(player.yaw + angleOffset, player.pitch)
 
   const targets = liveTargets()
+  const aimTargets = aimables()
 
   // Y is NOT scaled by cellSize. geometry.ts builds walls from 0 to
   // `wallHeight` while X and Z are multiplied by `cellSize`, so the room is
@@ -944,12 +945,18 @@ function shootPellet(angleOffset: number, packed = false): GrainHit[] {
         raw.x,
         raw.y,
         raw.z,
-        aimables(),
+        aimTargets,
         def.range * s,
         AUTOAIM_CONE,
       )
   const dir = def.mods.bounce
-    ? bankAim({ x: player.x * s, y: eyeY, z: player.z * s }, raw, assisted, targets, def.range * s)
+    ? bankAim(
+        { x: player.x * s, y: eyeY, z: player.z * s },
+        raw,
+        assisted,
+        aimTargets,
+        def.range * s,
+      )
     : assisted
 
   // The wall raycast is 2D on the ground plane, so it yields a HORIZONTAL
