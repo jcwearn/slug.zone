@@ -729,13 +729,23 @@ carries its thrower (`Glob.by`), and `showHit`/`hitPlayer` take it, so a new kin
 Lines are held under 304 pixels at scale 2; the font has no apostrophe. The best level this visit
 (`bestLevel` in main.ts) is memory only and shows from the second run.
 
-**Every level must be beatable from a Salt Shaker start.** A level that can only
-be finished with the Grinder you found on the previous one is a trap for anyone
-who reached it without it.
-`playthrough.test.ts` holds it by running each level again with every weapon
-left on the floor, over eight seeds, and asks that one of them gets out. One
-seed is not enough: the bot plans again whenever it picks anything up, so a
-single item anywhere on the route changes the whole run.
+**Only the first level is played from a Salt Shaker start.** A run is one life,
+so every run begins level one with the Salt Shaker and the saw and carries what
+it gains into each later level. Every floor has a weapon crate on the way, so
+only a player who left those crates shut, or gave each weapon up for health,
+reaches a later level with the Shaker and the saw alone. The hand-built levels
+restarted with the Shaker after a death, and `playthrough.test.ts` held each of
+them to being finished from it; those tests went with those levels, and no test
+asks it of a later generated level. Level one is held by the whole-run bands
+below, since every run plays it from that start. A later level is tuned for a
+run's arsenal. Played alone from the Shaker over seeds 1 to 40, levels one to
+three let explore and the route bot out 39 times or more, level four 32 or more
+and level five 3 and 1, against 35 and 33 carrying weapons in (`arm`). Making
+level five beatable from that start would make it easier for every run that
+reaches it armed. So the playtest's Salt Shaker starts (`--salt`, played through
+`saltOnly` in `sim/run.ts`, with the level's crates still paying a weapon) are a
+figure to compare against main, not a bar. What the Shaker alone must still do
+is kill the Matriarch, and her duel in `playthrough.test.ts` holds that.
 
 **No weapon may replace another.** The same file fights each weapon against each
 creature from 3 cells and from 12, scoring seconds plus health lost, and holds
