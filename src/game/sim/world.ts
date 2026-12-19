@@ -57,6 +57,17 @@ import { bankAim, bounce } from '../weapons/bounce.ts'
 import { offer } from '../weapons/perks.ts'
 import { chainFor, spillFor, spreadFire, spreadRot } from '../weapons/perkfx.ts'
 import { Puddles } from '../weapons/puddles.ts'
+import {
+  blastDrums,
+  burst,
+  burstDrums,
+  cutDrums,
+  Drums,
+  isDrum,
+  type Drum,
+  shotDrum,
+  type BurstWorld,
+} from '../weapons/drums.ts'
 import type { WeaponDef } from '../weapons/types.ts'
 import { Droplets } from '../weapons/droplets.ts'
 import { landBlocks, litBy } from '../weapons/blast.ts'
@@ -78,7 +89,7 @@ import { updateCreatures, type CreatureEvent } from '../enemies/creatures.ts'
 import { activeDef, isAlive } from '../enemies/fsm.ts'
 import { nestsLeft, sealHolds } from '../enemies/objective.ts'
 import { createAmbushes, type Ambush } from '../enemies/spawner.ts'
-import { AUTOAIM_CONE, verticalAutoAim } from '../enemies/hitscan.ts'
+import { AUTOAIM_CONE, verticalAutoAim, type HitCandidate } from '../enemies/hitscan.ts'
 import { Globs } from '../enemies/projectiles.ts'
 import { atExit, createSession, tickRun, type Session } from '../session.ts'
 
@@ -122,6 +133,8 @@ export interface SimWorld {
   droplets: Droplets
   blocks: Droplets
   puddles: Puddles
+  /** The brine drums of this level and which are split. */
+  drums: Drums
   saltLines: SaltLines
   /** Times each perk has done something this run. */
   perkCount: Map<string, number>
@@ -178,6 +191,7 @@ export function buildSim(level: Level, rng: () => number, enemies: Enemy[]): Sim
     droplets: new Droplets(),
     blocks: new Droplets(),
     puddles: new Puddles(),
+    drums: new Drums(level),
     saltLines: new SaltLines(),
     perkCount: new Map(),
     crates: { opened: 0, taken: 0, traded: 0, gained: 0 },
@@ -206,6 +220,19 @@ const candidates = (world: SimWorld, enemies: Enemy[]) =>
     target: enemy,
     cylinder: enemyCylinder(enemy, world.level.cellSize, world.level.wallHeight),
   }))
+
+/** What a burst reads of the world. */
+export const burstWorld = (world: SimWorld): BurstWorld => ({
+  level: world.level,
+  enemies: world.enemies,
+  puddles: world.puddles,
+})
+
+/** Creatures and still-whole drums together, for an aim that is helped onto either. */
+const aimables = (world: SimWorld, enemies: Enemy[]): HitCandidate<Enemy | Drum>[] => [
+  ...candidates(world, enemies),
+  ...world.drums.candidates(),
+]
 
 /**
  * Point the player where they would throw a block at `target`: at its body, or
@@ -253,11 +280,12 @@ export function shoot(world: SimWorld, { autoAim, behind }: ShotOptions): boolea
       const dropped = spillFor(weapon, arsenal, world.health, enemy.x, enemy.z)
       if (dropped) world.pickups.push(dropped)
     }
+    cutDrums(burstWorld(world), world.drums, player, weapon.melee)
   } else if (weapon.lob) {
     if (behind) aimBehind(world, behind)
-    world.blocks.lob(weapon, shooter(), level, candidates(world, alive), AUTOAIM_CONE)
+    world.blocks.lob(weapon, shooter(), level, aimables(world, alive), AUTOAIM_CONE)
   } else if (weapon.droplet) {
-    const targets = candidates(world, alive)
+    const targets = aimables(world, alive)
     const from = shooter()
     for (const offset of result.angles!) {
       world.droplets.launch(weapon, from, offset, level.cellSize, targets, AUTOAIM_CONE)
@@ -282,6 +310,7 @@ function volley(
   const { player, rng } = world
   const s = world.level.cellSize
   const targets = candidates(world, alive)
+  const aimTargets = aimables(world, alive)
   const eyeY = world.space.eyeY(EYE_HEIGHT)
   const x = player.x * s
   const z = player.z * s
@@ -293,7 +322,7 @@ function volley(
     const pouring = weapon.mods.line > 0 && player.pitch < POUR_PITCH
     const assisted =
       autoAim && !pouring
-        ? verticalAutoAim(x, eyeY, z, raw.x, raw.y, raw.z, targets, range, AUTOAIM_CONE)
+        ? verticalAutoAim(x, eyeY, z, raw.x, raw.y, raw.z, aimTargets, range, AUTOAIM_CONE)
         : raw
     const dir = weapon.mods.bounce
       ? bankAim({ x, y: eyeY, z }, raw, assisted, targets, range)
@@ -303,7 +332,14 @@ function volley(
     const end = grainEnd(world, dir, range)
     const wall = end.wall
     const origin = { x, y: eyeY, z }
-    const struck = along(origin, dir, targets, wall ? wall.along : range)
+    const reachTo = wall ? wall.along : range
+    const struck = along(origin, dir, targets, reachTo)
+    // A drum nearer than the first creature is what the grain meets, and the grain ends there.
+    const drum = shotDrum(world.drums, origin, dir, reachTo)
+    if (drum && (!struck[0] || drum.distance < struck[0].distance)) {
+      burst(burstWorld(world), drum.drum)
+      continue
+    }
     const through =
       weapon.mods.pierce && struck[0]
         ? pierced(world.level, origin, dir, struck[0], targets, range)
@@ -614,7 +650,7 @@ export function advance(world: SimWorld, held: ReadonlySet<Action>): Tick {
   }
 
   const melter = weaponOf(arsenal, 'icemelter')
-  for (const outcome of world.droplets.step(level, STEP, candidates(world, targetable(enemies)))) {
+  for (const outcome of world.droplets.step(level, STEP, aimables(world, targetable(enemies)))) {
     if (outcome.kind === 'splash' && outcome.floor && melter.mods.puddle > 0) {
       const s = level.cellSize
       world.puddles.add(
@@ -625,6 +661,10 @@ export function advance(world: SimWorld, held: ReadonlySet<Action>): Tick {
       )
     }
     if (outcome.kind !== 'hit') continue
+    if (isDrum(outcome.target)) {
+      burst(burstWorld(world), outcome.target)
+      continue
+    }
     brineEnemy(
       outcome.target,
       outcome.damage * armourScale(outcome.target, player.x, player.z),
@@ -649,6 +689,13 @@ export function advance(world: SimWorld, held: ReadonlySet<Action>): Tick {
     damagePlayer(health, blast.self)
     if (blast.push) pushPlayer(player, blast.push.x, blast.push.z)
     litBy(blast, arsenal)
+    blastDrums(
+      burstWorld(world),
+      world.drums,
+      blast.at.x / level.cellSize,
+      blast.at.z / level.cellSize,
+      blast.radius,
+    )
   }
   world.puddles.step(level, STEP, enemies)
   spreadFire(weaponOf(arsenal, 'saltsaw').mods.chilli, enemies)
@@ -676,6 +723,7 @@ export function advance(world: SimWorld, held: ReadonlySet<Action>): Tick {
     }
     if (event.kind === 'spawn') enemies.push(event.enemy)
     if (event.kind === 'death') {
+      if (event.burst) burstDrums(burstWorld(world), world.drums, event.burst)
       spreadRot(melter.mods.rot, event.enemy, enemies)
       if (countsAsKill(event.enemy)) session.kills++
     }

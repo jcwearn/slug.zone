@@ -113,6 +113,17 @@ import { poseEnemy } from './enemies/render.ts'
 import { isAlive, shrivelled } from './enemies/fsm.ts'
 import { AUTOAIM_CONE, verticalAutoAim, type HitCandidate } from './enemies/hitscan.ts'
 import { Droplets } from './weapons/droplets.ts'
+import {
+  blastDrums,
+  burst,
+  burstDrums,
+  cutDrums,
+  isDrum,
+  shotDrum,
+  type Burst,
+  type BurstWorld,
+  type Drum,
+} from './weapons/drums.ts'
 import { landBlocks, litBy } from './weapons/blast.ts'
 import { cut, goreCount, landReturned, pullCord, turnSpit } from './weapons/melee.ts'
 import { cutPoint } from './weapons/gore.ts'
@@ -156,6 +167,7 @@ import {
   playSprinklerTick,
   playBrineSpray,
   playShrivel,
+  playDrumBurst,
   playImpact,
   playRicochet,
   playDeath,
@@ -932,7 +944,7 @@ function shootPellet(angleOffset: number, packed = false): GrainHit[] {
         raw.x,
         raw.y,
         raw.z,
-        targets,
+        aimables(),
         def.range * s,
         AUTOAIM_CONE,
       )
@@ -978,6 +990,18 @@ function shootPellet(angleOffset: number, packed = false): GrainHit[] {
   // kill something in the next room.
   const muzzle = { x: muzzleX, y: muzzleY, z: muzzleZ }
   const struck = along(muzzle, dir, targets, end.distance)
+  // A drum nearer than the first creature is what the grain meets, and the grain ends there.
+  const drum = shotDrum(world.drums, muzzle, dir, end.distance)
+  if (drum && (!struck[0] || drum.distance < struck[0].distance)) {
+    const hitX = muzzleX + dir.x * drum.distance
+    const hitY = muzzleY + dir.y * drum.distance
+    const hitZ = muzzleZ + dir.z * drum.distance
+    tracers.emitShot(barrel.x, barrel.y, barrel.z, hitX, hitY, hitZ, def.grain, rng)
+    tracers.emitImpact(hitX, hitY, hitZ, -dir.x, -dir.z, rng, def.grain, 10)
+    const split = burst(burstWorld(), drum.drum)
+    if (split) showBursts([split])
+    return []
+  }
   const hits =
     def.mods.pierce && struck[0]
       ? pierced(world.level, muzzle, dir, struck[0], targets, def.range * s)
@@ -1102,6 +1126,50 @@ function liveTargets(): HitCandidate<Enemy>[] {
   }))
 }
 
+/** Creatures and whole drums, for an aim that is helped onto either; a drum only when nothing is beyond it. */
+function aimables(): HitCandidate<Enemy | Drum>[] {
+  return [...liveTargets(), ...world.drums.candidates()]
+}
+
+const burstWorld = (): BurstWorld => ({
+  level: world.level,
+  enemies: creatures(),
+  puddles,
+})
+
+/** Show and sound drums that have just split: the drum is sunk, brine flies and the sound is placed. */
+function showBursts(bursts: Burst[]): void {
+  for (const { drum, brined } of bursts) {
+    const index = world.drums.items.indexOf(drum)
+    world.decor.splitDrum(index)
+    const x = drum.x * world.s
+    const z = drum.z * world.s
+    tracers.emitImpact(
+      x,
+      world.space.eyeY(0.12),
+      z,
+      0,
+      0,
+      rng,
+      weaponOf(arsenal, 'icemelter').grain,
+      24,
+    )
+    playDrumBurst(rng(), heard(drum))
+    for (const enemy of brined) {
+      tracers.emitImpact(
+        enemy.x * world.s,
+        world.space.eyeY(enemy.def.height * 0.5),
+        enemy.z * world.s,
+        0,
+        0,
+        rng,
+        weaponOf(arsenal, 'icemelter').grain,
+        4,
+      )
+    }
+  }
+}
+
 /** Put a volley of brine in the air. It does its damage when it lands. */
 function spray(weapon: WeaponDef, angles: number[]): void {
   const shooter = {
@@ -1112,7 +1180,7 @@ function spray(weapon: WeaponDef, angles: number[]): void {
     eyeY: world.space.eyeY(EYE_HEIGHT + player.eyeOffset),
   }
   for (const angle of angles) {
-    droplets.launch(weapon, shooter, angle, world.s, liveTargets(), AUTOAIM_CONE)
+    droplets.launch(weapon, shooter, angle, world.s, aimables(), AUTOAIM_CONE)
 
     // A short mist off the nozzle. The droplets alone, seen from behind, read
     // as a single dot rather than as a spray.
@@ -1160,6 +1228,7 @@ function bite(weapon: WeaponDef): void {
     rng,
   )
   if (cuts.length > 0) sawLoad = LOAD_HOLD
+  if (weapon.melee) showBursts(cutDrums(burstWorld(), world.drums, player, weapon.melee))
   for (const { enemy, killed, turned } of cuts) {
     const away = Math.hypot(player.x - enemy.x, player.z - enemy.z) || 1
     const nx = (player.x - enemy.x) / away
@@ -1207,7 +1276,7 @@ function lob(weapon: WeaponDef): void {
     pitch: player.pitch,
     eyeY: world.space.eyeY(EYE_HEIGHT + player.eyeOffset),
   }
-  blocks.lob(weapon, shooter, world.level, liveTargets(), AUTOAIM_CONE)
+  blocks.lob(weapon, shooter, world.level, aimables(), AUTOAIM_CONE)
 }
 
 /** Cells off at which an explosion can no longer be felt. */
@@ -1246,6 +1315,7 @@ function landLicks(dt: number): void {
     tracers.emitImpact(at.x, at.y, at.z, 0, 0, rng, weapon.grain, 48)
     shakeFeel(feel, 1 - Math.hypot(x - player.x, z - player.z) / BLAST_FELT, stillQuery.matches)
     playBoom(rng())
+    showBursts(blastDrums(burstWorld(), world.drums, x, z, radius))
   }
 }
 
@@ -1253,7 +1323,7 @@ function landLicks(dt: number): void {
 function landDroplets(dt: number): void {
   const melter = weaponOf(arsenal, 'icemelter')
   const style = melter.grain
-  for (const outcome of droplets.step(world.level, dt, liveTargets())) {
+  for (const outcome of droplets.step(world.level, dt, aimables())) {
     // Puddles: brine that lands on the floor stays there and burns.
     if (outcome.kind === 'splash' && outcome.floor && melter.mods.puddle > 0) {
       puddles.add(
@@ -1265,6 +1335,12 @@ function landDroplets(dt: number): void {
     }
     if (outcome.kind === 'hit') {
       const enemy = outcome.target
+      if (isDrum(enemy)) {
+        const split = burst(burstWorld(), enemy)
+        if (split) showBursts([split])
+        tracers.emitImpact(outcome.x, outcome.y, outcome.z, 0, 0, rng, style, 2)
+        continue
+      }
       const wasAlive = isAlive(enemy.mind)
       brineEnemy(
         enemy,
@@ -1381,6 +1457,8 @@ if (import.meta.env.DEV && playtest) {
       musicLevel: musicLevelNow(),
       sensitivity: input.sensitivity,
       rooms: world.rooms,
+      drums: world.drums.items,
+      puddles: puddles.items.length,
       choice,
       perks: [...arsenal.perks],
     }),
@@ -1801,6 +1879,7 @@ new Loop({
           deaths.begin(entry.view, event.enemy, kill, player, world.level)
           deathSounds.cry(event.enemy.def.id, event.enemy.mind.brine > 0, event.enemy)
         }
+        if (event.burst) showBursts(burstDrums(burstWorld(), world.drums, event.burst))
         if (spreadRot(rot, event.enemy, creatures()).length > 0) perkFired(arsenal, 'rot')
         if (countsAsKill(event.enemy)) session.kills++
         else if (event.enemy.def.rooted) session.nests++

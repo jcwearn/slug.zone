@@ -8,6 +8,15 @@ import { moodOf } from './mood.ts'
 import { fittingAt } from './themes.ts'
 import { FOUR_WAYS, placeSeed, type Lamp } from './lightgrid.ts'
 import {
+  DRUM_GAP,
+  DRUM_HEIGHT,
+  DRUM_SIZE,
+  drumPosition,
+  placeDrums,
+  type DrumSite,
+} from './drumsites.ts'
+export { DRUM_GAP, DRUM_HEIGHT, DRUM_SIZE, drumPosition }
+import {
   ceilingParts,
   ceilingSpans,
   doorFrames,
@@ -29,15 +38,6 @@ import { skinTexture } from '../engine/textures.ts'
 /** Fraction of a room's height at which a lamp and a pipe hang. */
 const LAMP_Y = 0.78
 const PIPE_Y = 0.92
-/**
- * A drum's width in world units. No bigger than the player's radius, so a
- * body stopped by the two walls of a corner has hardly begun to overlap it.
- */
-export const DRUM_SIZE = 0.85
-export const DRUM_HEIGHT = 1.15
-/** Gap between a drum and the walls it sits against. */
-export const DRUM_GAP = 0.06
-
 /** Every colour a drum is drawn in, all palette entries. */
 export const DRUM_COLOURS = {
   body: RAMPS.ice[4],
@@ -59,20 +59,13 @@ export interface Decor {
   pipes: Face[]
   drains: { x: number; z: number }[]
   /** Which corner of its cell each drum is pushed into; one in each fight or exit room. */
-  drums: { x: number; z: number; dx: number; dz: number }[]
+  drums: DrumSite[]
 }
 
 export function placeDecor(level: Level, lamps: readonly Lamp[]): Decor {
   const decor: Decor = { pipes: [], drains: [], drums: [] }
-  const occupied = new Set(
-    [...level.entities, level.playerStart].map((e) => `${Math.floor(e.x)},${Math.floor(e.z)}`),
-  )
   const chance = (p: number, ...parts: number[]) => mulberry32(placeSeed(level.id, ...parts))() < p
   const isWall = (x: number, z: number) => Boolean(cellAt(level, x, z)?.wall)
-  const isDoor = (x: number, z: number) => {
-    const cell = cellAt(level, x, z)
-    return Boolean(cell?.door)
-  }
 
   for (let z = 0; z < level.height; z++) {
     for (let x = 0; x < level.width; x++) {
@@ -104,59 +97,9 @@ export function placeDecor(level: Level, lamps: readonly Lamp[]): Decor {
     }
   }
 
-  /** The corner of a cell a prop may stand in: two walls meet, and it is not a corridor or a doorway, nor an entity's cell unless `crowded` allows one. */
-  const cornerOf = (x: number, z: number, crowded = false): { dx: number; dz: number } | null => {
-    if (!crowded && occupied.has(`${x},${z}`)) return null
-    // A doorway is a passage, not a place to stack things.
-    if (FOUR_WAYS.some(([dx, dz]) => isDoor(x + dx, z + dz))) return null
-    for (const [dx, dz] of [
-      [-1, -1],
-      [1, -1],
-      [1, 1],
-      [-1, 1],
-    ]) {
-      if (!isWall(x + dx, z) || !isWall(x, z + dz)) continue
-      // One cell wide is a corridor, and a drum in it looks like a block.
-      if (isWall(x - dx, z) || isWall(x, z - dz)) continue
-      return { dx, dz }
-    }
-    return null
-  }
-
-  // The start, the hidden room and the Matriarch's nest stay bare. The pick
-  // is by placeSeed, so no random stream moves.
-  for (const room of level.plan?.rooms ?? []) {
-    if (room.role !== 'fight' && room.role !== 'exit') continue
-    if (room.role === 'exit' && level.boss) continue
-    const cornersWhere = (crowded: boolean) =>
-      room.cells
-        .map((i) => ({ x: i % level.width, z: Math.floor(i / level.width) }))
-        .flatMap(({ x, z }) => {
-          const corner = cornerOf(x, z, crowded)
-          return corner ? [{ x, z, ...corner }] : []
-        })
-    // A room whose only corners have a creature standing in them still has its drum: a drum is
-    // picture only, and a room without one reads as a different kind of room.
-    let corners = cornersWhere(false)
-    if (corners.length === 0) corners = cornersWhere(true)
-    if (corners.length === 0) continue
-    const pick = Math.floor(mulberry32(placeSeed(level.id, room.id, 5))() * corners.length)
-    decor.drums.push(corners[pick])
-  }
+  decor.drums = placeDrums(level)
   for (const room of level.plan?.rooms ?? []) decor.drains.push(...room.drains)
   return decor
-}
-
-/** Where a drum's middle is, in world units. */
-export function drumPosition(
-  drum: Decor['drums'][number],
-  cellSize: number,
-): { x: number; z: number } {
-  const inset = cellSize / 2 - DRUM_SIZE / 2 - DRUM_GAP
-  return {
-    x: (drum.x + 0.5) * cellSize + drum.dx * inset,
-    z: (drum.z + 0.5) * cellSize + drum.dz * inset,
-  }
 }
 
 /**
@@ -201,8 +144,15 @@ export function nestCells(level: Level): Set<number> {
 
 export interface DecorMeshes {
   group: THREE.Group
+  /** Show drum `index` of `placeDecor`'s list as split: sunk and spread, with a wide wet patch. */
+  splitDrum(index: number): void
   dispose(): void
 }
+
+/** A split drum's height and width against a whole one's, and how much wider its wet patch spreads. */
+const SPLIT_HEIGHT = 0.4
+const SPLIT_WIDTH = 1.2
+const SPLIT_WET = 1.6
 
 export function buildDecor(level: Level, every: readonly Lamp[]): DecorMeshes {
   // Wall lamps and ceiling lamps are hung differently, and only the wall's take part in the dressing.
@@ -228,7 +178,7 @@ export function buildDecor(level: Level, every: readonly Lamp[]): DecorMeshes {
     geometry: THREE.BufferGeometry,
     material: THREE.Material,
     places: { x: number; y: number; z: number; yaw: number }[],
-  ) => {
+  ): THREE.InstancedMesh => {
     disposables.push(geometry)
     const mesh = new THREE.InstancedMesh(geometry, material, places.length)
     places.forEach((p, i) => {
@@ -239,6 +189,7 @@ export function buildDecor(level: Level, every: readonly Lamp[]): DecorMeshes {
     })
     disposables.push(mesh)
     group.add(mesh)
+    return mesh
   }
 
   /** A point `off` world units out from a wall face, at height `y`. */
@@ -330,6 +281,18 @@ export function buildDecor(level: Level, every: readonly Lamp[]): DecorMeshes {
     )
   }
 
+  /** Each part of a drum, with where its copies stand, so one can be redrawn split. */
+  const drumParts: {
+    mesh: THREE.InstancedMesh
+    places: { x: number; y: number; z: number; yaw: number }[]
+    wet: boolean
+  }[] = []
+  const drumPart = (
+    geometry: THREE.BufferGeometry,
+    material: THREE.Material,
+    places: { x: number; y: number; z: number; yaw: number }[],
+    wet = false,
+  ) => drumParts.push({ mesh: scatter(geometry, material, places), places, wet })
   const at = (y: number) => decor.drums.map((d) => ({ ...drumPosition(d, s), y, yaw: 0 }))
   const body = lit(DRUM_COLOURS.body)
   const band = lit(DRUM_COLOURS.band)
@@ -340,21 +303,40 @@ export function buildDecor(level: Level, every: readonly Lamp[]): DecorMeshes {
   disposables.push(body, band, rim, lid, wet)
   const H = DRUM_HEIGHT
   const R = DRUM_SIZE / 2
-  scatter(new THREE.CylinderGeometry(R, R, H, 12), body, at(H / 2))
+  drumPart(new THREE.CylinderGeometry(R, R, H, 12), body, at(H / 2))
   for (const y of [0.12, H - 0.12]) {
-    scatter(new THREE.CylinderGeometry(R + 0.025, R + 0.025, 0.07, 12), rim, at(y))
+    drumPart(new THREE.CylinderGeometry(R + 0.025, R + 0.025, 0.07, 12), rim, at(y))
   }
-  scatter(new THREE.CylinderGeometry(R + 0.01, R + 0.01, 0.26, 12), band, at(H * 0.55))
-  scatter(new THREE.CylinderGeometry(R - 0.02, R - 0.02, 0.03, 12), lid, at(H + 0.01))
-  scatter(new THREE.CylinderGeometry(0.07, 0.07, 0.08, 6).translate(0.2, 0, 0.1), rim, at(H + 0.04))
-  scatter(
+  drumPart(new THREE.CylinderGeometry(R + 0.01, R + 0.01, 0.26, 12), band, at(H * 0.55))
+  drumPart(new THREE.CylinderGeometry(R - 0.02, R - 0.02, 0.03, 12), lid, at(H + 0.01))
+  drumPart(
+    new THREE.CylinderGeometry(0.07, 0.07, 0.08, 6).translate(0.2, 0, 0.1),
+    rim,
+    at(H + 0.04),
+  )
+  drumPart(
     new THREE.CircleGeometry(0.3, 8).rotateX(-Math.PI / 2).translate(-0.35, 0, -0.45),
     wet,
     at(0.012),
+    true,
   )
 
   return {
     group,
+    splitDrum(index) {
+      for (const { mesh, places, wet: isWet } of drumParts) {
+        const p = places[index]
+        if (!p) continue
+        dummy.position.set(p.x, isWet ? p.y : p.y * SPLIT_HEIGHT, p.z)
+        dummy.rotation.set(0, p.yaw, 0)
+        const across = isWet ? SPLIT_WET : SPLIT_WIDTH
+        dummy.scale.set(across, isWet ? 1 : SPLIT_HEIGHT, across)
+        dummy.updateMatrix()
+        dummy.scale.set(1, 1, 1)
+        mesh.setMatrixAt(index, dummy.matrix)
+        mesh.instanceMatrix.needsUpdate = true
+      }
+    },
     dispose() {
       for (const d of disposables) d.dispose()
     },

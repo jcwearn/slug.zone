@@ -48,6 +48,10 @@ export interface LiveGame {
   /** Radians of look per pixel of mouse. */
   sensitivity: number
   rooms: Rooms | null
+  /** Each brine drum, in cells, and whether it has split. */
+  drums: readonly { x: number; z: number; split: boolean }[]
+  /** Puddles lying now. */
+  puddles: number
   /** The perk choice that is up, by perk id and the one lit, or null. */
   choice: { ids: string[]; lit: number } | null
   perks: string[]
@@ -71,6 +75,8 @@ export function playtestState(game: LiveGame) {
     weapon: game.weapon,
     choice: game.choice ? { ids: [...game.choice.ids], lit: game.choice.lit } : null,
     perks: [...game.perks],
+    drums: game.drums.map(({ x, z, split }) => ({ x, z, split })),
+    puddles: game.puddles,
     rooms: game.rooms
       ? {
           here: game.rooms.here,
@@ -92,6 +98,7 @@ export function playtestState(game: LiveGame) {
       post: { x: e.postX, z: e.postZ },
       state: e.mind.state,
       alive: isAlive(e.mind),
+      brine: e.mind.brine,
       hunting: isAlive(e.mind) && !e.def.rooted && !isUnaware(e.mind),
       inSight: hasLineOfSight(level, player.x, player.z, e.x, e.z),
     })),

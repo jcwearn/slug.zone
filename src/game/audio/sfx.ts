@@ -235,6 +235,42 @@ export function playShrivel(variation = 0, at?: Placement): void {
   src.stop(now + 0.52)
 }
 
+/**
+ * A brine drum splitting: a hollow steel knock under a long wet rush. Placed, since it is a thing
+ * in the room and not the player's own shot.
+ */
+export function playDrumBurst(variation = 0, at?: Placement): void {
+  const a = audio(at)
+  if (!a) return
+  const { ac, out, now } = a
+  const src = noiseSource(ac)
+  if (!src) return
+
+  const filter = ac.createBiquadFilter()
+  filter.type = 'bandpass'
+  filter.Q.value = 0.9
+  filter.frequency.setValueAtTime(3400 + variation * 600, now)
+  filter.frequency.exponentialRampToValueAtTime(500, now + 0.7)
+  const rush = ac.createGain()
+  rush.gain.setValueAtTime(0.0001, now)
+  rush.gain.exponentialRampToValueAtTime(0.55, now + 0.015)
+  rush.gain.exponentialRampToValueAtTime(0.0001, now + 0.75)
+  src.connect(filter).connect(rush).connect(out)
+  src.start(now)
+  src.stop(now + 0.78)
+
+  const knock = ac.createOscillator()
+  knock.type = 'triangle'
+  knock.frequency.setValueAtTime(210 + variation * 30, now)
+  knock.frequency.exponentialRampToValueAtTime(70, now + 0.25)
+  const knockGain = ac.createGain()
+  knockGain.gain.setValueAtTime(0.7, now)
+  knockGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.3)
+  knock.connect(knockGain).connect(out)
+  knock.start(now)
+  knock.stop(now + 0.32)
+}
+
 /** A grain hitting stone: very short, bright, quiet. */
 export function playImpact(): void {
   const a = audio()

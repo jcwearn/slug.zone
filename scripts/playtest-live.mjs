@@ -31,6 +31,9 @@ const HELP = `npm run playtest:live -- [options]
                        each pose given (stand, walk, windup, roar, call, comma separated), slid sideways
                        across it a quarter of a cell at a time, and photograph her side on; nothing is
                        played. Add :enraged to a pose for her second look (a roar always has it)
+  --drum               stand two creatures a cell or so either side of a brine drum, shoot the drum from
+                       three cells off and report whether it split, what it did to each creature and to
+                       the player; fails if any of that is off. Nothing else is played
   --seconds <n>        how long to watch (default 12), or the longest to take with --chest (default 180)
   --every <n>          seconds between frames (default 2)
   --out <dir>          where to write; must be outside the repo
@@ -51,6 +54,7 @@ const { values, positionals } = parseArgs({
     hp: { type: 'string', default: '40' },
     perks: { type: 'string', default: '' },
     pose: { type: 'string' },
+    drum: { type: 'boolean' },
     seconds: { type: 'string' },
     every: { type: 'string', default: '2' },
     out: { type: 'string' },
@@ -210,6 +214,8 @@ let posed = null
 // How each choice is taken, in the order they come up; the game puts the cards up for 0.4 s first.
 const ways = values.perks === '' ? [] : values.perks.split(',')
 const taken = []
+/** What `--drum` saw, filled in as it goes. */
+let burst = null
 /** What came of the crate `--chest` walks to, filled in as it is worked. */
 let crate = null
 
@@ -244,7 +250,8 @@ try {
   })
   await page.mouse.click(size.width / 2, size.height / 2)
   await page.waitForFunction(() => window.slugPlaytest.state().engaged, null, { timeout: 10_000 })
-  if (poses.length > 0) await photograph()
+  if (values.drum) await burstDrum()
+  else if (poses.length > 0) await photograph()
   else await drive()
 } finally {
   const video = join(out, 'play.webm')
@@ -360,6 +367,119 @@ function drawn() {
   return page.evaluate(
     () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
   )
+}
+
+/**
+ * Shoot a drum beside two creatures. They stand a cell and 1.2 cells to either side of it, across
+ * the line of fire, so the shot neither meets them nor is drawn towards them, with a clear line to
+ * the drum; the player stands three cells off with a clear line to it as well.
+ */
+async function burstDrum() {
+  const now = await state()
+  const clear = (a, b) => hasLineOfSight(level, a.x, a.z, b.x, b.z)
+  const floor = (p) => {
+    const at = level.cells[Math.floor(p.z) * level.width + Math.floor(p.x)]
+    return Boolean(at?.floor && !at.door)
+  }
+  const free = now.creatures
+    .map((c, i) => ({ ...c, i }))
+    .filter((c) => c.alive && c.type !== level.boss)
+  if (free.length < 2) throw new Error('fewer than two creatures to stand by the drum')
+  let plan = null
+  for (const drum of now.drums) {
+    for (const range of [3, 2.5, 3.5]) {
+      for (let k = 0; k < 16 && !plan; k++) {
+        const bearing = (k * Math.PI) / 8
+        const step = movementDelta(bearing, 0, range)
+        const player = { x: drum.x + step.x, z: drum.z + step.z }
+        if (!floor(player) || !clear(player, drum)) continue
+        // Where a creature could stand: a cell to a cell and a quarter from the drum, in sight of
+        // it, and well off the line of fire so the shot meets the drum first.
+        const spots = []
+        for (const d of [1, 1.25]) {
+          for (let j = 0; j < 16; j++) {
+            const at = movementDelta((j * Math.PI) / 8, 0, d)
+            const spot = { x: drum.x + at.x, z: drum.z + at.z }
+            const along = (spot.x - drum.x) * -step.x + (spot.z - drum.z) * -step.z
+            const across = Math.abs((spot.x - drum.x) * step.z - (spot.z - drum.z) * step.x) / range
+            if (floor(spot) && clear(drum, spot) && (along / range > 0 || across > 0.7))
+              if (across > 0.7) spots.push(spot)
+          }
+        }
+        const apart = spots.find((q) => spots.some((r) => Math.hypot(q.x - r.x, q.z - r.z) > 0.8))
+        if (!apart) continue
+        const other = spots.find((r) => Math.hypot(apart.x - r.x, apart.z - r.z) > 0.8)
+        plan = { drum, player, spots: [apart, other] }
+      }
+    }
+    if (plan) break
+  }
+  if (!plan) throw new Error(`no drum on ${values.level} has room for two creatures and a shot`)
+  const { drum, player, spots } = plan
+  const yaw = facing(player.x, player.z, drum.x, drum.z)
+  // The drum is 1.15 units tall; the crosshair goes on its middle.
+  const pitch = Math.atan2(1.15 / 2 - eye, 3 * level.cellSize)
+  await page.evaluate(
+    ([x, z, w, p]) => window.slugPlaytest.place(x, z, w, p),
+    [player.x, player.z, yaw, pitch],
+  )
+  for (const [n, spot] of spots.entries()) {
+    const c = free[n]
+    await page.evaluate(
+      ([i, at]) => window.slugPlaytest.pose(i, at),
+      [c.i, { x: spot.x, z: spot.z, facing: yaw, pose: 'stand' }],
+    )
+  }
+  await drawn()
+  frames++
+  await page.screenshot({ path: join(out, 'frames', 'drum-before.png') })
+  const before = await state()
+  await page.evaluate(() => window.slugPlaytest.hold(false))
+  // A held world takes a beat to start, and the first press may only wind the weapon; shoot
+  // until it splits or three shots have gone, never moving off the drum.
+  await page.waitForTimeout(300)
+  for (let shots = 0; shots < 3; shots++) {
+    await click(120)
+    await page.waitForTimeout(350)
+    if ((await state()).drums.some((d) => d.split)) break
+  }
+  frames++
+  await page.screenshot({ path: join(out, 'frames', 'drum-after.png') })
+  const after = await state()
+  const at = free.slice(0, 2).map((c, n) => ({
+    type: c.type,
+    away: Math.hypot(spots[n].x - drum.x, spots[n].z - drum.z),
+    before: before.creatures[c.i].brine,
+    after: after.creatures[c.i].brine,
+  }))
+  burst = {
+    shotFrom: player,
+    split: after.drums.filter((d) => d.split).length,
+    hit: after.drums.findIndex((d) => d.x === drum.x && d.z === drum.z && d.split) >= 0,
+    puddles: [before.puddles, after.puddles],
+    hp: [before.hp, after.hp],
+    armour: [before.armour, after.armour],
+    at,
+  }
+  burst.ok =
+    burst.hit &&
+    after.puddles === before.puddles + 1 &&
+    after.hp === before.hp &&
+    after.armour === before.armour &&
+    at.every((c) => c.after > 0 && c.before === 0)
+}
+
+/** What `--drum` saw, for the report. */
+function burstLines() {
+  const b = burst
+  if (!b) return ['- drum: NOT RUN']
+  return [
+    `- drum: ${b.ok ? 'split' : 'FAILED'}; drums split ${b.split}, puddles ${b.puddles[0]} to ${b.puddles[1]}, health ${b.hp[0]} to ${b.hp[1]}, armour ${b.armour[0]} to ${b.armour[1]}`,
+    ...b.at.map(
+      (c) =>
+        `  - ${c.type} ${c.away.toFixed(2)} cells from the drum: brine ${c.before.toFixed(2)} to ${c.after.toFixed(2)} s`,
+    ),
+  ]
 }
 
 /**
@@ -656,13 +776,14 @@ function write(video) {
     ...(stopped ? [`- script stopped: ${stopped}`] : []),
     ...(values.chest ? [`- crate: ${crateLine()}`] : []),
     ...(posed ? poseLines() : []),
+    ...(values.drum ? burstLines() : []),
     '',
     ...taken.map(
       (t) =>
         `- perk taken by ${t.way}: offered ${t.offered.join(', ')}; held after: ${t.held.join(', ')}`,
     ),
     '',
-    ...(posed
+    ...(posed || values.drum
       ? []
       : [
           '| seconds | health | hunting | on you | at |',
@@ -674,6 +795,10 @@ function write(video) {
   writeFileSync(join(out, 'live.md'), lines.join('\n'))
   console.log(join(out, 'live.md'))
   if (values.chest) console.log(`crate: ${crateLine()}`)
-  if (errors.length > 0 || samples.length === 0) process.exitCode = 1
+  if (errors.length > 0 || (samples.length === 0 && !values.drum)) process.exitCode = 1
   if (values.chest && !crate?.done) process.exitCode = 1
+  if (values.drum) {
+    console.log(burstLines().join('\n'))
+    if (!burst?.ok) process.exitCode = 1
+  }
 }

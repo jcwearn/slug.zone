@@ -866,9 +866,39 @@ a lamp over it; a tank spills green on the floor in front through `tankSpills` i
 which is baked into the light but is not a lamp, so `bakeLight(..., false)` leaves it out for the
 count of lit floor. A new wall kind that needs the same treatment goes through `fittingAt`.
 
-**Props are picture only.** `world/decor.ts` is not in the grid, so collision,
-line of sight and the bot never hear of it. A crate stays small enough to sit
-where a body stopped by two walls barely reaches.
+**Props are picture only, except a brine drum.** `world/decor.ts` is not in the grid, so
+collision and line of sight never hear of a prop. A drum is the one with rules, and they live
+in `weapons/drums.ts`, which `main.ts` and `sim/world.ts` both call. Where drums stand is
+`placeDrums` in `world/drumsites.ts` (one corner of each fight room and non-boss exit room;
+a small exit room can lack a free corner, so only fight rooms are guaranteed one), kept apart
+from `decor.ts` so the sim places them without three.js. `World.drums` and `SimWorld.drums`
+list them in the same order as `decor.drums`, which is how `decor.splitDrum(index)` knows which
+to draw split.
+
+A drum is a hit cylinder with a top, so hitscan, droplets and the saw (`cutDrums`) split it, and
+so does a Salt Lick blast (`blastDrums`, walls stop it) or a Slimebloat's burst (the `burst` on a
+`death` event, `burstDrums`). A burst brines each living creature within `BURST_REACH` (1.5
+cells, centre to centre) that has a clear line to the drum, through `soak`: 36 damage over 3 s,
+0.6 speed, a fuse put out, plating ignored because it is not a shot. It lays one 0.7-cell puddle
+for 6 s, makes noise like a shot (`BURST_NOISE`) and wakes what it brines. The player takes
+nothing, whatever stands in reach. A split drum is no longer a target and stays split for the
+level.
+
+**A drum is a `crossOnly` candidate in the aim, and a creature on the heading beats it.**
+`aimTarget` snaps vertical aim to a drum only when the heading already crosses its cylinder,
+and not at all when it crosses a creature's: otherwise a shot at a Grub beyond a drum would be
+pulled down onto the drum. `drums.test.ts` holds both, and that a grain meant for a creature
+past a drum leaves the drum whole.
+
+The explore player pops a drum with the Salt Shaker when two or more creatures stand within its
+reach (`popDrum` in `sim/players.ts`); the route bot never goes looking for one. Drums barely
+move the bands: over seeds 1 to 200 explore finishes 59.0 in 100 either way and the bot 31.0
+against 30.5, because explore meets two creatures in reach of a drum rarely (about 25 of 1500
+drums split in 60 seeds). No dose, reach or budget was tuned. `npm run playtest:live -- --level
+e1m3 --seed 7 --drum` shoots one beside two creatures in the real game and fails unless it
+splits, brines both, lays a puddle and costs the player nothing.
+
+A crate stays small enough to sit where a body stopped by two walls barely reaches.
 
 **Slime trails are a map the floor shader reads, and nothing else does.** `world/slime.ts`
 holds `World.slime`, a `Float32Array` of 32 texels a cell giving the clock time each point

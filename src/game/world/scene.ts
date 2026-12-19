@@ -18,6 +18,7 @@ import { buildDecor, type DecorMeshes } from './decor.ts'
 import type { Level } from './level.ts'
 import { rollEntities } from './roll.ts'
 import { SlimeTrails } from './slime.ts'
+import { Drums } from '../weapons/drums.ts'
 import { worldSpace, type WorldSpace } from './space.ts'
 
 /**
@@ -52,8 +53,10 @@ export interface World {
   slime: SlimeTrails
   /** The baked light the world materials sample. */
   light: THREE.DataTexture
-  /** Lamps, pipes, drains and crates: picture only. */
+  /** Lamps, pipes, drains and drums: picture only. */
   decor: DecorMeshes
+  /** The same drums as the rules know them, whole or split. Index i is `decor`'s drum i. */
+  drums: Drums
   doors: Door[]
   doorViews: DoorViews
   exitViews: ExitViews
@@ -113,6 +116,7 @@ export function loadWorld(level: Level, scene: THREE.Scene, seed: number): World
     slime: new SlimeTrails(level),
     light,
     decor,
+    drums: new Drums(level),
     doors,
     doorViews,
     exitViews,
