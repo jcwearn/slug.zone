@@ -31,6 +31,8 @@ const HELP = `npm run playtest:live -- [options]
                        each pose given (stand, walk, windup, roar, call, comma separated), slid sideways
                        across it a quarter of a cell at a time, and photograph her side on; nothing is
                        played. Add :enraged to a pose for her second look (a roar always has it)
+  --creature <type>    with --pose, hold the first creature of this type the floor places instead of the
+                       boss, under the ceiling lamp nearest its post in its room
   --drum               stand two creatures a cell or so either side of a brine drum, shoot the drum from
                        three cells off and report whether it split, what it did to each creature and to
                        the player; fails if any of that is off. Nothing else is played
@@ -54,6 +56,7 @@ const { values, positionals } = parseArgs({
     hp: { type: 'string', default: '40' },
     perks: { type: 'string', default: '' },
     pose: { type: 'string' },
+    creature: { type: 'string' },
     drum: { type: 'boolean' },
     seconds: { type: 'string' },
     every: { type: 'string', default: '2' },
@@ -207,7 +210,10 @@ const poses = (values.pose ?? '')
     }
     return [pose, second === 'enraged']
   })
-if (poses.length > 0 && !level.boss) throw new Error(`${values.level} has no boss to hold`)
+/** What `--pose` holds: the creature asked for, or the level's boss. */
+const subject = values.creature ?? level.boss
+if (poses.length > 0 && !subject)
+  throw new Error(`${values.level} has no boss to hold; name a --creature`)
 /** Where `--pose` stood, filled in as it goes. */
 let posed = null
 
@@ -483,25 +489,24 @@ function burstLines() {
 }
 
 /**
- * The boss held in each `--pose` under the ceiling lamp nearest her post. Each pose is taken from
- * three cells off and from a cell and a half, side on and head on, with her middle under the lamp
- * and then slid a quarter of a cell at a time towards the camera's right, so the fitting crosses
- * her from the middle of her back to past her edge.
+ * The boss, or the `--creature`, held in each `--pose` under the ceiling lamp nearest its post. Each
+ * pose is taken from three cells off and from a cell and a half, side on and head on, with its
+ * middle under the lamp and then slid a quarter of a cell at a time towards the camera's right, so
+ * the fitting crosses it from the middle of its back to past its edge.
  */
 async function photograph() {
   const now = await state()
-  const index = now.creatures.findIndex((c) => c.type === level.boss)
-  const boss = now.creatures[index]
+  const index = now.creatures.findIndex((c) => c.type === subject)
+  if (index < 0) throw new Error(`seed ${values.seed} of ${values.level} places no ${subject}`)
+  const { post } = now.creatures[index]
   const cell = (x, z) => Math.floor(z) * level.width + Math.floor(x)
-  const room = level.plan.rooms.find((r) => r.cells.includes(cell(boss.post.x, boss.post.z)))
+  const room = level.plan.rooms.find((r) => r.cells.includes(cell(post.x, post.z)))
   const lamp = placeLamps(level)
-    .filter((l) => l.overhead && room.cells.includes(cell(l.x, l.z)))
+    .filter((l) => l.overhead && room?.cells.includes(cell(l.x, l.z)))
     .sort(
-      (a, b) =>
-        Math.hypot(a.x - boss.post.x, a.z - boss.post.z) -
-        Math.hypot(b.x - boss.post.x, b.z - boss.post.z),
+      (a, b) => Math.hypot(a.x - post.x, a.z - post.z) - Math.hypot(b.x - post.x, b.z - post.z),
     )[0]
-  if (!lamp) throw new Error(`no ceiling lamp hangs in ${level.boss}'s room`)
+  if (!lamp) throw new Error(`no ceiling lamp hangs in ${subject}'s room`)
   // The camera stands off the lamp on the first bearing with three cells of open floor.
   const off = (bearing, d) => {
     const step = movementDelta(bearing, 0, d)
@@ -745,11 +750,11 @@ function crateLine() {
   return `${inside}; ${values.chest === 'take' ? 'taken' : 'traded'}, ${health}`
 }
 
-/** Where `--pose` put the lamp, the camera and the boss, for the report. */
+/** Where `--pose` put the lamp, the camera and the creature it held, for the report. */
 function poseLines() {
   const at = (p) => `${p.x.toFixed(2)},${p.z.toFixed(2)}`
   return [
-    `- ${level.boss} held under the ceiling lamp at ${at(posed.lamp)}, from ${posed.cameras.map(at).join(' and ')}`,
+    `- ${subject} held under the ceiling lamp at ${at(posed.lamp)}, from ${posed.cameras.map(at).join(' and ')}`,
     ...posed.shots.map(
       (s) =>
         `  - frames/${s.name}.png: ${s.pose}${s.enraged ? ' enraged' : ''} at ${at(s)}, facing ${s.facing.toFixed(2)}`,

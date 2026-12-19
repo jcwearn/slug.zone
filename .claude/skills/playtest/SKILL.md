@@ -91,6 +91,8 @@ npm run playtest:live -- --level e1m5 --seed 7 --pose stand,walk,windup,windup:e
 Nothing is played. She is held under the ceiling lamp nearest her post in each
 pose at its tallest, slid sideways a quarter cell at a time, and photographed from
 3 and 1.5 cells, from the side and head on, with one frame of the lamp alone.
+`--creature brute` holds the first Brute of the level instead, and so for any type
+the level has.
 
 ## 4. Put the report in the pull request
 
