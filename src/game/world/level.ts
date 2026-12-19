@@ -58,7 +58,7 @@ export interface Level {
   par: number
   /** The rooms of a generated level, or null for a hand-built one. */
   plan: FloorPlan | null
-  /** The floor each of the plan's crates stands on, in cells: creatures cannot walk through it. */
+  /** The floor each of the plan's crates stands on, in cells: no creature or player walks through it. */
   crates: readonly Disc[]
 }
 

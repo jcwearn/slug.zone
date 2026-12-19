@@ -9,7 +9,7 @@ import type { FloorPlan } from './types.ts'
  */
 export const CRATE_SPAN = 1.91
 
-/** The floor each crate of a level takes, in cells. Creatures walk round it; the player does not. */
+/** The floor each crate of a level takes, in cells. Creatures and the player walk round it. */
 export function cratesOf(plan: FloorPlan | null, cellSize: number): Disc[] {
   return (plan?.rooms ?? []).flatMap((room) =>
     room.chest

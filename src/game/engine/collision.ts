@@ -54,7 +54,7 @@ export function solidAt(level: Level, x: number, z: number): boolean {
 /** Keeps a resting body a hair off the surface it stopped against. */
 const EPSILON = 1e-6
 
-/** Crates to pass through: the player's, since crates stop only creatures. */
+/** No crates, for a fit against walls alone. */
 export const NO_CRATES: readonly Disc[] = []
 
 /**

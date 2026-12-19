@@ -1,12 +1,12 @@
-import { hasLineOfSight } from '../engine/collision.ts'
+import { hasLineOfSight, PLAYER_RADIUS } from '../engine/collision.ts'
 import type { Action } from '../engine/input.ts'
-import { cellAt } from '../world/level.ts'
+import { cellAt, type Level } from '../world/level.ts'
 import { EYE_HEIGHT } from '../player/controller.ts'
 import { definition, hasAmmoFor, selectWeapon, weaponOf } from '../weapons/arsenal.ts'
 import { WEAPONS } from '../weapons/definitions.ts'
 import { targetable, type Enemy } from '../enemies/enemy.ts'
 import { isAlive } from '../enemies/fsm.ts'
-import { cellOf, roomOf } from '../enemies/paths.ts'
+import { cellOf, crateCells, roomOf } from '../enemies/paths.ts'
 import { crateReady, fightCells } from '../rooms/rooms.ts'
 import { route } from './route.ts'
 import { gapTo } from '../weapons/melee.ts'
@@ -268,7 +268,7 @@ function walker() {
       const target = path[leg]
       const tx = (target % level.width) + 0.5
       const tz = Math.floor(target / level.width) + 0.5
-      if (Math.hypot(tx - player.x, tz - player.z) < 0.35) {
+      if (Math.hypot(tx - player.x, tz - player.z) < 0.35 || atCrate(level, target, player)) {
         leg++
         return
       }
@@ -281,6 +281,19 @@ function walker() {
       if (!fighting) held.add('run')
     },
   }
+}
+
+/** How near a crate's edge counts as having walked to its cell, which the crate keeps a body out of. */
+const AT_CRATE = 0.05
+
+/** Whether a crate stands in cell `index` and the player is at its edge. */
+function atCrate(level: Level, index: number, player: { x: number; z: number }): boolean {
+  if (!crateCells(level)[index]) return false
+  return level.crates.some(
+    (c) =>
+      cellOf(level, c.x, c.z) === index &&
+      Math.hypot(c.x - player.x, c.z - player.z) < c.radius + PLAYER_RADIUS + AT_CRATE,
+  )
 }
 
 const exitAt = (world: SimWorld, i: number) =>
