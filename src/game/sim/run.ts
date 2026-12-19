@@ -18,11 +18,14 @@ const CARRIED_BRINE = 100
 const CARRIED_LICKS = 2
 
 /**
- * Arrive holding what a player who finished the level before would: the Grinder
- * from the second level on, the Sprinkler from the third, since the second is
- * where it is found, the Ice Melter from the fourth, since it lies on the third,
- * and the Salt Lick on the fifth. `saltOnly` instead leaves every weapon on the
- * floor, which is the pistol start a player gets after dying.
+ * Arrive at a level played alone holding one more chest weapon for each level
+ * before it, in a fixed order: the Grinder from the second level on, the
+ * Sprinkler from the third, the Ice Melter from the fourth and the Salt Lick on
+ * the fifth. A real run is dealt three of the four (`chestWeapons`), so on the
+ * fifth this holds one more than any run can. `saltOnly` arrives with the
+ * starting arsenal alone, which only a run's first level is played from; it
+ * clears any weapon lying on the floor, which a generated floor has none of, so
+ * the level's crates still pay one.
  */
 export function arm(world: SimWorld, saltOnly: boolean): void {
   const { arsenal } = world
