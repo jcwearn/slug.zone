@@ -89,6 +89,27 @@ export function rayCylinder(
 export interface HitCandidate<T> {
   target: T
   cylinder: Cylinder
+  /**
+   * Helps the aim only where the heading runs through it, and never while a creature stands
+   * anywhere along that heading: a brine drum, which must not pull down a shot meant for
+   * something beyond it.
+   */
+  crossOnly?: boolean
+  /**
+   * A wall stands between the shooter and it. Read only against a `crossOnly`
+   * target: what cannot be seen is not what a shot at a drum was meant for.
+   */
+  hidden?: () => boolean
+}
+
+/** How far above level an aim can be and still be brought down onto a drum, radians. */
+const DRUM_PITCH = 0.15
+
+/** Whether the line of the heading passes through a body that lies ahead of the origin. */
+function crossed(dirX: number, dirZ: number, dx: number, dz: number, radius: number): boolean {
+  const horizontal = Math.hypot(dirX, dirZ)
+  if (horizontal < 1e-6 || dx * dirX + dz * dirZ <= 0) return false
+  return Math.abs(dx * dirZ - dz * dirX) <= radius * horizontal
 }
 
 export interface NearestHit<T> {
@@ -175,8 +196,10 @@ function inTheWay(
 }
 
 /**
- * The nearest target inside the aim cone or in the way of the aim, as its flat
- * distance and the height of its middle above the origin, or null.
+ * The nearest creature inside the aim cone or in the way of the aim, as its flat
+ * distance and the height of its middle above the origin. With none, the nearest
+ * `crossOnly` target the heading crosses, unless it crosses a creature too.
+ * A creature that is `hidden` gives way to such a target. Otherwise null.
  */
 export function aimTarget<T>(
   originX: number,
@@ -190,8 +213,12 @@ export function aimTarget<T>(
   cone: number,
 ): { flat: number; rise: number } | null {
   let best: { flat: number; rise: number } | null = null
+  let drum: { flat: number; rise: number } | null = null
+  let bestHidden: (() => boolean) | undefined
+  /** A creature in sight on the heading, at whatever height: the shot is its, not a drum's. */
+  let creatureAhead = false
 
-  for (const { cylinder } of candidates) {
+  for (const { cylinder, crossOnly, hidden } of candidates) {
     const dx = cylinder.x - originX
     const dz = cylinder.z - originZ
     const midY = (cylinder.yMin + cylinder.yMax) / 2
@@ -201,13 +228,28 @@ export function aimTarget<T>(
     const full = Math.hypot(dx, dy, dz)
     if (flat < 1e-6 || full < 1e-6 || flat > maxDistance) continue
 
+    if (crossOnly) {
+      if (!crossed(dirX, dirZ, dx, dz, cylinder.radius)) continue
+      // Aimed into the floor short of it or up at the ceiling, a shot is left as it was.
+      const pitch = Math.atan2(dirY, Math.hypot(dirX, dirZ))
+      const lowest = Math.atan2(cylinder.yMin - originY, Math.max(0, flat - cylinder.radius))
+      if (pitch < lowest || pitch > DRUM_PITCH) continue
+      if (!drum || flat < drum.flat) drum = { flat, rise: dy }
+      continue
+    }
+    if (crossed(dirX, dirZ, dx, dz, cylinder.radius) && !hidden?.()) creatureAhead = true
+
     // Angle between the player's aim and the direction to this target.
     const dot = (dirX * dx + dirY * dy + dirZ * dz) / full
     if (dot < Math.cos(cone) && !inTheWay(dirX, dirY, dirZ, dx, dz, originY, cylinder)) continue
 
-    if (!best || flat < best.flat) best = { flat, rise: dy }
+    if (!best || flat < best.flat) {
+      best = { flat, rise: dy }
+      bestHidden = hidden
+    }
   }
 
+  if (drum && !creatureAhead && (!best || bestHidden?.())) return drum
   return best
 }
 

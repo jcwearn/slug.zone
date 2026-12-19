@@ -10,6 +10,7 @@ import { cellOf, roomOf } from '../enemies/paths.ts'
 import { crateReady, fightCells } from '../rooms/rooms.ts'
 import { route } from './route.ts'
 import { gapTo } from '../weapons/melee.ts'
+import { inReach } from '../weapons/drums.ts'
 import {
   closeIn,
   facing,
@@ -139,6 +140,36 @@ function engage(world: SimWorld): Enemy | undefined {
   const cutting = weapon.melee ? closeIn(world, threat).cutting : true
   if (reaches && safe && cutting) shoot(world, { autoAim: true, behind: threat })
   return threat
+}
+
+/** Past this far a drum is not shot, cells: a player waits to be near enough that the brine is seen to land. */
+const DRUM_RANGE = 8
+
+/**
+ * Shoot a drum that has two or more creatures within its reach, from where it can be seen. Only
+ * the explore player does this; the route bot never goes looking for one.
+ */
+function popDrum(world: SimWorld): boolean {
+  const { player, level, arsenal } = world
+  if (!arsenal.owned.has('saltshaker') || !hasAmmoFor(arsenal, weaponOf(arsenal, 'saltshaker')))
+    return false
+  for (const drum of world.drums.items) {
+    if (drum.split || inReach(level, drum, world.enemies).length < 2) continue
+    const distance = Math.hypot(drum.x - player.x, drum.z - player.z)
+    if (distance > DRUM_RANGE || !hasLineOfSight(level, player.x, player.z, drum.x, drum.z))
+      continue
+    selectWeapon(arsenal, 'saltshaker')
+    player.yaw = facing(player.x, player.z, drum.x, drum.z)
+    const middle = world.drums.cylinder(drum).yMax / 2
+    player.pitch = Math.atan2(
+      middle - world.space.eyeY(EYE_HEIGHT),
+      Math.max(distance * level.cellSize, 1e-6),
+    )
+    // Busy with it even while the new weapon comes up, or the next plan would switch it back.
+    shoot(world, { autoAim: false })
+    return true
+  }
+  return false
 }
 
 /** What a cutter with a cord or chilli leaves alone: one that blows up, and one wider than it is long in reach. */
@@ -481,7 +512,7 @@ function explore(): Tester {
       replan--
       if (world.rooms && world.roomEvents.length > 0) replan = 0
       walk.unstick(world, held)
-      const threat = engage(world)
+      const threat = popDrum(world) ? inSight(world)[0] : engage(world)
       if (!threat && (workSecret(world) || workCrates(world))) {
         held.clear()
         return held

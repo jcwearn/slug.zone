@@ -175,9 +175,10 @@ export class Droplets {
    * Throw one block of `def` so that it comes down where the crosshair is.
    *
    * Aimed along a heading that crosses a creature, it goes for the middle of
-   * that creature, as vertical aim assist does for a shot. Aimed past every
-   * creature it lands on the floor or wall pointed at, which is how a block is
-   * put behind something plated.
+   * that creature, as vertical aim assist does for a shot, and aimed about level
+   * along one that crosses only a drum it goes for the drum's middle. Aimed past both it lands
+   * on the floor or wall pointed at, which is how a block is put behind something
+   * plated.
    */
   lob<T>(
     def: WeaponDef,

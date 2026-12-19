@@ -48,7 +48,8 @@ export interface CreatureWorld {
 }
 
 export type CreatureEvent =
-  | { kind: 'death'; enemy: Enemy }
+  /** `burst` is where and how wide it burst, for a creature that bursts and was not shrivelled by brine. */
+  | { kind: 'death'; enemy: Enemy; burst: { x: number; z: number; radius: number } | null }
   /** It has just noticed something is wrong. */
   | { kind: 'alert'; enemy: Enemy }
   /** `told` is whoever had not noticed anything until this call. */
@@ -100,7 +101,15 @@ export function updateCreatures(world: CreatureWorld, dt: number): CreatureEvent
     // sits later in the list and on the next one if it sits earlier -- either
     // way before its own `step` runs, which is what makes this safe.
     if (enemy.mind.justDied) {
-      events.push({ kind: 'death', enemy })
+      const bursts = enemy.def.deathBurst
+      events.push({
+        kind: 'death',
+        enemy,
+        burst:
+          bursts && !shrivelled(enemy.mind)
+            ? { x: enemy.x, z: enemy.z, radius: bursts.radius }
+            : null,
+      })
       // Checked here rather than at the shot, because a slug can also be killed
       // by another slug's burst, and a chain reaction is the point of them.
       const blast = burstDamage(enemy, player.x, player.z)

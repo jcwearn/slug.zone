@@ -369,7 +369,7 @@ call, so the game, the scripted players and the duels cannot differ:
   `bounce.ts`: Packed grain (`arsenal.saved`: 3 s without a shot and the next grain
   does x5), Bank shot (a grain that reaches a wall turns to a creature within 1.2 rad
   of its reflection and does x2, plating judged from the wall; `bankAim` keeps a shot
-  that passes every creature level, or the aim assist would put it in the floor) and
+  that passes every creature and drum level, or the aim assist would put it in the floor) and
   Salted tail (a grain 1.9 rad or more round from a creature's facing does x3).
   Multipliers ADD, so all three is x8.
 - Grinder: Rock salt (one 40-damage lump that `pierced` carries through everything
@@ -866,9 +866,41 @@ a lamp over it; a tank spills green on the floor in front through `tankSpills` i
 which is baked into the light but is not a lamp, so `bakeLight(..., false)` leaves it out for the
 count of lit floor. A new wall kind that needs the same treatment goes through `fittingAt`.
 
-**Props are picture only.** `world/decor.ts` is not in the grid, so collision,
-line of sight and the bot never hear of it. A crate stays small enough to sit
-where a body stopped by two walls barely reaches.
+**Props are picture only, except a brine drum.** `world/decor.ts` is not in the grid, so
+collision and line of sight never hear of a prop. A drum is the one with rules, and they live
+in `weapons/drums.ts`, which `main.ts` and `sim/world.ts` both call. Where drums stand is
+`placeDrums` in `world/drumsites.ts` (one corner of each fight room and non-boss exit room;
+a small exit room, and now and then a fight room holding several creatures, has no free corner
+and goes without), kept apart
+from `decor.ts` so the sim places them without three.js. `World.drums` and `SimWorld.drums`
+list them in the same order as `decor.drums`, which is how `decor.splitDrum(index)` knows which
+to draw split. A drum stays small enough to sit where a body stopped by two walls barely
+reaches.
+
+A drum is a hit cylinder with a top, so hitscan, droplets and the saw (`cutDrums`) split it, and
+so does a Salt Lick blast (`blastDrums`, walls stop it) or a Slimebloat's burst (the `burst` on a
+`death` event, `burstDrums`). A burst brines each living creature within `BURST_REACH` (1.5
+cells, centre to centre) that has a clear line to the drum, through `soak`: 36 damage over 3 s,
+0.6 speed, a fuse put out, plating ignored because it is not a shot. It lays one 0.7-cell puddle
+for 6 s, makes noise like a shot (`BURST_NOISE`) and wakes what it brines. The player takes
+nothing, whatever stands in reach. A split drum is no longer a target and stays split for the
+level.
+
+**A drum is a `crossOnly` candidate in the aim, and a creature on the heading beats it.**
+`aimTarget` snaps vertical aim to a drum only when the heading already crosses its cylinder,
+and not at all when it crosses a creature's: otherwise a shot at a Grub beyond a drum would be
+pulled down onto the drum. A creature behind a wall (`hidden`) does not count here, or one in the
+next room, lined up past a drum, would level the shot over it. `drums.test.ts` holds both, and that a grain meant for a creature
+past a drum leaves the drum whole.
+
+The explore player pops a drum with the Salt Shaker when two or more creatures stand within its
+reach (`popDrum` in `sim/players.ts`); the route bot never goes looking for one. Drums barely
+move the bands: over seeds 1 to 200 explore finishes 59.0 in 100 either way and the bot 31.0
+against 30.5, because explore rarely sees two creatures in reach of a drum: over seeds 1 to 60
+`popDrum` fired once and split none, and the 25 of about 1500 drums explore did split were
+caught by fights. No dose, reach or budget was tuned. `npm run playtest:live -- --level
+e1m3 --seed 7 --drum` shoots one beside two creatures in the real game and fails unless it
+splits, brines both, lays a puddle and costs the player nothing.
 
 **Slime trails are a map the floor shader reads, and nothing else does.** `world/slime.ts`
 holds `World.slime`, a `Float32Array` of 32 texels a cell giving the clock time each point
