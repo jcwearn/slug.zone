@@ -153,6 +153,8 @@ export interface Enemy {
   retreatTime: number
   /** Seconds left of getting out of a corner sideways. */
   escape: number
+  /** The heading it last broke away along, kept so that two ways of equal gain do not flip it every tick; null once it is out. */
+  breakAngle: number | null
   /** Seconds it goes on backing off after losing sight of a player on top of it. */
   backing: number
   /** Where the shot that just hit it came from. */
@@ -267,6 +269,7 @@ export function spawnEnemy(type: string, x: number, z: number, posting?: Posting
     retreatZ: z,
     retreatTime: 0,
     escape: 0,
+    breakAngle: null,
     backing: 0,
     flinched: null,
     hop: null,
@@ -366,6 +369,7 @@ export function updateEnemy(
     enemy.fleeing = false
     enemy.backing = 0
     enemy.escape = 0
+    enemy.breakAngle = null
   }
   if (enemy.mind.didCall) enemy.callTime = CALL_POSE_SECONDS
   if (enemy.mind.contact) {

@@ -58,6 +58,8 @@ const FAN = [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4]
  */
 const LOOK_AHEAD = 2
 const GAIN = 0.1
+/** What the way it is already going is worth over one of equal gain, in cells. */
+const STICK = 0.3
 /** The nearest the player can be to a cover it waits in. */
 const COVER_CLEAR = 2
 /** It gives up on reaching a cover, or on stepping out of it, after this long. */
@@ -301,12 +303,17 @@ function sniperMove(
       enemy.retreatZ = enemy.z
       enemy.retreatTime = 0
     }
-    return plain.heading ? plain : out()
+    if (plain.heading) {
+      enemy.breakAngle = null
+      return plain
+    }
+    return out()
   }
   enemy.retreatX = enemy.x
   enemy.retreatZ = enemy.z
   enemy.retreatTime = 0
   enemy.escape = 0
+  enemy.breakAngle = null
 
   if (mind.contact && intent.velocity === 0 && mind.attackCooldown > 0) {
     return strafe(enemy, habit, level, playerX, playerZ, dt)
@@ -327,7 +334,9 @@ function breakAway(
 ): Move | null {
   const away = Math.atan2(enemy.z - playerZ, enemy.x - playerX)
   let best: Move | null = null
-  let gained = Math.hypot(enemy.x - playerX, enemy.z - playerZ) + GAIN
+  const bar = Math.hypot(enemy.x - playerX, enemy.z - playerZ) + GAIN
+  let score = -Infinity
+  let chosen = enemy.breakAngle
   for (const turn of FAN) {
     const heading = { x: Math.cos(away + turn), z: Math.sin(away + turn) }
     const end = moveWithCollision(
@@ -339,11 +348,19 @@ function breakAway(
       enemy.def.radius,
     )
     const distance = Math.hypot(end.x - playerX, end.z - playerZ)
-    if (distance > gained) {
-      gained = distance
+    // A way must gain on its own to count; only among those that do, the one already being
+    // followed wins a tie. In an alcove two ways along the wall gain the same and each step of
+    // one makes the other the better, so by distance alone it steps east, then west, and stays.
+    if (distance <= bar) continue
+    const sticks =
+      enemy.breakAngle !== null && Math.abs(angleDelta(away + turn, enemy.breakAngle)) < 0.4
+    if (distance + (sticks ? STICK : 0) > score) {
+      score = distance + (sticks ? STICK : 0)
       best = { heading, speed }
+      chosen = away + turn
     }
   }
+  enemy.breakAngle = best ? chosen : null
   return best
 }
 

@@ -929,6 +929,28 @@ that cannot be drawn in 5000 tries throws. `world/levels/e1m1.ts` is the hand-bu
 for the tests that stand on it; `world/floors.fixture.ts` is a floor of each level
 for the tests that need one.
 
+**Each level has a headliner, and one room on the way is its showcase.** `Look.headliner`
+(Grubs, Slimebloats, Brutes, Shellbacks, Spitters, the same every run) carries the largest weight
+of any creature but Grubs in that look's `kinds` (Grubs themselves on level one); every other creature but Grubs is cut to about 0.6 of
+what it was, so most rooms hold the headliner. `Look.showcase` is what one fight room on the
+way holds before the budget fills the rest: the first such room in the layout's placement
+order, which is not necessarily the first one the player reaches, and never the clutch's or
+the boss's. It is drawn inside `stock`, so nothing about a door, the map or a prompt says
+which room it is. `generate.shared.ts` holds that the headliner is the most common creature
+after Grubs over seeds 1 to 200 and stands in a third of the rooms or more, and that every
+floor has its showcase; `node scripts/mix.mjs` prints what each level's rooms hold.
+
+Side rooms take no part in this: they are dealt a card from the level's deck, so the
+headliner's weight and the showcase shape the rooms on the way only. No budget moved with the
+headliners. The last level is the one to watch: Spitters at weight 8, or three of them in the
+showcase, ended a third of the explorer's runs that reach level five, and the showcase's size
+swings the bot's finishes by ten points, so it holds two Spitters and three Grubs (five, which is
+what gives a way room its second wave, held by `generate.e1m5.test.ts`) and the weight is 5. A heavy headliner moves the bands: Shellbacks at weight 8 and budget 8.5 ended a
+third of the going-straight player's runs on level four, so that look keeps its weight at 6.
+The player who opens every hidden wall is the one to watch too (explore with `--finds 1`,
+held to 55 to 75 as well). A sleeping Brute is left out of `doorway.test.ts`'s count of
+creatures that were busy before they noticed.
+
 **Whole runs are held to bands.** `sim/difficulty.*.test.ts` plays seeds 1 to 200 of the
 episode with each scripted player and holds: `explore` finishes 55 to 75 in 100
 and no level ends more than a third of the runs that reach it; `bot` finishes 20

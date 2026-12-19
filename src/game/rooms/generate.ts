@@ -239,6 +239,7 @@ function stock(
     Bare,
     { first: PlannedCreature[]; second: string[]; drains: [number, number][]; used: Set<string> }
   >()
+  let showcased = false
   for (const room of rooms) {
     if (room.role === 'start') continue
     let budget = Math.round(
@@ -260,6 +261,15 @@ function stock(
     if (card) {
       list.push(...card.creatures)
       budget = 0
+    }
+    // One room on the way is the level's showcase: its headliner in numbers, before the budget
+    // fills what is left. It is the first such room in the layout's placement order.
+    if (!showcased && room.onPath && room.role === 'fight' && room !== nestRoom && !boss) {
+      showcased = true
+      for (const type of look.showcase) {
+        list.push(type)
+        budget -= COST[type]
+      }
     }
     // Three kinds a room, drawn by weight, so a room has a character.
     const kinds: string[] = []

@@ -11,7 +11,9 @@ import { ENEMIES } from './definitions.ts'
 import { armourScale, brineEnemy, hitEnemy, spawnEnemy, tell, type Enemy } from './enemy.ts'
 import { damage, douse, hear } from './fsm.ts'
 import { Globs } from './projectiles.ts'
-import { FLOORS } from '../world/floors.fixture.ts'
+import { createRun } from '../run.ts'
+import { levelFor } from '../world/episode.ts'
+import { LEVELS } from '../world/levels/index.ts'
 
 /**
  * The approved personalities plan: each creature has its own way to move,
@@ -207,6 +209,14 @@ describe('a Grub on its own', () => {
   })
 })
 
+/**
+ * Every level of four runs: Spitters stand mostly on the last level now that it is theirs, so
+ * one run's five floors held too few to walk at.
+ */
+const SPITTER_FLOORS = [1, 2, 3, 4].flatMap((seed) =>
+  LEVELS.map((_, i) => levelFor(createRun(1, seed), i)),
+)
+
 describe('a Spitter', () => {
   const player = { x: 2.5, z: 6.5 }
   const open = () => hall(13, 11)
@@ -308,7 +318,7 @@ describe('a Spitter', () => {
     const pinned: string[] = []
     let approaches = 0
     let ducked = 0
-    for (const source of FLOORS) {
+    for (const source of SPITTER_FLOORS) {
       for (const placed of source.entities.filter((e) => e.type === 'spitter')) {
         for (const [ox, oz] of [
           [3, 0],

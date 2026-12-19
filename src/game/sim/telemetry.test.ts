@@ -8,12 +8,12 @@ import { advance, createSim } from './world.ts'
 
 describe('what woke the creatures of a room that was opened', () => {
   // Opening a room wakes all of it once one creature notices. The creature that noticed saw the
-  // player; the others were woken by the room. On floor 3, a player standing still in the first
+  // player; the others were woken by the room. On floor 25, a player standing still in the first
   // doorway is noticed by one creature and the room wakes two more.
   it('names the one that saw the player and the two the room woke', () => {
-    const run = runLevel(generateLevel(0, 3).source, {
+    const run = runLevel(generateLevel(0, 25).source, {
       player: 'still',
-      seed: 3,
+      seed: 25,
       doorway: true,
       seconds: 25,
     })
