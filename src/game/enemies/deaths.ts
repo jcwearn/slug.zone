@@ -11,7 +11,7 @@ import { Bits, GRAVITY, type Bit } from './bits.ts'
 import { lookFor, type DeathLook, type Kill } from './deathlook.ts'
 import type { Enemy } from './enemy.ts'
 import { activeDef } from './fsm.ts'
-import { FLASH_TICKS, splashGeometry, type EnemyView } from './render.ts'
+import { FLASH_TICKS, fitUnder, headroom, splashGeometry, type EnemyView } from './render.ts'
 
 /**
  * What a creature does when it dies: melts into a pool, bursts, keels over,
@@ -591,6 +591,8 @@ export class DeathStage {
     else if (d.look === 'burst') this.burst(d)
     else if (d.look === 'keel') this.keel(d)
     else this.setToSalt(d)
+    // A body rearing, keeling or swelling as it goes is held under the ceiling as a living one is.
+    fitUnder(view, headroom(enemy.def, space.ceilingY))
   }
 
   /** Brine: it draws in on itself and leaves a dry husk. No pool, no pieces. */

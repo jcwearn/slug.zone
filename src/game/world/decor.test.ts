@@ -117,8 +117,8 @@ describe('ceiling lamp fittings', () => {
 
 /**
  * SLZ-126, the decision on the Matriarch and the lamps over her: she rises past a caged fitting
- * just breathing where she stands, so a lamp over her ground hangs no lower than that, and she
- * meets one only in the poses that take her through the ceiling as well.
+ * just breathing where she stands, so a lamp over her ground hangs no lower than that. Her taller
+ * poses are held under it by 'under the ceiling' in `render.test.ts`.
  */
 describe('lamps over the nest', () => {
   /** The highest drawn point of her body breathing in where she stands, in either look. */

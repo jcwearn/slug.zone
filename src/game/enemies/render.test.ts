@@ -6,6 +6,7 @@ import {
   CALL_POSE_SECONDS,
   LAY_SECONDS,
   HOP_SECONDS,
+  ROAR_SECONDS,
   hitEnemy,
   spawnEnemy,
   updateEnemy,
@@ -16,6 +17,7 @@ import type { EnemyState } from './types.ts'
 import { ENEMIES, NESTS } from './definitions.ts'
 import { parseLevel } from '../world/level.ts'
 import e1m1 from '../world/levels/e1m1.ts'
+import { lowestHung } from '../world/ceiling.fixture.ts'
 
 /**
  * Creature geometry and textures are built as plain data, with no canvas, so
@@ -42,6 +44,27 @@ function lowestPoint(group: THREE.Object3D): number {
 /** Whether a part would be drawn: it and everything holding it are visible. */
 function drawn(part: THREE.Object3D): boolean {
   return part.visible && (part.parent === null || drawn(part.parent))
+}
+
+/**
+ * The lowest and highest world Y of any drawn vertex under `object`. A look that is not shown is
+ * left out, and so is a box: one round a turned mesh reaches further than the mesh does.
+ */
+function drawnSpan(object: THREE.Object3D): { bottom: number; top: number } {
+  object.updateMatrixWorld(true)
+  const at = new THREE.Vector3()
+  let bottom = Infinity
+  let top = -Infinity
+  object.traverse((part) => {
+    if (!(part instanceof THREE.Mesh) || !drawn(part)) return
+    const points = part.geometry.getAttribute('position')
+    for (let i = 0; i < points.count; i++) {
+      const y = at.fromBufferAttribute(points, i).applyMatrix4(part.matrixWorld).y
+      bottom = Math.min(bottom, y)
+      top = Math.max(top, y)
+    }
+  })
+  return { bottom, top }
 }
 
 /** The animal's own meshes: everything on the body but its eyes. */
@@ -130,9 +153,7 @@ describe.each(Object.keys(ENEMIES))('%s thinking', (id) => {
     view.group.updateMatrixWorld(true)
     // The calm look's two eyes come first.
     const [left, right] = view.glints.map((g) => g.getWorldPosition(new THREE.Vector3()))
-    // Vertex by vertex: the box around a turned mesh reaches lower than the mesh.
-    const box = new THREE.Box3().setFromObject(view.body, true)
-    return { left, right, top: box.max.y, bottom: box.min.y }
+    return { left, right, ...drawnSpan(view.body) }
   }
 
   it('tilts to investigate', () => {
@@ -155,7 +176,11 @@ describe.each(Object.keys(ENEMIES))('%s thinking', (id) => {
   it('rears up to call', () => {
     const resting = posed('idle')
     const calling = posed('idle', 0, CALL_POSE_SECONDS / 2)
-    expect(calling.top).toBeGreaterThan(resting.top * 1.15)
+    // As far as what hangs over it lets it, by the ask to keep the tallest poses under the ceiling.
+    // The Matriarch stands 0.28 under her nest's lamps, too close to gain 15% of her height, so she
+    // rears right up to them instead.
+    const most = lowestHung(id, ROOM, CELL)
+    expect(calling.top).toBeGreaterThan(Math.min(resting.top * 1.15, most - 0.02))
     // Facing 0 looks down -z, so eyes that swing back and up move toward +z.
     expect(calling.left.z - resting.left.z).toBeGreaterThan(0.15)
   })
@@ -224,6 +249,85 @@ describe.each(MOVES)('%s', (move, type, make, from = 'chase') => {
     if (move === 'a fuse') expect(moving.size.x).toBeGreaterThan(resting.size.x * 1.3)
     if (move === 'sidestepping') expect(moving.box.min.y).toBeGreaterThan(0.5)
     else expect(moving.box.min.y).toBeCloseTo(0, 2)
+  })
+})
+
+/**
+ * The ask to keep the tallest poses under the ceiling: no creature's pose may rise into it or into
+ * anything hung from it, which the Matriarch, the Brute, the Slimebloat and the Spitter all did.
+ * Every drawn type is put through every move in each of its looks, its own moves or not, so a move
+ * added to MOVES is held here too. A move drawn by a clock is swept across it; the oozing, rocking
+ * and swaying ones by their age.
+ */
+const REACHES: [reach: string, make: (enemy: Enemy, f: number) => void, timed?: boolean][] = [
+  ['standing', (e) => (e.mind.state = 'idle')],
+  ['walking', (e) => (e.mind.state = 'chase')],
+  ['investigating', (e) => (e.mind.state = 'investigate')],
+  ['searching', (e) => (e.mind.state = 'search')],
+  ['in pain', (e) => (e.mind.state = 'pain')],
+  ['knocked back', (e) => (e.shoveTime = 0.1)],
+  [
+    'winding up',
+    (e, f) => Object.assign(e.mind, { state: 'attack', timer: e.def.attackWindup * (1 - f) }),
+    true,
+  ],
+  ['calling', (e, f) => (e.callTime = CALL_POSE_SECONDS * f), true],
+  [
+    'calling on the move',
+    (e, f) => {
+      e.mind.state = 'chase'
+      e.callTime = CALL_POSE_SECONDS * f
+    },
+    true,
+  ],
+  [
+    'calling while it roars',
+    (e, f) => Object.assign(e, { roarTime: ROAR_SECONDS / 2, callTime: CALL_POSE_SECONDS * f }),
+    true,
+  ],
+  [
+    'perched and calling',
+    (e, f) => Object.assign(e, { doing: 'perch', callTime: CALL_POSE_SECONDS * f }),
+    true,
+  ],
+  ...MOVES.map(([move, , make, from = 'chase']): (typeof REACHES)[number] => [
+    move,
+    (e) => {
+      e.mind.state = from
+      make(e)
+    },
+  ]),
+]
+const CLOCK = Array.from({ length: 9 }, (_, i) => i / 8)
+
+const DRAWN_LOOKS = Object.values(DRAWN).flatMap((def) =>
+  def.enrage
+    ? [[def.id, def, false] as const, [`${def.id} enraged`, def, true] as const]
+    : [[def.id, def, false] as const],
+)
+
+describe.each(DRAWN_LOOKS)('%s under the ceiling', (_, def, enraged) => {
+  const most = lowestHung(def.id, ROOM, CELL)
+
+  // A nest has no attack to wind up.
+  const reaches = REACHES.filter(([reach]) => reach !== 'winding up' || !def.rooted)
+
+  it.each(reaches)('stays under what hangs over it %s', (reach, make, timed) => {
+    const view = buildEnemyView(def)
+    let top = { y: -Infinity, at: '' }
+    for (const f of timed ? CLOCK : [1]) {
+      // The slowest sway, asleep, comes round in four and a half seconds.
+      for (let age = 0; age < 4.5; age += 1 / 16) {
+        const enemy = spawnEnemy(def.id, 3.5, 3.5)
+        if (enraged) enemy.mind.hp = (def.hp * def.enrage!.below) / 2
+        enemy.age = age
+        make(enemy, f)
+        poseEnemy(view, enemy, CELL, ROOM)
+        const y = drawnSpan(view.group).top
+        if (y > top.y) top = { y, at: `age ${age.toFixed(2)}, clock ${f}` }
+      }
+    }
+    expect(top.y, `${reach} at ${top.at}`).toBeLessThanOrEqual(most + 1e-9)
   })
 })
 

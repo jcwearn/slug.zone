@@ -173,6 +173,19 @@ a named amount from `poseChannels`, which `poseEnemy` turns into a roll or a
 reshape; add a new move there and to `MOVES` in `render.test.ts`. Eyes are outside the
 hook so they stay dark through a white flash.
 
+**No pose rises into what hangs from the ceiling.** A Brute rearing to call stood
+5.9 units tall in a room of 4, and the Matriarch's call 6.7. `fitUnder` in `render.ts`
+runs last in `poseEnemy` and in the death stage's pose: it measures the drawn body,
+eyes included, and presses the group down along the world's up so its top stays
+under `headroom`, which is `FITTING_DEPTH` below the ceiling, or `FLUSH_DEPTH` for a
+level's `boss`, who keeps to her nest where nothing hangs lower. The press eases into
+that limit over the last `EASE` (0.5, or less where a creature stands nearer the
+limit), so a rear slows under the ceiling instead of being cut flat, and nothing at
+its standing height is pressed. It is picture only: the hit cylinder is still
+`def.height`. `render.test.ts` puts every type, in each of its looks, through every
+move and `deaths.test.ts` through every death, against the hung geometry itself
+(`world/ceiling.fixture.ts`), so a move added to `MOVES` is held there too.
+
 **The Matriarch's two looks are both built up front** and `poseEnemy` shows one,
 by `activeDef`. Skins are `DataTexture`s painted from palette ramps in
 `enemies/skins.ts`, not canvases, so the models build in node.
@@ -853,12 +866,12 @@ light is over `LIT_MIN` or no lamp outside `SECRET_CLEAR` can lift one; the test
 holds under 2% over 40 floors a level. A ceiling lamp gives the level's `ceiling`
 strength from `world/mood.ts`, which is also where each level's lamp, bulb, fog and
 lantern colour live, all palette entries (`mood.test.ts`). Its caged fitting hangs
-no lower than `FITTING_DEPTH`, above every creature at rest. Over the Matriarch's
-nest (`nestCells`) a lamp is a flush panel instead, no lower than `FLUSH_DEPTH`:
-breathing where she stands she rises to 0.96 of the room, past the cage, and walking,
-winding up, roaring and rearing to call take her through the ceiling itself, so she
-meets a flush lamp only where she meets the ceiling. `decor.test.ts` measures her
-drawn body against everything hung over each lamp in her nest. `bakeLight`
+no lower than `FITTING_DEPTH`, and no creature's pose reaches it (`fitUnder`, under
+the creatures above). Over the Matriarch's nest (`nestCells`) a lamp is a flush panel
+instead, no lower than `FLUSH_DEPTH`: breathing where she stands she rises to 0.96 of
+the room, past where the cage would hang, so her poses are held under the flush panel
+instead. `decor.test.ts` measures her drawn body against everything hung over each
+lamp in her nest. `bakeLight`
 tries only the lamps that reach each cell: trying all of them at every texel is
 what made a floor load several times slower. Three things in `lighting.ts` reach
 more than the lamps: surfaces ease the light they receive towards a ceiling
@@ -1167,7 +1180,8 @@ its command lines. `src/game/playtest.ts` lets the live check read the running
 game through `window.slugPlaytest`, set health so a crate's trade is offered, and
 stop the world to hold a creature in one pose (`holdPose`) for a picture:
 `npm run playtest:live -- --level e1m5 --seed 7 --pose windup,roar` holds the
-Matriarch under the ceiling lamp nearest her post and photographs each pose.
+Matriarch under the ceiling lamp nearest her post and photographs each pose, and
+`--creature brute` holds the first Brute instead, on a level that has one.
 main.ts reaches it only behind `import.meta.env.DEV`, with
 `?playtest&level=e1m2&seed=7`, so keep it that way: the production build must not
 carry it.

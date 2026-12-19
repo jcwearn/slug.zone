@@ -9,6 +9,7 @@ import type { DeathLook, Killer } from './deathlook.ts'
 import { spawnEnemy } from './enemy.ts'
 import { damage, douse, ignite } from './fsm.ts'
 import { buildEnemyView } from './render.ts'
+import { lowestHung } from '../world/ceiling.fixture.ts'
 
 // The approved plan for better creature deaths. What it holds is picture: the
 // body never goes through the floor, the eyes go white on the tick of death,
@@ -61,6 +62,21 @@ function lowest(object: THREE.Object3D): number {
   return low
 }
 
+/** The highest world y of any vertex of anything drawn under `object`, eyes included. */
+function highest(object: THREE.Object3D): number {
+  object.updateMatrixWorld(true)
+  const at = new THREE.Vector3()
+  let high = -Infinity
+  object.traverse((part) => {
+    if (!(part instanceof THREE.Mesh) || !drawn(part)) return
+    const points = part.geometry.getAttribute('position')
+    for (let i = 0; i < points.count; i++) {
+      high = Math.max(high, at.fromBufferAttribute(points, i).applyMatrix4(part.matrixWorld).y)
+    }
+  })
+  return high
+}
+
 /** The lowest world y of any vertex of any drawn piece the stage owns, and what it was. */
 function lowestPiece(stage: DeathStage): { y: number; what: string } {
   const m = new THREE.Matrix4()
@@ -99,6 +115,19 @@ describe.each(Object.keys(DRAWN))('%s dying', (id) => {
       expect(lowest(view.group), `${id} ${by} at ${t.toFixed(2)}s`).toBeGreaterThanOrEqual(-1e-6)
       const piece = lowestPiece(stage)
       expect(piece.y, `${id} ${by} ${piece.what} at ${t.toFixed(2)}s`).toBeGreaterThanOrEqual(-1e-6)
+    })
+  })
+
+  // The ask to keep the tallest poses under the ceiling: the Brute keeling over reared to 5.4 in a
+  // room 4 tall, and the Matriarch's burst swelled her past it.
+  it.each(kills)('stays under what hangs over it as it %s', (_look, by, brined) => {
+    const stage = new DeathStage()
+    const { view } = dies(id, by, brined, stage)
+    const most = lowestHung(id, level.wallHeight, level.cellSize)
+    run(stage, 6, (t) => {
+      expect(highest(view.group), `${id} ${by} at ${t.toFixed(2)}s`).toBeLessThanOrEqual(
+        most + 1e-9,
+      )
     })
   })
 })
