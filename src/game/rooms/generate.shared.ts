@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { reachableFromStart, unreachableWalkableCells, parseLevel } from '../world/level.ts'
+import { PLAYER_RADIUS } from '../engine/collision.ts'
+import { cellAt, reachableFromStart, unreachableWalkableCells, parseLevel } from '../world/level.ts'
 import { LEVELS } from '../world/levels/index.ts'
 import { ENEMIES } from '../enemies/definitions.ts'
 import { GUARD_REACH } from './cards.ts'
@@ -144,6 +145,31 @@ export function describeGenerated(index: number): void {
           if (room.reward) expect(paid.has(room.reward), `seed ${seed} room ${room.id}`).toBe(true)
         }
       }
+    })
+
+    it('leaves the player a way round every crate, with no doorway or exit beside one', () => {
+      // A crate stops the player, so it must never stand in the way. Every cell round one is open
+      // floor that is neither a doorway nor the exit, and the crate keeps a player's middle less than
+      // a cell from its own, so the middles of those eight cells are a way round it from any side.
+      const blocked: string[] = []
+      for (const { seed, source } of floors) {
+        const level = parseLevel(source)
+        for (const crate of level.crates) {
+          const cx = Math.floor(crate.x)
+          const cz = Math.floor(crate.z)
+          if (crate.radius + PLAYER_RADIUS >= 1)
+            blocked.push(`seed ${seed} crate at ${cx},${cz} too wide`)
+          for (let a = -1; a <= 1; a++)
+            for (let b = -1; b <= 1; b++) {
+              const cell = cellAt(level, cx + a, cz + b)
+              if ((a || b) && !(cell?.floor && !cell.door && !cell.exit))
+                blocked.push(
+                  `seed ${seed} crate at ${cx},${cz}: ${cx + a},${cz + b} is not open floor`,
+                )
+            }
+        }
+      }
+      expect(blocked.slice(0, 5)).toEqual([])
     })
 
     it('puts the weapon chest and the clutch on the way, and keeps the start quiet', () => {

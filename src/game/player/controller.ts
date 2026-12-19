@@ -1,6 +1,5 @@
 import {
   moveWithCollision,
-  NO_CRATES,
   PLAYER_RADIUS,
   slideAlongDiscs,
   type Disc,
@@ -86,10 +85,15 @@ export function updatePlayer(
   const dz = delta.z * speed * dt
 
   const before = { x: player.x, z: player.z }
-  const after = moveWithCollision(level, player.x, player.z, dx, dz, PLAYER_RADIUS, NO_CRATES)
+  const after = moveWithCollision(level, player.x, player.z, dx, dz, PLAYER_RADIUS)
   // Walls first, then creatures. Doing it the other way lets a slug press you
   // into a wall and then the wall pass resolves you back out through the slug.
-  const clear = slideAlongDiscs(before.x, before.z, after.x, after.z, PLAYER_RADIUS, blockers)
+  // The crates go in with the creatures: the slide off a creature takes one
+  // axis of the step, and on a crate's round edge that can end inside it.
+  const clear = slideAlongDiscs(before.x, before.z, after.x, after.z, PLAYER_RADIUS, [
+    ...blockers,
+    ...level.crates,
+  ])
   player.x = clear.x
   player.z = clear.z
 
@@ -116,7 +120,6 @@ function thrown(player: PlayerState, level: Level, dt: number): void {
     push.x * share,
     push.z * share,
     PLAYER_RADIUS,
-    NO_CRATES,
   )
   player.x = moved.x
   player.z = moved.z

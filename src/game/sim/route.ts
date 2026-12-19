@@ -1,3 +1,4 @@
+import { crateCells } from '../enemies/paths.ts'
 import { cellAt, type Level } from '../world/level.ts'
 
 /**
@@ -25,12 +26,17 @@ const NEIGHBOURS = [
   [0, -1],
 ] as const
 
-/** Shortest cell path to the nearest cell satisfying `isGoal`, or null. */
+/**
+ * Shortest cell path to the nearest cell satisfying `isGoal`, or null. A crate's cell is passed
+ * round, since a body stops at the crate, and is entered only as the goal: a path to a crate ends
+ * at it, and the walk there ends at its edge.
+ */
 export function route(
   level: Level,
   from: number,
   isGoal: (index: number) => boolean,
 ): number[] | null {
+  const crates = crateCells(level)
   const previous = new Map<number, number>([[from, -1]])
   const queue = [from]
   for (let head = 0; head < queue.length; head++) {
@@ -48,6 +54,7 @@ export function route(
       if (nx < 0 || nz < 0 || nx >= level.width || nz >= level.height) continue
       const next = nz * level.width + nx
       if (previous.has(next) || !passable(level, next)) continue
+      if (crates[next] && !isGoal(next)) continue
       previous.set(next, index)
       queue.push(next)
     }

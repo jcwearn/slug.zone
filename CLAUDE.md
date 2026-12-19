@@ -65,21 +65,28 @@ the dead, or you shove corpses along the floor.
 **Enemies use the same swept collision as the player.** Giving them a simpler
 mover is the usual way they end up embedded in geometry.
 
-**A crate stops creatures and not the player.** `level.crates` is a disc of
+**A crate stops every body, and nothing that flies.** `level.crates` is a disc of
 `CRATE_SPAN` round each of the plan's crates (`world/crates.ts`), sized to the
 corner of its lamp cage and its lid opened either way; `world/crates.test.ts`
 measures it against the drawing in `rooms/views.ts`, so a bigger crate fails
 there first. `moveWithCollision` and `circleFits` count crates unless handed
 `NO_CRATES`, so every mover, habit and fit check a creature has keeps out of
-them; the player passes `NO_CRATES` (`controller.ts`, the walk and a throw), and
-shots, globs and blocks never ask. A body that ends a step inside a crate is set
-on its rim and reports the hit as a wall does, so it slides round, a charge into
-one dazes and a body thrown into one is slammed. The maps close each crate's
-cell (`crateCells`), `clearWalk` refuses a straight line a crate is in the way
-of, and `passCrates` turns a heading about to meet one to its edge on the aim's
+them, and so do the player's walk and a throw (`controller.ts`); shots, globs
+and blocks never ask. A body that ends a step inside a crate is set on its rim
+and reports the hit as a wall does, so it slides round, a charge into one dazes
+and a body thrown into one is slammed. The player's slide off a creature takes
+the crates in with the creatures, because it keeps one axis of the step and on
+a round edge that can end inside. The maps close each crate's cell
+(`crateCells`), `clearWalk` refuses a straight line a crate is in the way of,
+and `passCrates` turns a heading about to meet one to its edge on the aim's
 side; without that last a creature whose target is beside a crate stops dead
-against it. The generator keeps the eight cells round a crate open, which leaves
-anything up to a Slimebloat room to pass between it and a wall; the Matriarch's
+against it. The scripted players' `route` passes round a crate's cell too and
+enters it only as the goal, and their walk counts the crate's edge as arriving:
+without both, half their runs stalled against one. The generator keeps the
+eight cells round a crate open floor with no doorway or exit among them, which
+leaves anything up to a Slimebloat room to pass between it and a wall, and a
+crate is opened from wherever walking at it stops, well inside `CRATE_REACH`;
+`generate.shared.ts` and `player/crates.test.ts` hold both. The Matriarch's
 nest has no crate.
 
 **`public/faces.png` cannot be regenerated from source.** It is the HUD portrait
