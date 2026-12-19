@@ -896,8 +896,9 @@ past a drum leaves the drum whole.
 The explore player pops a drum with the Salt Shaker when two or more creatures stand within its
 reach (`popDrum` in `sim/players.ts`); the route bot never goes looking for one. Drums barely
 move the bands: over seeds 1 to 200 explore finishes 59.0 in 100 either way and the bot 31.0
-against 30.5, because explore meets two creatures in reach of a drum rarely (about 25 of 1500
-drums split in 60 seeds). No dose, reach or budget was tuned. `npm run playtest:live -- --level
+against 30.5, because explore rarely sees two creatures in reach of a drum: over seeds 1 to 60
+`popDrum` fired once and split none, and the 25 of about 1500 drums explore did split were
+caught by fights. No dose, reach or budget was tuned. `npm run playtest:live -- --level
 e1m3 --seed 7 --drum` shoots one beside two creatures in the real game and fails unless it
 splits, brines both, lays a puddle and costs the player nothing.
 

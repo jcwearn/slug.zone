@@ -30,6 +30,7 @@ import { createRun } from '../run.ts'
 import { levelFor } from '../world/episode.ts'
 import e1m1 from '../world/levels/e1m1.ts'
 import { advance, buildSim, shoot } from '../sim/world.ts'
+import { createTester } from '../sim/players.ts'
 import { updateCreatures } from '../enemies/creatures.ts'
 import { BRINE } from '../enemies/fsm.ts'
 
@@ -324,6 +325,24 @@ describe('a drum is hit by', () => {
     burst({ level: hall, enemies: [], puddles: world.puddles }, world.drums.items[0])
     expect(world.drums.candidates()).toEqual([])
     expect(shotDrum(world.drums, eye, down, 80)).toBeNull()
+  })
+})
+
+describe('the scripted players and a drum', () => {
+  /** One tick of `name` five cells from a drum with two grubs beside it. */
+  function firstTick(name: 'explore' | 'bot') {
+    const world = buildSim(hall, mulberry32(3), [grubAt(4.3, 8.5), grubAt(6.7, 8.5)])
+    world.drums.items.push(drumAt(5.5, 8.5))
+    world.player.x = 5.5
+    world.player.z = 13.5
+    const held = createTester(name).step(world)
+    advance(world, held!)
+    return world.drums.items[0].split
+  }
+
+  it('has the explore player pop it for two creatures in reach, and the bot leave it', () => {
+    expect(firstTick('explore')).toBe(true)
+    expect(firstTick('bot')).toBe(false)
   })
 })
 
