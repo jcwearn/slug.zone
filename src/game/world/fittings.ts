@@ -14,7 +14,8 @@ import type { Lamp } from './lightgrid.ts'
 /**
  * How far below the ceiling anything hung from it may reach, in world units. The tallest creature,
  * the Matriarch, STANDS 0.92 of a room's height, so the lowest point of a fitting is 0.08 of it
- * above her head and far above the player's eye.
+ * above her head and far above the player's eye. Every other creature's poses are pressed under
+ * it (`headroom` in `enemies/render.ts`).
  */
 export const FITTING_DEPTH = 0.3
 

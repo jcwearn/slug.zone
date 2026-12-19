@@ -1,6 +1,9 @@
 import * as THREE from 'three'
 import { RAMPS } from '../data/palette.ts'
+import { FLUSH_DEPTH } from '../world/decor.ts'
+import { FITTING_DEPTH } from '../world/fittings.ts'
 import { lightMaterial } from '../world/lighting.ts'
+import { LOOKS } from '../world/levels/looks.ts'
 import { BESTIARY, type Anatomy, type Creature } from './bestiary.ts'
 import { CALL_POSE_SECONDS, LAY_SECONDS, HOP_SECONDS, type Enemy } from './enemy.ts'
 import { activeDef, isAlive } from './fsm.ts'
@@ -463,6 +466,82 @@ function lowestPoint(view: EnemyView): number {
   return lowest
 }
 
+/**
+ * How far under the most a creature may reach its pose begins to be pressed down, in world units.
+ * Inside this band a rise is eased towards that limit and never gets there, so a tall creature
+ * rearing slows against the ceiling instead of being cut flat by it.
+ */
+const EASE = 0.5
+
+/** Each level's boss: she keeps to her nest, too wide for its doorways, and nothing is caged there. */
+const NESTED = new Set(LOOKS.flatMap((look) => look.boss ?? []))
+
+/**
+ * The most a creature's drawn body may reach in a room `room` tall, in world units: under the
+ * lowest thing that can hang over it. A caged lamp, a beam and a lintel hang `FITTING_DEPTH` down;
+ * over a boss's nest a lamp is set flush and nothing else hangs (`decor.ts`).
+ */
+export function headroom(def: EnemyDef, room: number): number {
+  return room - (NESTED.has(def.id) ? FLUSH_DEPTH : FITTING_DEPTH)
+}
+
+/**
+ * How high the drawn body reaches as posed, eyes included, in the group's own units, where the
+ * body stands one high. Only a part whose box can reach above `from` is measured vertex by vertex,
+ * which spares every creature that is nowhere near the ceiling; when none can, the answer is no
+ * higher than `from`.
+ */
+function highestPoint(view: EnemyView, from: number): number {
+  view.body.updateMatrix()
+  const m = view.body.matrix.elements
+  let highest = -Infinity
+  for (const look of view.body.children) {
+    if (!look.visible) continue
+    for (const part of look.children) {
+      if (!(part instanceof THREE.Mesh) || !part.visible) continue
+      if (part.name === '') {
+        // An eye is a sphere: it reaches its radius, times how far the body stretches it, above its middle.
+        const p = part.position
+        const stretch = Math.hypot(m[1], m[5], m[9]) * part.scale.x
+        highest = Math.max(highest, m[1] * p.x + m[5] * p.y + m[9] * p.z + m[13] + stretch)
+        continue
+      }
+      const geometry = part.geometry
+      if (!geometry.boundingBox) geometry.computeBoundingBox()
+      const { min, max } = geometry.boundingBox!
+      const bound =
+        m[13] +
+        Math.max(m[1] * min.x, m[1] * max.x) +
+        Math.max(m[5] * min.y, m[5] * max.y) +
+        Math.max(m[9] * min.z, m[9] * max.z)
+      if (bound <= Math.max(highest, from)) continue
+      const points = geometry.getAttribute('position')
+      for (let i = 0; i < points.count; i++) {
+        const y = m[1] * points.getX(i) + m[5] * points.getY(i) + m[9] * points.getZ(i) + m[13]
+        highest = Math.max(highest, y)
+      }
+    }
+  }
+  return highest
+}
+
+/**
+ * Press a posed body down so that it stays under `limit`, in world units. It is the group that is
+ * pressed, along the world's up and after the body has turned and been seated, so the foot stays
+ * on the floor and a reared body is flattened rather than tipped further back. A creature stands
+ * as high as the group's scale, and a pose no taller than that is never pressed.
+ */
+export function fitUnder(view: EnemyView, limit: number): void {
+  const size = view.group.scale.x
+  view.group.scale.y = size
+  const band = Math.max(0, Math.min(EASE, limit - size))
+  const knee = limit - band
+  const top = highestPoint(view, knee / size) * size
+  if (top <= knee) return
+  const reach = band > 0 ? knee + band * Math.tanh((top - knee) / band) : limit
+  view.group.scale.y = (size * reach) / top
+}
+
 export function poseEnemy(
   view: EnemyView,
   enemy: Enemy,
@@ -494,6 +573,7 @@ export function poseEnemy(
   turn(view, enemy, pose)
   // Whatever else it is doing, a sidestep leaves the floor.
   view.body.position.y += pose.slip * SLIP
+  fitUnder(view, headroom(enemy.def, roomHeight))
 }
 
 /** Roll, swing and reshape a living body for what it is doing. */

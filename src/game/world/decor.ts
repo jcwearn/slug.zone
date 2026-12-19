@@ -104,10 +104,9 @@ export function placeDecor(level: Level, lamps: readonly Lamp[]): Decor {
 
 /**
  * How far below the ceiling a lamp in the Matriarch's nest comes. Breathing where she stands she
- * rises to 0.96 of the room, past the cage, and walking, winding up, roaring and rearing to call
- * take her through the ceiling itself. So over her ground a lamp is a panel against the ceiling:
- * she meets one only where she already passes the ceiling, and it is hidden where she is, as the
- * ceiling is. The ceiling beams and lintels of `fittings.ts` stay out of her room for the same reason.
+ * rises to 0.96 of the room, past the cage, so over her ground a lamp is a panel against the
+ * ceiling, and her taller poses are pressed under it (`headroom` in `enemies/render.ts`). The
+ * ceiling beams and lintels of `fittings.ts` stay out of her room for the same reason.
  */
 export const FLUSH_DEPTH = 0.04
 
