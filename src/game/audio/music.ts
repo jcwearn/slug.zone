@@ -43,16 +43,20 @@ let generation = 0
 let volume = DEFAULT_MUSIC_VOLUME
 /** The game is paused: the music sits at a quarter of its level and comes back on resume. */
 let ducked = false
+/** The page framing the game has hidden it. Apart from `enabled`, so the player's own mute outlasts it. */
+let hushed = false
 let fight = createFight()
 /** Whether the song asked for follows the fight, or plays whole. */
 let layered = false
+
+const level = (): number => (hushed ? 0 : musicGain(volume, ducked))
 
 /** Build the instruments, once. */
 function build(): Band | null {
   if (band) return band
   if (broken) return null
 
-  band = createBand(musicGain(volume, ducked))
+  band = createBand(level())
   // The notes play dry until the reverb exists, so nothing waits on it.
   void band.ready.catch(fail)
   return band
@@ -229,14 +233,20 @@ export function toggleMusic(): boolean {
  */
 export function setMusicVolume(value: number): void {
   volume = Math.max(0, Math.min(1, value))
-  band?.setLevel(musicGain(volume, ducked))
+  band?.setLevel(level())
 }
 
 /** Pause or resume the quieter level. Safe before the music exists. */
 export function duckMusic(paused: boolean): void {
   if (paused === ducked) return
   ducked = paused
-  band?.setLevel(musicGain(volume, ducked))
+  band?.setLevel(level())
+}
+
+/** Silence the music without stopping it, or bring it back. Safe before the music exists. */
+export function hushMusic(hidden: boolean): void {
+  hushed = hidden
+  band?.setLevel(level())
 }
 
 /** The gain the mixer is actually at, or null while the synths do not exist. */

@@ -187,6 +187,7 @@ import {
   playTallyTick,
   playTell,
   unlockAudio,
+  hushEffects,
   setSfxVolume,
   playCord,
   playPerk,
@@ -195,6 +196,7 @@ import {
 import {
   calmMusic,
   duckMusic,
+  hushMusic,
   isMusicOn,
   musicLevelNow,
   musicVolume,
@@ -207,6 +209,7 @@ import {
 import { trackFor } from './audio/cue.ts'
 import { threatNear } from './audio/fight.ts'
 import { exposePlaytest, playtestRequest } from './playtest.ts'
+import { hiddenByHost } from './host.ts'
 import { DeathSounds } from './audio/deathsounds.ts'
 import { nearest, place, type Placement } from './audio/placement.ts'
 import { DeathStage } from './enemies/deaths.ts'
@@ -1512,6 +1515,12 @@ document.addEventListener('pointerlockchange', () => {
   // The loop stops in a hidden tab while the music plays on, so the duck
   // cannot wait for it.
   duckMusic(started && !document.pointerLockElement && !health.dead && !won)
+})
+window.addEventListener('message', (event) => {
+  const hidden = hiddenByHost(event, window.parent)
+  if (hidden === null) return
+  hushMusic(hidden)
+  hushEffects(hidden)
 })
 
 new Loop({
