@@ -1267,8 +1267,9 @@ level's music and reports the threat each tick.
 computing a gain nothing is feeding, so a fade would stall through a break with
 no notes and leak or swallow the chords when they came back.
 
-`audio/chip.ts` is the four voices and `audio/music.ts` the player; neither is
-tested. `chip.ts` runs the same in an offline context, which is how to render a
+`audio/chip.ts` is the four voices and `audio/music.ts` the player. `chip.ts` is
+not tested, and `music.ts` only for its level while hidden, ducked or muted.
+`chip.ts` runs the same in an offline context, which is how to render a
 song and measure it: the default volume is meant to sit near -25 LUFS
 integrated, under the sound effects. Tone keeps its **own** AudioContext and
 starts through `Tone.start()` -- handing it the one `sfx.ts` made, via
