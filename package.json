@@ -30,7 +30,7 @@
     "playwright-core": "1.66.0",
     "prettier": "3.9.6",
     "typescript": "7.0.2",
-    "vite": "8.2.2",
+    "vite": "8.2.6",
     "vitest": "4.1.11"
   }
 }
