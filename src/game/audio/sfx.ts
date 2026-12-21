@@ -17,6 +17,8 @@ let master: GainNode | null = null
 let noiseBuffer: AudioBuffer | null = null
 /** Set before the first click, when the master does not exist yet. */
 let masterGain = EFFECTS_MAX_GAIN * DEFAULT_EFFECTS_VOLUME
+/** The page framing the game has hidden it, so the master is held at nothing. */
+let hushed = false
 
 export function unlockAudio(): void {
   if (ctx) {
@@ -31,7 +33,7 @@ export function unlockAudio(): void {
 
   ctx = new Ctor()
   master = ctx.createGain()
-  master.gain.value = masterGain
+  master.gain.value = hushed ? 0 : masterGain
   master.connect(ctx.destination)
 
   // One second of white noise, reused by every noise-based effect. Generating
@@ -44,7 +46,13 @@ export function unlockAudio(): void {
 /** 0..1 of the gain the effects have always had. */
 export function setSfxVolume(value: number): void {
   masterGain = Math.max(0, Math.min(1, value)) * EFFECTS_MAX_GAIN
-  if (master) master.gain.value = masterGain
+  if (master) master.gain.value = hushed ? 0 : masterGain
+}
+
+/** Silence every effect, held or yet to start, or bring them back. */
+export function hushEffects(hidden: boolean): void {
+  hushed = hidden
+  if (master) master.gain.value = hushed ? 0 : masterGain
 }
 
 /** Where a sound is scheduled: a context, the node it ends in and the time it starts. */
