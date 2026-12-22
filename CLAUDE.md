@@ -1295,3 +1295,12 @@ not evidence until you have watched it fail.
 Every gameplay random draw goes through the seeded `mulberry32`, not
 `Math.random`. That is what makes spread patterns, pain chance and enemy
 hesitation assertable rather than merely sampled — pass the rng in.
+
+**CI starts the slow files first from a table.** In CI, `vitest.config.ts` runs
+one worker per processor and hands the order to `vitest.sequencer.ts`, which
+reads `vitest.durations.ts`: the seconds each long simulation file took in a
+local four-worker run. The difficulty bands, `playthrough.test.ts` and the
+`rooms/` and `world/` files that play whole floors do their work while the file
+loads, so vitest's own timings record them as milliseconds and CI, which keeps
+no cache, would start them last. A new long simulation file goes in that table
+with its seconds, and a file renamed there has its key renamed too.
