@@ -28,6 +28,9 @@ jobs:
     # it, and CI tracking a different commit than deploy would be worse.
     uses: jcwearn/workflows/.github/workflows/node-ci.yaml@c9e49bd4c2226fa829a0179277df707b4585ce9e # v1
     with:
-      # The shared workflow stops a job at 10 minutes. The suite includes long seeded
-      # simulations of whole generated floors, which take most of that on their own.
-      timeout-minutes: 20
+      # The shared workflow stops a job at 10 minutes, and this suite runs long seeded
+      # simulations of whole generated floors. How long they take depends on the runner
+      # more than on the change: the same tests have taken 11 minutes on one runner and
+      # 20 on another, and a limit of 20 stopped runs in which no test had failed. 45
+      # leaves the slowest run seen room to double before a passing suite is cut off.
+      timeout-minutes: 45
