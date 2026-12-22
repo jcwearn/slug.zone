@@ -1,0 +1,53 @@
+name: Test half 2
+
+# Runs the second half of the test suite beside the shared check, which runs the
+# first half (ci.yml sets TEST_HALF=1). vitest.halves.ts says how the files are
+# split, so the two halves together are every test file.
+#
+# Not a call to the shared Node CI workflow: that workflow's concurrency group is
+# per calling workflow and ref, so two calls in one matrix would share a group
+# and queue behind each other. This job has its own, and it runs only the test
+# step; format, lint, typecheck and build stay in the shared check.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-half-two-${{ github.ref }}
+  # Same policy as the shared check: superseded pull request runs are noise,
+  # and every commit on main is tested because nothing else is watching it.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  test:
+    name: Test half 2
+    runs-on: ubuntu-latest
+    # Matches ci.yml's limit. A slow runner has taken 20 minutes for the whole
+    # suite, and this half is about half of it.
+    timeout-minutes: 45
+
+    steps:
+      # The same pinned revisions node-ci uses, so both jobs run one checkout
+      # and one Node setup.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version-file: '.node-version'
+          cache: 'npm'
+
+      - name: Install
+        run: npm ci
+
+      - name: Test
+        run: npm test
+        env:
+          TEST_HALF: '2'
