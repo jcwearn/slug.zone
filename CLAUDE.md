@@ -10,7 +10,10 @@ where the work is up to; this file covers what is easy to get wrong.
 npm run format:check && npm run lint && npm run typecheck && npm test && npm run build
 ```
 
-That is exactly what CI runs, in that order. `npm ci`, not `npm install`.
+CI runs the same commands in the same order, with the test step split across two
+runners: the shared check runs half 1 (`TEST_HALF=1`, set in `ci.yml`) and
+`.github/workflows/test-half-two.yml` runs half 2 (`TEST_HALF=2`). Unset, `npm test`
+runs every file, so locally it is the whole suite. `npm ci`, not `npm install`.
 
 ## Two sites, and only one of them is this repo
 
@@ -1304,3 +1307,5 @@ local four-worker run. The difficulty bands, `playthrough.test.ts` and the
 loads, so vitest's own timings record them as milliseconds and CI, which keeps
 no cache, would start them last. A new long simulation file goes in that table
 with its seconds, and a file renamed there has its key renamed too.
+The same table sizes the two halves (`vitest.halves.ts`), so a new entry also moves
+which runner it lands on.

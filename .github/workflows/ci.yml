@@ -28,6 +28,9 @@ jobs:
     # it, and CI tracking a different commit than deploy would be worse.
     uses: jcwearn/workflows/.github/workflows/node-ci.yaml@c9e49bd4c2226fa829a0179277df707b4585ce9e # v1
     with:
+      # Runs half 1 of the test suite. test-half-two.yml runs half 2 on its own
+      # runner at the same time; vitest.halves.ts says how the files are split.
+      extra-env: TEST_HALF=1
       # The shared workflow stops a job at 10 minutes, and this suite runs long seeded
       # simulations of whole generated floors. How long they take depends on the runner
       # more than on the change: the same tests have taken 11 minutes on one runner and

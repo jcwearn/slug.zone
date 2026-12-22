@@ -1,5 +1,6 @@
 // Seconds each long test file took in a local run on four workers (SLZ-145),
-// read by vitest.sequencer.ts to start them first in CI.
+// read by vitest.sequencer.ts to start them first in CI and by vitest.halves.ts
+// to split the files between the two CI runners.
 //
 // Why a table: these files run their simulations while the file loads, so vitest
 // records them as taking 2 to 4 ms, and CI keeps no timing cache to learn better.
