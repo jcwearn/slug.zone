@@ -115,7 +115,7 @@ export function parseLevel(src: LevelSource): Level {
         hall: undefined,
         leafShut: undefined,
         gateShut: undefined,
-        // A field added to Cell must be named here, or it would be dropped where the spread kept it.
+        // Names every Cell field itself, so a field added to Cell has to be added here.
       } satisfies Record<keyof Cell, unknown>
       cells.push(cell)
     }
