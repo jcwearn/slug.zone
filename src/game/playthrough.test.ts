@@ -165,6 +165,7 @@ const SEEDS = 16
  * start: seconds plus health lost, averaged over seeds. Lower is the better answer. The player is
  * given health to spare so that a losing matchup still has a number.
  */
+const scored = new Map<string, number>()
 function score(
   weapon: string,
   creature: string,
@@ -172,11 +173,16 @@ function score(
   count = 1,
   perks: string[] = [],
 ): number {
+  // The same duel on the same seeds always ends the same way, so a matchup is fought once.
+  const key = `${weapon}|${creature}|${start}|${count}|${perks.join('+')}`
+  const known = scored.get(key)
+  if (known !== undefined) return known
   let total = 0
   for (let seed = 1; seed <= SEEDS; seed++) {
     const fight = duel(weapon, creature, start, { seed, hp: 10_000, count, perks })
     total += fight.killed ? fight.seconds + fight.damageTaken : Infinity
   }
+  scored.set(key, total / SEEDS)
   return total / SEEDS
 }
 
@@ -408,17 +414,25 @@ describe('the Salt Lick against the Matriarch', () => {
     (opener: string): Pick =>
     (arsenal, distance) =>
       distance <= WEAPONS[opener].range && hasAmmoFor(arsenal, WEAPONS[opener]) ? opener : 'grinder'
+  const fought = new Map<string, ReturnType<typeof duel>>()
   const fightOpenedWith = (
     opener: string,
     start: number,
     options: { seed?: number; hp?: number },
-  ) =>
-    duel('grinder', 'matriarch', start, {
-      ...options,
-      carried,
-      behind: true,
-      pick: openingWith(opener),
-    })
+  ) => {
+    const key = `${opener}|${start}|${options.seed}|${options.hp}`
+    let fight = fought.get(key)
+    if (!fight) {
+      fight = duel('grinder', 'matriarch', start, {
+        ...options,
+        carried,
+        behind: true,
+        pick: openingWith(opener),
+      })
+      fought.set(key, fight)
+    }
+    return fight
+  }
   const cost = (opener: string, start: number) => {
     let total = 0
     for (let seed = 1; seed <= SEEDS; seed++) {

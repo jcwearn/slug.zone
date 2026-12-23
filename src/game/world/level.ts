@@ -101,7 +101,23 @@ export function parseLevel(src: LevelSource): Level {
       // door cell in the level the same object, so anything that ever writes
       // to one writes to all of them -- and to the legend the level module
       // exports, which outlives the parse.
-      cells.push({ ...spec, door: spec.door ? { ...spec.door } : undefined, x, z })
+      // Every cell has the same fields in the same order, runtime state included, so the
+      // collision and sight code that reads them sees one object shape rather than eight.
+      const cell = {
+        wall: spec.wall,
+        floor: spec.floor,
+        door: spec.door ? { ...spec.door } : undefined,
+        exit: spec.exit,
+        void: spec.void,
+        x,
+        z,
+        open: undefined,
+        hall: undefined,
+        leafShut: undefined,
+        gateShut: undefined,
+        // Names every Cell field itself, so a field added to Cell has to be added here.
+      } satisfies Record<keyof Cell, unknown>
+      cells.push(cell)
     }
   }
 

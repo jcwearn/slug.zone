@@ -37,13 +37,15 @@ export function route(
   isGoal: (index: number) => boolean,
 ): number[] | null {
   const crates = crateCells(level)
-  const previous = new Map<number, number>([[from, -1]])
+  /** The cell each was reached from, -1 for the start and -2 for not reached. */
+  const previous = new Int32Array(level.width * level.height).fill(-2)
+  previous[from] = -1
   const queue = [from]
   for (let head = 0; head < queue.length; head++) {
     const index = queue[head]
     if (isGoal(index) && index !== from) {
       const path: number[] = []
-      for (let at = index; at !== -1; at = previous.get(at)!) path.push(at)
+      for (let at = index; at !== -1; at = previous[at]) path.push(at)
       return path.reverse()
     }
     const x = index % level.width
@@ -53,9 +55,9 @@ export function route(
       const nz = z + dz
       if (nx < 0 || nz < 0 || nx >= level.width || nz >= level.height) continue
       const next = nz * level.width + nx
-      if (previous.has(next) || !passable(level, next)) continue
+      if (previous[next] !== -2 || !passable(level, next)) continue
       if (crates[next] && !isGoal(next)) continue
-      previous.set(next, index)
+      previous[next] = index
       queue.push(next)
     }
   }

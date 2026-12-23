@@ -1,6 +1,6 @@
 import { hasLineOfSight, PLAYER_RADIUS } from '../engine/collision.ts'
 import type { Action } from '../engine/input.ts'
-import { cellAt, type Level } from '../world/level.ts'
+import { cellAt, isSolid, type Level } from '../world/level.ts'
 import { EYE_HEIGHT } from '../player/controller.ts'
 import { definition, hasAmmoFor, selectWeapon, weaponOf } from '../weapons/arsenal.ts'
 import { WEAPONS } from '../weapons/definitions.ts'
@@ -65,8 +65,8 @@ function inSight(world: SimWorld): Enemy[] {
   const { player, level } = world
   const distance = (e: Enemy) => Math.hypot(e.x - player.x, e.z - player.z)
   return targetable(world.enemies)
-    .filter((e) => hasLineOfSight(level, player.x, player.z, e.x, e.z))
     .filter((e) => distance(e) < ENGAGE_RANGE)
+    .filter((e) => hasLineOfSight(level, player.x, player.z, e.x, e.z))
     .sort((a, b) => distance(a) - distance(b))
 }
 
@@ -449,11 +449,19 @@ function explore(): Tester {
 
   function look(world: SimWorld): void {
     const { level, player } = world
-    for (let z = 0; z < level.height; z++) {
-      for (let x = 0; x < level.width; x++) {
+    // Only the square round the circle it looks over, in the same order.
+    const z0 = Math.max(0, Math.floor(player.z - LOOK_RANGE - 1))
+    const z1 = Math.min(level.height - 1, Math.ceil(player.z + LOOK_RANGE + 1))
+    const x0 = Math.max(0, Math.floor(player.x - LOOK_RANGE - 1))
+    const x1 = Math.min(level.width - 1, Math.ceil(player.x + LOOK_RANGE + 1))
+    for (let z = z0; z <= z1; z++) {
+      for (let x = x0; x <= x1; x++) {
         const i = z * level.width + x
         if (seen.has(i)) continue
-        if (Math.hypot(x + 0.5 - player.x, z + 0.5 - player.z) > LOOK_RANGE) continue
+        const away = Math.hypot(x + 0.5 - player.x, z + 0.5 - player.z)
+        if (away > LOOK_RANGE) continue
+        // A ray at the middle of a solid cell stops in it, so it is never seen while solid.
+        if (away > 0 && !level.cells[i].hall && isSolid(level, x, z)) continue
         if (hasLineOfSight(level, player.x, player.z, x + 0.5, z + 0.5)) seen.add(i)
       }
     }

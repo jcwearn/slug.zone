@@ -210,9 +210,9 @@ function die(mind: EnemyMind, def: EnemyDef, amount: number): void {
 /** Can it currently see the player: line of sight, in range, within its cone. */
 export function canSee(def: EnemyDef, perception: Perception, senses = ALERT): boolean {
   return (
-    perception.hasLineOfSight &&
     perception.distance <= def.sightRange * senses.range &&
-    perception.angleToPlayer <= def.sightCone * senses.cone
+    perception.angleToPlayer <= def.sightCone * senses.cone &&
+    perception.hasLineOfSight
   )
 }
 
@@ -525,7 +525,7 @@ function act(
   const sees =
     canSee(def, perception, sensesOf(mind, def)) &&
     (mind.state !== 'search' || perception.angleToPlayer <= SEARCH_CONE)
-  const tracks = perception.hasLineOfSight && perception.distance <= def.sightRange
+  const tracks = perception.distance <= def.sightRange && perception.hasLineOfSight
   // A stagger does not make it lose a player it had, or recovering from every
   // hit would count as spotting them again.
   const fighting =
