@@ -308,7 +308,7 @@ const COMMITTED = new Set(['attack', 'paw', 'charge'])
 const RETURNS = new Set(['chase', 'investigate', 'return'])
 /**
  * What a creature knows of the player this tick. The line of sight is worked
- * out on first read, because the machine asks for it only once range and cone allow.
+ * out on first read, because the machine asks for it only once the player is within range.
  */
 class Sight implements Perception {
   #seen: boolean | undefined = undefined

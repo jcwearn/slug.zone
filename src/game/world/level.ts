@@ -103,7 +103,7 @@ export function parseLevel(src: LevelSource): Level {
       // exports, which outlives the parse.
       // Every cell has the same fields in the same order, runtime state included, so the
       // collision and sight code that reads them sees one object shape rather than eight.
-      cells.push({
+      const cell = {
         wall: spec.wall,
         floor: spec.floor,
         door: spec.door ? { ...spec.door } : undefined,
@@ -115,7 +115,9 @@ export function parseLevel(src: LevelSource): Level {
         hall: undefined,
         leafShut: undefined,
         gateShut: undefined,
-      })
+        // A field added to Cell must be named here, or it would be dropped where the spread kept it.
+      } satisfies Record<keyof Cell, unknown>
+      cells.push(cell)
     }
   }
 

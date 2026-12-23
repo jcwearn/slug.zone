@@ -1,4 +1,4 @@
-// Seconds each long test file took in a local run on four workers (SLZ-145),
+// Seconds each long test file took with both CI halves run at once locally, four workers each,
 // read by vitest.sequencer.ts to start them first in CI and by vitest.halves.ts
 // to split the files between the two CI runners.
 //
