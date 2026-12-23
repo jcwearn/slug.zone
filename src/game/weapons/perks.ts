@@ -240,6 +240,8 @@ function lay(base: WeaponDef, over: Over): WeaponDef {
 }
 
 const cache = new Map<string, WeaponDef>()
+/** Each weapon's perks, in the order of `PERKS`. */
+const OWN = new Map<string, Perk[]>()
 
 /**
  * The weapon `id` as a player holding these perks has it.
@@ -250,7 +252,13 @@ const cache = new Map<string, WeaponDef>()
 export function weaponFor(perks: ReadonlySet<string>, id: string): WeaponDef {
   const base = WEAPONS[id]
   if (!base) throw new Error(`unknown weapon: ${id}`)
-  const held = PERKS.filter((p) => p.weapon === id && perks.has(p.id))
+  if (perks.size === 0) return base
+  let own = OWN.get(id)
+  if (!own) {
+    own = PERKS.filter((p) => p.weapon === id)
+    OWN.set(id, own)
+  }
+  const held = own.filter((p) => perks.has(p.id))
   if (held.length === 0) return base
   const key = `${id}|${held.map((p) => p.id).join(',')}`
   let def = cache.get(key)

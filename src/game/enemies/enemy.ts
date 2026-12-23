@@ -306,6 +306,52 @@ const GORE_REACH = 0.05
 const COMMITTED = new Set(['attack', 'paw', 'charge'])
 /** States in which one that is out of its area walks back into it. */
 const RETURNS = new Set(['chase', 'investigate', 'return'])
+/**
+ * What a creature knows of the player this tick. The line of sight is worked
+ * out on first read, because the machine asks for it only once range and cone allow.
+ */
+class Sight implements Perception {
+  #seen: boolean | undefined = undefined
+  readonly #level: Level
+  readonly #ax: number
+  readonly #az: number
+  readonly #bx: number
+  readonly #bz: number
+  distance: number
+  angleToPlayer: number
+  arrived: boolean
+  canCharge: boolean
+  beyond: boolean
+  constructor(
+    level: Level,
+    ax: number,
+    az: number,
+    bx: number,
+    bz: number,
+    distance: number,
+    angleToPlayer: number,
+    arrived: boolean,
+    charges: boolean,
+    beyond: boolean,
+  ) {
+    this.#level = level
+    this.#ax = ax
+    this.#az = az
+    this.#bx = bx
+    this.#bz = bz
+    this.distance = distance
+    this.angleToPlayer = angleToPlayer
+    this.arrived = arrived
+    this.canCharge = charges
+    this.beyond = beyond
+  }
+  get hasLineOfSight(): boolean {
+    if (this.#seen === undefined)
+      this.#seen = hasLineOfSight(this.#level, this.#ax, this.#az, this.#bx, this.#bz)
+    return this.#seen
+  }
+}
+
 /** Cells beyond its standoff that the player still counts as crowding it. */
 const CROWDED = 0.5
 
@@ -343,22 +389,25 @@ export function updateEnemy(
   const returning = enemy.mind.state === 'return'
   const beyond = !within(enemy.goalX, enemy.goalZ)
   enemy.mind.ducking = enemy.duck !== null
-  const perception: Perception = {
+  const perception = new Sight(
+    level,
+    enemy.x,
+    enemy.z,
+    playerX,
+    playerZ,
     distance,
-    hasLineOfSight: hasLineOfSight(level, enemy.x, enemy.z, playerX, playerZ),
-    angleToPlayer: Math.abs(angleDelta(enemy.facing, bearing)),
+    Math.abs(angleDelta(enemy.facing, bearing)),
     // Running or hiding, it has not come to the end of a trail.
-    arrived:
-      !enemy.fleeing &&
+    !enemy.fleeing &&
       !enemy.mind.ducking &&
       (enemy.stuckTime >= STUCK_SECONDS ||
         Math.hypot(
           (returning ? enemy.postX : enemy.goalX) - enemy.x,
           (returning ? enemy.postZ : enemy.goalZ) - enemy.z,
         ) <= ARRIVED),
-    canCharge: canCharge(level, enemy, playerX, playerZ) && within(playerX, playerZ),
+    canCharge(level, enemy, playerX, playerZ) && within(playerX, playerZ),
     beyond,
-  }
+  )
 
   const before = enemy.mind.state
   const intent = step(enemy.mind, enemy.def, perception, dt)
