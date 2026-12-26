@@ -22,7 +22,7 @@ permissions:
 
 jobs:
   deploy:
-    uses: jcwearn/workflows/.github/workflows/cloudflare-pages-deploy.yaml@c9e49bd4c2226fa829a0179277df707b4585ce9e # v1
+    uses: jcwearn/workflows/.github/workflows/cloudflare-pages-deploy.yaml@f461700f5280fffe01888b740ee89788ec8992cd # v1
     with:
       # The project name, not the repo name. See wrangler.jsonc.
       project-name: slug-zone

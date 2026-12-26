@@ -26,7 +26,7 @@ jobs:
     # That tag currently resolves to 6dee2c5 (2026-08-15), which predates
     # cloudflare-pages-deploy.yaml existing at all -- so deploy.yml cannot use
     # it, and CI tracking a different commit than deploy would be worse.
-    uses: jcwearn/workflows/.github/workflows/node-ci.yaml@c9e49bd4c2226fa829a0179277df707b4585ce9e # v1
+    uses: jcwearn/workflows/.github/workflows/node-ci.yaml@f461700f5280fffe01888b740ee89788ec8992cd # v1
     with:
       # Runs half 1 of the test suite. test-half-two.yml runs half 2 on its own
       # runner at the same time; vitest.halves.ts says how the files are split.
